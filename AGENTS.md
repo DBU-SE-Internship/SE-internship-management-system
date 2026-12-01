@@ -170,6 +170,7 @@ To maintain a clean codebase across 10 developers, all agents must prioritize co
 - **Tailwind Class Merging:** Always use `cn(...)` from `@/lib/utils` for conditional class names. Never use string concatenation.
 - **Role Gatekeeping:** Always use `<RoleGuard allowedRoles={[...]}>` from `@/components/auth/role-guard` to show/hide action buttons or widgets based on user permissions.
 - **Authentication:** Use `useSession()`, `signIn`, and `signOut` from `@/lib/auth-client`.
+- **Brand Colors & Theme Tokens:** Always use the global theme tokens defined in `client/app/globals.css` (`bg-primary`, `text-primary`, `text-primary-foreground`, `bg-primary-light`, `bg-secondary`, `text-secondary`, `text-secondary-foreground`, `bg-secondary-light`, `border-border`, `text-muted-foreground`). **NEVER** hardcode `#007BB8`, `#F6C400`, or arbitrary hex/Tailwind color palettes (like `bg-blue-600` or `bg-yellow-400`) for brand elements.
 
 ### E. Frontend Quality & UX Best Practices
 1. **Loading & Empty States:** Every data table or list must render a loading skeleton/spinner during fetching and a clean `<EmptyState />` when no records exist.
