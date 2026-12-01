@@ -2,6 +2,7 @@ import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth';
+import apiRoutes from './routes';
 
 const app: Application = express();
 
@@ -28,5 +29,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// Central API Router
+app.use('/api', apiRoutes);
 
 export default app;
