@@ -3,6 +3,7 @@
 import { RoleGuard } from '@/components/auth/role-guard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { DashboardSkeleton } from '@/features/mentor/components/DashboardSkeleton';
 import { DashboardSummaryCards } from '@/features/mentor/components/DashboardSummaryCards';
 import { useMentorDashboard } from '@/features/mentor/hooks/useMentorDashboard';
 
@@ -51,13 +52,7 @@ export default function MentorDashboardPage() {
           </Card>
         )}
 
-        {isLoading && !summary && (
-          <Card>
-            <CardContent className="p-6 text-sm text-muted-foreground">
-              Loading dashboard summary...
-            </CardContent>
-          </Card>
-        )}
+        {isLoading && !summary && <DashboardSkeleton />}
 
         {summary && <DashboardSummaryCards summary={summary} />}
       </div>
