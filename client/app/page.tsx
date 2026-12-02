@@ -119,8 +119,7 @@ export default function Home() {
       <footer className="border-t border-border bg-card py-4">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-6 text-xs text-muted-foreground sm:flex-row">
           <span>
-            © {new Date().getFullYear()} Debre Birhan University — Software
-            Engineering Department
+            © 2026 Debre Birhan University — Software Engineering Department
           </span>
           <span>SEIMS</span>
         </div>
