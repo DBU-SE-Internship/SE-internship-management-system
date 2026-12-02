@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import type { MentorDashboardSummary, SupervisionVisitStatus } from '../types/mentor.types';
+import { VisitCountdown } from './VisitCountdown';
 
 interface DashboardSummaryCardsProps {
   summary: MentorDashboardSummary;
@@ -45,12 +46,14 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-      {/* FR-1.1 & FR-1.2 (#70): Assigned Students Count & Navigation */}
+      {/* FR-1.1 & FR-1.2 (#70, #72): Assigned Students Count & Navigation */}
       <Card className="flex flex-col justify-between transition-colors hover:border-primary/50">
         <CardHeader>
           <div className="flex items-center justify-between gap-2">
             <CardDescription>Assigned Students</CardDescription>
-            <Badge variant="primary">{activePlacementsCount} Active</Badge>
+            <Badge variant={assignedStudentsCount > 0 ? 'primary' : 'outline'}>
+              {assignedStudentsCount > 0 ? `${activePlacementsCount} Active` : 'None Assigned'}
+            </Badge>
           </div>
           <CardTitle className="text-3xl font-bold tabular-nums">
             <Link
@@ -63,7 +66,9 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Students currently assigned under your academic supervision.
+            {assignedStudentsCount > 0
+              ? 'Students currently assigned under your academic supervision.'
+              : 'No students are assigned to you yet. Placements will appear once allocated.'}
           </p>
         </CardContent>
         <CardFooter>
@@ -76,7 +81,7 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
         </CardFooter>
       </Card>
 
-      {/* FR-1.3: Pending Weekly Reports */}
+      {/* FR-1.3 (#72): Pending Weekly Reports */}
       <Card className="flex flex-col justify-between">
         <CardHeader>
           <div className="flex items-center justify-between gap-2">
@@ -91,7 +96,9 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Submitted weekly internship reports pending your feedback or approval.
+            {pendingWeeklyReportsCount > 0
+              ? 'Submitted weekly internship reports pending your feedback or approval.'
+              : 'All submitted weekly reports have been reviewed.'}
           </p>
         </CardContent>
         <CardFooter>
@@ -104,7 +111,7 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
         </CardFooter>
       </Card>
 
-      {/* FR-1.4: Next Supervision Visit */}
+      {/* FR-1.4 (#71, #72): Next Supervision Visit & Live Countdown */}
       <Card className="flex flex-col justify-between">
         <CardHeader>
           <div className="flex items-center justify-between gap-2">
@@ -121,13 +128,19 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
             {nextVisit ? nextVisit.studentName : 'No upcoming visit'}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           {nextVisit ? (
-            <div className="space-y-1 text-sm text-muted-foreground">
-              <p className="font-medium text-foreground">{nextVisit.companyName}</p>
-              <p>Scheduled: {formatVisitDateTime(nextVisit.scheduledAt)}</p>
-              <p>Supervisor: {nextVisit.supervisorName}</p>
-            </div>
+            <>
+              <div className="space-y-1 text-sm text-muted-foreground">
+                <p className="font-medium text-foreground">{nextVisit.companyName}</p>
+                <p>Scheduled: {formatVisitDateTime(nextVisit.scheduledAt)}</p>
+                <p>Supervisor: {nextVisit.supervisorName}</p>
+              </div>
+              <VisitCountdown
+                scheduledAt={nextVisit.scheduledAt}
+                status={nextVisit.status}
+              />
+            </>
           ) : (
             <p className="text-sm text-muted-foreground">
               No upcoming company supervision visits are scheduled.
@@ -136,7 +149,9 @@ export function DashboardSummaryCards({ summary }: DashboardSummaryCardsProps) {
         </CardContent>
         <CardFooter>
           <span className="text-xs text-muted-foreground">
-            {nextVisit ? `ID: ${nextVisit.studentIdentifier}` : 'Schedule a visit when needed'}
+            {nextVisit
+              ? `ID: ${nextVisit.studentIdentifier}`
+              : 'Scheduled visits will appear here automatically'}
           </span>
         </CardFooter>
       </Card>
