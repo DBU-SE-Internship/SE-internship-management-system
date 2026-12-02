@@ -2,226 +2,213 @@
 
 > **Module Name:** Authentication & Access Control (`auth`)  
 > **Target System:** Software Engineering Internship Management System (SEIMS)  
-> **Document Status:** Baseline Draft  
+> **Auth Engine:** Better Auth (Prisma Adapter + PostgreSQL)  
+> **Document Status:** Detailed Specification  
 
 ---
 
 ## 1. Module Overview
 
-The **Authentication & Access Control Module** governs user identity verification, session lifecycle, role-based authorization (RBAC), and delegated user provisioning across SEIMS.
+The **Authentication & Access Control Module** manages identity verification, session lifecycle, delegated account provisioning, password recovery, and Role-Based Access Control (RBAC) across SEIMS.
 
-### 1.1 Core Architectural Principle: Zero Public Self-Registration
-SEIMS is an institutional, multi-tenant academic platform with closed onboarding:
-- **No public self-registration:** Users cannot sign up or create accounts on their own.
-- **Delegated Provisioning:**
-  - The **Department Head** provisions and registers all university-side users (**Students**, **Mentors**) as well as **Companies / Company Representatives**.
-  - The **Company Representative** provisions and registers **Company Supervisors** for their respective organization.
-  - The initial **Department Head** / System Administrator account is seeded during system deployment.
-
-### 1.2 Dual Authentication Portals (Insiders vs. Outsiders)
-To ensure clean credential separation, tailored branding, and security boundaries, the system provides two distinct authentication entry points:
-1. **University Portal (Insiders):** Dedicated login for Debre Birhan University members:
-   - Students
-   - Mentors *(Academic Advisors)*
-   - Department Head
-   - Defense Committee Members
-2. **Industry Partner Portal (Outsiders):** Dedicated login for external software industry partners:
-   - Company Representatives
-   - Industry Supervisors
+### 1.1 Core Security & Onboarding Principles
+1. **Zero Public Self-Registration:**
+   - SEIMS is a closed institutional platform. There are **no** public `/signup` or self-registration pages or endpoints.
+   - All accounts are provisioned by authorized administrators:
+     - **Department Head** provisions **Students**, **Mentors**, **Defense Committee** members, and **Companies / Company Representatives**.
+     - **Company Representative** provisions **Industry Supervisors** strictly within their own organization (`companyId`).
+2. **Dual Authentication Portals (Insiders vs. Outsiders):**
+   - **University Portal (Insiders):** Dedicated login for Debre Birhan University members (`DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `DEFENSE_COMMITTEE`).
+   - **Industry Partner Portal (Outsiders):** Dedicated login for external company partners (`COMPANY_REP`, `SUPERVISOR`).
+   - Cross-portal login is strictly blocked even if credentials are valid.
+3. **Mandatory First-Time Password Setup:**
+   - Provisioned accounts start with status `PENDING_PASSWORD_CHANGE` and must set a private password before accessing any dashboard functionality.
 
 ---
 
 ## 2. Detailed Functional Requirements
 
-### AUTH-FR-01: Dual-Portal User Authentication (Login)
-*Traceable to: Global `FR-AUTH-01`, `FR-AUTH-04`*
+### AUTH-FR-01: Dual-Portal Login (Sign In)
+*Traceable to: `FR-AUTH-01`, `FR-AUTH-04`, `FR-DH-01`, `FR-ST-01`, `FR-MN-01`, `FR-CR-01`, `FR-SP-01`*
 
-- **User Story:** As an authorized SEIMS stakeholder, I want to log in through my designated portal (University or Industry Partner) so that I can access my role-specific dashboard securely.
-- **Detailed Description:**
-  - The frontend provides two dedicated login interfaces:
-    - `/auth/university/login` (for Insiders)
-    - `/auth/partner/login` (for Outsiders)
-  - The system authenticates users using their unique identifier (University Email or Student ID for Insiders; Corporate Email for Outsiders) and password.
-  - Validation & Rules:
-    - Verifies that the user belongs to the portal through which they are logging in (e.g. an Industry Supervisor cannot log in through the University portal).
-    - Checks that the user account status is `ACTIVE`. If the account is `INACTIVE` or `SUSPENDED`, access is denied with a descriptive alert.
-    - Upon successful verification, generates and returns a cryptographically signed JWT access token and refresh token containing identity and role claims.
+- **Actor:** All authenticated stakeholders (`DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`).
+- **Description:**
+  - The frontend exposes two separate login entry points:
+    - **University Portal:** `/insider/login` (Insiders)
+    - **Industry Partner Portal:** `/partner/login` (Outsiders)
+  - Users authenticate using their registered email (or institutional `identifier` mapped to email) and password via Better Auth.
+  - **Pre-Session Verification Checks:**
+    1. **Credential Check:** Email and password hash (stored in Better Auth `accounts`) must match.
+    2. **Portal Segregation Check:** The user's `portalType` (`INSIDER` or `OUTSIDER`) must match the portal from which the login request originated.
+    3. **Account Status Check:**
+       - `INACTIVE`: Login is rejected (`403 Forbidden`) with a message advising the user to contact the Department Head or Company Representative.
+       - `PENDING_PASSWORD_CHANGE`: Session is created with restricted scope, and the client redirects the user to the mandatory **Set New Password** flow (`AUTH-FR-06`).
+       - `ACTIVE`: Full session is established in the `sessions` table, HTTP-only session cookie is set, and the user is redirected to their role-specific dashboard.
 - **Acceptance Criteria (QA):**
-  - [ ] Valid credentials on the correct portal issue a JWT containing `userId`, `role`, and `portalType`.
-  - [ ] Logging in with valid credentials on the wrong portal fails with an authorization error.
-  - [ ] Deactivated or inactive accounts are rejected with an explicit message to contact the department head or company representative.
+  - [ ] Insider credentials fail on `/partner/login` with a clear portal mismatch error.
+  - [ ] Outsider credentials fail on `/insider/login` with a clear portal mismatch error.
+  - [ ] `INACTIVE` accounts cannot obtain an active session.
+  - [ ] Successful login creates a record in `sessions` and sets a secure HTTP-only cookie.
 
 ---
 
-### AUTH-FR-02: User Logout & Session Termination
-*Traceable to: Global `FR-AUTH-01`*
+### AUTH-FR-02: Logout & Session Termination
+*Traceable to: `FR-AUTH-01`, `FR-DH-02`, `FR-ST-02`, `FR-MN-02`, `FR-CR-02`, `FR-SP-02`*
 
-- **User Story:** As an authenticated user, I want to log out of my session so that unauthorized users cannot access my account from my device.
-- **Detailed Description:**
-  - Users can initiate logout from any authenticated screen.
-  - The client invalidates the stored access token and clears local session state.
-  - The server invalidates the refresh token session to prevent replay attacks.
-  - The user is redirected to the appropriate portal login landing page.
+- **Actor:** Any authenticated user.
+- **Description:**
+  - Any authenticated user can trigger logout from the application navbar/sidebar.
+  - Better Auth invalidates and deletes the active record in `sessions` and clears the session cookie on the client.
+  - Upon logout, the user is redirected back to their respective portal login page (`/insider/login` or `/partner/login`).
+- **Acceptance Criteria (QA):**
+  - [ ] Calling protected endpoints after logout returns `401 Unauthorized`.
+  - [ ] Session record is removed/invalidated in the database.
 
 ---
 
 ### AUTH-FR-03: Delegated User Provisioning by Department Head
-*Traceable to: Global `FR-DH-03`, `FR-AUTH-02`*
+*Traceable to: `FR-DH-03`, `FR-AUTH-02`*
 
-- **User Story:** As the Department Head, I want to register students, academic mentors, and company representatives so that only officially recognized stakeholders have system access.
-- **Detailed Description:**
-  - The Department Head can access a secure user registration workspace with three distinct onboarding flows:
-    1. **Register Student:**
-       - Required Fields: Student University ID (e.g., `UGR/1234/14`), Full Name, University Email, Gender, Academic Year/Cohort, Phone Number.
-    2. **Register Mentor (Academic Advisor):**
-       - Required Fields: Staff ID, Full Name, University Email, Department, Phone Number.
-    3. **Register Company & Representative:**
-       - Required Fields: Company Legal Name, Office Address, Representative Full Name, Official Corporate Email, Position/Title, Contact Phone.
-  - Provisioning Behavior:
-    - System verifies uniqueness of Email and Student/Staff IDs.
-    - Generates a secure, temporary default password and marks the account status as `PENDING_PASSWORD_CHANGE`.
-    - Automatically sends an activation email / notification containing initial login instructions.
-- **Pre-conditions:** Logged-in user has the `DEPARTMENT_HEAD` role.
+- **Actor:** `DEPARTMENT_HEAD`
+- **Description:**
+  - The Department Head has access to a user provisioning workspace to register university stakeholders and partner representatives:
+    1. **Student Account:** `name`, `email`, `identifier` (University Student ID, e.g., `UGR/1234/14`), `phoneNumber` (optional), plus academic metadata (`academicYear`, `batch`, `cgpa`). Assigned `role = STUDENT`, `portalType = INSIDER`.
+    2. **Mentor / Defense Committee Account:** `name`, `email`, `identifier` (Staff ID), `phoneNumber` (optional), `role` (`MENTOR` or `DEFENSE_COMMITTEE`), `portalType = INSIDER`.
+    3. **Company & Representative Account:** Company details (`companyName`, `industrySector`, `address`) + Representative details (`name`, `email`, `identifier`, `phoneNumber`). Assigned `role = COMPANY_REP`, `portalType = OUTSIDER`, linked to `companyId`.
+  - **System Behavior:**
+    - Validates uniqueness of `email` and `identifier`.
+    - Records `createdById` = Department Head's `user.id` for auditability.
+    - Generates a secure temporary password, hashes it via Better Auth, and sets `status = PENDING_PASSWORD_CHANGE`.
+    - Dispatches an onboarding notification/email with initial login instructions and portal URL.
 - **Acceptance Criteria (QA):**
-  - [ ] Non-Department Head users receive `403 Forbidden` if attempting to call registration endpoints.
-  - [ ] Duplicate emails or IDs are rejected with `409 Conflict`.
+  - [ ] Non-Department Head roles attempting to call this endpoint receive `403 Forbidden`.
+  - [ ] Duplicate `email` or `identifier` returns `409 Conflict`.
+  - [ ] `createdById` accurately references the provisioning Department Head.
 
 ---
 
 ### AUTH-FR-04: Delegated Supervisor Provisioning by Company Representative
-*Traceable to: Global `FR-CR-04`, `FR-CR-05`, `FR-AUTH-02`*
+*Traceable to: `FR-CR-04`, `FR-CR-05`, `FR-AUTH-02`*
 
-- **User Story:** As a Company Representative, I want to register company supervisors under my organization so that they can manage and evaluate assigned interns.
-- **Detailed Description:**
-  - The Company Representative can access a supervisor management interface within the Industry Partner portal.
-  - Required Fields: Supervisor Full Name, Corporate Email, Job Title / Engineering Role, Phone Number.
-  - Provisioning Behavior:
-    - The new supervisor account is automatically linked to the Company Representative's registered company ID.
-    - System verifies that the supervisor's email is unique.
-    - Generates initial temporary credentials with status `PENDING_PASSWORD_CHANGE`.
-- **Pre-conditions:** Logged-in user has the `COMPANY_REP` role and their company profile is verified.
+- **Actor:** `COMPANY_REP`
+- **Description:**
+  - Within the Industry Partner portal, a Company Representative can register workplace supervisors for their organization.
+  - Required inputs: `name`, `email`, `identifier` (Corporate/Employee ID), `phoneNumber` (optional).
+  - **System Behavior:**
+    - Automatically sets `role = SUPERVISOR` and `portalType = OUTSIDER`.
+    - Automatically binds `companyId` to the Company Representative's own `companyId` (cannot be overridden in request payload).
+    - Records `createdById` = Company Representative's `user.id`.
+    - Generates a temporary password and sets `status = PENDING_PASSWORD_CHANGE`.
 - **Acceptance Criteria (QA):**
-  - [ ] Supervisors are strictly assigned to the company of the registering representative.
-  - [ ] A Company Representative cannot view, edit, or provision supervisors belonging to other companies.
+  - [ ] Supervisors are strictly scoped to the registering Company Rep's `companyId`.
+  - [ ] Company Reps cannot provision `STUDENT`, `MENTOR`, `DEPARTMENT_HEAD`, or `COMPANY_REP` accounts.
+  - [ ] A Company Rep cannot view or manage supervisors belonging to another company.
 
 ---
 
-### AUTH-FR-05: Account Activation & Deactivation Management
-*Traceable to: Global `FR-DH-10`, `FR-CR-05`*
+### AUTH-FR-05: Account Activation & Deactivation
+*Traceable to: `FR-DH-10`, `FR-CR-05`*
 
-- **User Story:** As an administrator (Department Head or Company Representative), I want to activate or deactivate accounts under my purview so that departed or suspended individuals cannot access the system.
-- **Detailed Description:**
-  - **Department Head Authority:** Can toggle account status (`ACTIVE` vs. `INACTIVE`) for Students, Mentors, and Company Representative accounts.
-  - **Company Representative Authority:** Can toggle account status (`ACTIVE` vs. `INACTIVE`) for Company Supervisors within their own organization.
-  - When an account is set to `INACTIVE`:
-    - All existing active sessions are terminated.
-    - Any subsequent login attempt is immediately rejected.
-    - All API requests carrying existing tokens for that account return `401 Unauthorized` / `403 Forbidden`.
-
----
-
-### AUTH-FR-06: First-Time Login Password Setup
-*Traceable to: Global `FR-AUTH-01`, `FR-AUTH-02`*
-
-- **User Story:** As a newly registered user logging in for the first time with a temporary password, I must set my own private password before accessing system features.
-- **Detailed Description:**
-  - When a user logs in with an account in `PENDING_PASSWORD_CHANGE` state:
-    - The system intercepts the dashboard redirection and presents a mandatory **Set New Password** form.
-    - The user must enter and confirm a new personal password.
-    - Password Strength Requirements: Minimum 8 characters, containing letters and numbers.
-    - Upon successful change, account status updates to `ACTIVE` and access to the dashboard is granted.
+- **Actor:** `DEPARTMENT_HEAD`, `COMPANY_REP`
+- **Description:**
+  - Authorized managers can toggle user account status between `ACTIVE` and `INACTIVE` (soft deactivation to preserve historical internship records).
+  - **Scope of Authority:**
+    - `DEPARTMENT_HEAD` can activate/deactivate `STUDENT`, `MENTOR`, `DEFENSE_COMMITTEE`, and `COMPANY_REP` accounts.
+    - `COMPANY_REP` can activate/deactivate `SUPERVISOR` accounts belonging to their own `companyId`.
+  - **Immediate Effect on Deactivation:**
+    - Updates `users.status` to `INACTIVE`.
+    - Immediately deletes/revokes all active records in `sessions` for that `userId`.
+    - Any subsequent request or login attempt by the deactivated user is rejected.
+- **Acceptance Criteria (QA):**
+  - [ ] Deactivating a currently logged-in user immediately invalidates their active session.
+  - [ ] Users cannot deactivate their own account.
+  - [ ] `COMPANY_REP` receives `403 Forbidden` if attempting to deactivate a supervisor from a different company.
 
 ---
 
-### AUTH-FR-07: Forgot Password & Password Recovery
-*Traceable to: Global `FR-AUTH-03`*
+### AUTH-FR-06: First-Time Password Setup (Forced Password Change)
+*Traceable to: `FR-AUTH-01`, `FR-AUTH-02`*
 
-- **User Story:** As a registered user who has forgotten my password, I want to request a secure password reset so that I can regain access without sharing credentials.
-- **Detailed Description:**
-  - Both University and Partner login pages provide a "Forgot Password" link.
-  - The user inputs their registered email address.
-  - System Security Handling:
-    - To prevent user enumeration, the UI returns a generic confirmation message regardless of whether the email exists.
-    - If the email is registered and active, a single-use, time-limited password reset token (valid for 15 minutes or less) is generated and dispatched via email.
-    - The reset link directs the user to a secure password reset form where they can define a new password.
-    - Once utilized or expired, the reset token is invalidated immediately.
-
----
-
-### AUTH-FR-08: Role-Based Authorization & Protected Route Enforcement (RBAC)
-*Traceable to: Global `FR-AUTH-01`*
-
-- **User Story:** As a system stakeholder, I must only have access to resources and actions permitted by my assigned role so that institutional data privacy is preserved.
-- **Detailed Description:**
-  - Every API endpoint is protected by role-guard middleware matching the 6 authenticated roles:
-    1. `DEPARTMENT_HEAD`
-    2. `STUDENT`
-    3. `MENTOR`
-    4. `COMPANY_REP`
-    5. `SUPERVISOR`
-    6. `DEFENSE_COMMITTEE`
-  - Any request lacking an authorized role token is rejected with `403 Forbidden`.
+- **Actor:** Newly provisioned users with `status = PENDING_PASSWORD_CHANGE`
+- **Description:**
+  - When a user logs in for the first time using temporary credentials:
+    - The frontend detects `session.user.status === 'PENDING_PASSWORD_CHANGE'` and blocks access to dashboard routes, redirecting to `/change-password`.
+    - The user enters their current (temporary) password, a new password, and password confirmation.
+    - **Password Policy:** Minimum 8 characters, at least one uppercase letter, one lowercase letter, and one number.
+    - Upon successful update via Better Auth, `users.status` transitions from `PENDING_PASSWORD_CHANGE` to `ACTIVE`, and the user is redirected to their dashboard.
+- **Acceptance Criteria (QA):**
+  - [ ] Users with `PENDING_PASSWORD_CHANGE` cannot access regular dashboard pages until password is updated.
+  - [ ] Weak passwords failing policy rules are rejected with `422 Unprocessable Entity` / `400 Bad Request`.
 
 ---
 
-## 3. Data Requirements & Model Entities
+### AUTH-FR-07: Forgot Password & Secure Password Reset
+*Traceable to: `FR-AUTH-03`*
 
-```text
-┌────────────────────────────────────────────────────────┐
-│                          User                          │
-│────────────────────────────────────────────────────────│
-│ id                  : String (UUID / CUID)             │
-│ identifier          : String (Student ID / Staff ID)   │
-│ email               : String (Unique)                  │
-│ passwordHash        : String                           │
-│ fullName            : String                           │
-│ phoneNumber         : String?                          │
-│ portalType          : Enum (INSIDER, OUTSIDER)         │
-│ role                : Enum (DH, STUDENT, MENTOR,       │
-│                             COMPANY_REP, SUPERVISOR,   │
-│                             DEFENSE_COMMITTEE)         │
-│ status              : Enum (ACTIVE, INACTIVE,          │
-│                             PENDING_PASSWORD_CHANGE)   │
-│ companyId           : String? (For CR and Supervisor)  │
-│ createdBy           : String? (User ID of provisioner) │
-│ createdAt           : DateTime                         │
-│ updatedAt           : DateTime                         │
-└───────────────────────────┬────────────────────────────┘
-                            │ 1
-                            │
-                            │ *
-┌───────────────────────────┴────────────────────────────┐
-│                   PasswordResetToken                   │
-│────────────────────────────────────────────────────────│
-│ id                  : String                           │
-│ userId              : String                           │
-│ tokenHash           : String (Unique)                  │
-│ expiresAt           : DateTime (30 min window)         │
-│ usedAt              : DateTime?                        │
-└────────────────────────────────────────────────────────┘
-```
+- **Actor:** All registered users (`ACTIVE` status)
+- **Description:**
+  - Both `/insider/login` and `/partner/login` expose a **Forgot Password** flow (`/forgot-password`).
+  - **Step 1 — Request Reset:**
+    - User submits their registered `email`.
+    - Better Auth generates a cryptographically random, single-use token stored in `verifications` with a **30-minute expiration**.
+    - System sends a password reset link containing the token to the user's email (or logs/previews in local dev).
+    - **Anti-Enumeration Rule:** The API always returns a generic `200 OK` message (*"If an account with that email exists, a reset link has been sent."*) regardless of whether the email exists.
+  - **Step 2 — Reset Password:**
+    - User opens `/reset-password?token=...`, enters and confirms a new password meeting the password policy.
+    - Better Auth verifies token validity and expiration, updates the hashed password in `accounts`, consumes/deletes the verification token, and revokes existing sessions.
+- **Acceptance Criteria (QA):**
+  - [ ] Expired (>30 min) or already-used tokens are rejected with an explicit error.
+  - [ ] Non-existent email requests do not reveal whether the email is registered.
+  - [ ] Password reset invalidates all prior active sessions for security.
 
 ---
 
-## 4. Business Rules & Security Constraints
+### AUTH-FR-08: Role-Based Access Control (RBAC) & Session Guarding
+*Traceable to: `FR-AUTH-01`, `FR-AUTH-04`*
 
-1. **Strictly Prohibited Self-Registration:** There are no public `/register` or `/signup` routes. Accounts exist solely through administrative provisioning by the Department Head or Company Representative.
-2. **Password Security:** All passwords must be hashed using `bcrypt` (minimum 10 salt rounds) before storing in the database. Plaintext passwords must never be logged or stored.
-3. **Portal Segregation:** Insider roles (`STUDENT`, `MENTOR`, `DEPARTMENT_HEAD`, `DEFENSE_COMMITTEE`) cannot authenticate via the Industry Partner portal, and outsider roles (`COMPANY_REP`, `SUPERVISOR`) cannot authenticate via the University portal.
-4. **Brute Force Defense:** The authentication endpoints enforce rate-limiting (e.g. maximum 5 consecutive failed attempts per IP/account window before temporary lockout).
-5. **Immediate Invalidation on Deactivation:** Changing an account status to `INACTIVE` immediately invalidates existing refresh tokens.
+- **Actor:** System Enforcement (Backend Middleware & Frontend Route/Component Guards)
+- **Description:**
+  - **Backend Enforcement:**
+    - `authenticateSession` middleware resolves the Better Auth session from request cookies/headers, attaches `req.user`, and rejects missing/expired sessions (`401 Unauthorized`) or `INACTIVE` users (`403 Forbidden`).
+    - `requireRole(allowedRoles: Role[])` middleware verifies `req.user.role` against the endpoint's permitted roles, returning `403 Forbidden` on mismatch.
+  - **Frontend Enforcement:**
+    - Next.js route middleware redirects unauthenticated users away from `(dashboard)` routes to `/login`.
+    - Route groups enforce role boundaries (e.g. a `STUDENT` navigating to `/department-head` is redirected to `/student`).
+    - `<RoleGuard allowedRoles={[...]}>` conditionally renders UI controls based on `session.user.role`.
+- **Acceptance Criteria (QA):**
+  - [ ] Unauthenticated requests to any protected `/api/*` endpoint return `401 Unauthorized`.
+  - [ ] Authenticated requests with an unauthorized role return `403 Forbidden`.
+
+---
+
+## 3. Data Models Used (`prisma/schema.prisma`)
+
+The `auth` module operates on the following initialized tables:
+- **`users` (`User`):** Core identity, `identifier`, `role`, `portalType`, `status`, `companyId`, `createdById`.
+- **`sessions` (`Session`):** Active session tokens, `expiresAt`, `ipAddress`, `userAgent`.
+- **`accounts` (`Account`):** Credential provider linkage and hashed password storage.
+- **`verifications` (`Verification`):** Password reset and verification tokens with expiration.
+
+---
+
+## 4. Non-Functional & Security Constraints
+
+1. **No Public Sign-Up:** Better Auth's public sign-up endpoint must be disabled or restricted so unauthenticated callers cannot register accounts.
+2. **Rate Limiting:** Login and forgot-password endpoints must enforce rate limits to prevent brute-force and credential-stuffing attacks.
+3. **Cookie Security:** Session cookies must be `HttpOnly`, `SameSite=Lax` (or `Strict`), and `Secure` in production.
+4. **Standardized Envelopes:** Custom provisioning and user management endpoints under `/api/users` must follow `docs/API_CONVENTIONS.md` (`{ success, message, data }` and `{ success, error }`).
 
 ---
 
 ## 5. Module Requirements Traceability Matrix
 
-| Module Requirement | Global Requirement ID | Responsible Actor | QA Test Priority |
+| Module Requirement | Global Requirement ID | Primary Actor | QA Priority |
 | :--- | :--- | :--- | :--- |
-| **AUTH-FR-01** (Dual-Portal Authentication) | `FR-AUTH-01`, `FR-AUTH-04` | All System Users | P0 (Critical) |
-| **AUTH-FR-02** (Logout & Session Termination) | `FR-AUTH-01` | All System Users | P1 (High) |
-| **AUTH-FR-03** (Dept Head User Provisioning) | `FR-DH-03`, `FR-AUTH-02` | Department Head | P0 (Critical) |
-| **AUTH-FR-04** (Supervisor Provisioning) | `FR-CR-04`, `FR-CR-05` | Company Representative | P0 (Critical) |
+| **AUTH-FR-01** (Dual-Portal Login) | `FR-AUTH-01`, `FR-AUTH-04` | All Roles | P0 (Critical) |
+| **AUTH-FR-02** (Logout & Session Termination) | `FR-AUTH-01` | All Roles | P1 (High) |
+| **AUTH-FR-03** (Dept Head Provisioning) | `FR-DH-03`, `FR-AUTH-02` | Department Head | P0 (Critical) |
+| **AUTH-FR-04** (Company Rep Supervisor Provisioning) | `FR-CR-04`, `FR-CR-05` | Company Rep | P0 (Critical) |
 | **AUTH-FR-05** (Account Activation / Deactivation) | `FR-DH-10`, `FR-CR-05` | Dept Head / Company Rep | P0 (Critical) |
-| **AUTH-FR-06** (First-Time Password Change) | `FR-AUTH-01`, `FR-AUTH-02` | Newly Provisioned Users | P1 (High) |
-| **AUTH-FR-07** (Forgot Password & Token Reset) | `FR-AUTH-03` | All System Users | P1 (High) |
-| **AUTH-FR-08** (RBAC & Route Protection) | `FR-AUTH-01` | System Enforcement | P0 (Critical) |
+| **AUTH-FR-06** (First-Time Password Setup) | `FR-AUTH-01`, `FR-AUTH-02` | Newly Provisioned Users | P1 (High) |
+| **AUTH-FR-07** (Forgot & Reset Password) | `FR-AUTH-03` | All Roles | P1 (High) |
+| **AUTH-FR-08** (RBAC & Session Guarding) | `FR-AUTH-01`, `FR-AUTH-04` | System Enforcement | P0 (Critical) |
