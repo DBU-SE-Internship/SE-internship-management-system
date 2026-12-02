@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mentorRoutes from './modules/mentor/mentor.routes';
 
 const router = Router();
 
@@ -13,5 +14,6 @@ const router = Router();
 // router.use('/defense', defenseRoutes);
 // router.use('/appeals', appealRoutes);
 // router.use('/notifications', notificationRoutes);
+router.use('/mentor', mentorRoutes);
 
 export default router;
