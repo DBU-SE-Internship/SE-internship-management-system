@@ -1,0 +1,263 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import { after, before, describe, it } from 'node:test';
+import app from '../../app';
+import { prisma } from '../../config/prisma';
+import { auth } from '../../lib/auth';
+import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
+
+let server: Server;
+let baseUrl = '';
+
+const TEMP_PARTNER_EMAIL = 'test.partner.rep@example.com';
+const TEMP_PARTNER_PASSWORD = 'Partner@12345';
+const TEMP_PARTNER_IDENTIFIER = 'CORP/TEST/001';
+
+function extractSessionCookie(setCookieHeaders: string[]): string {
+  const tokenCookie = setCookieHeaders.find((c) =>
+    c.startsWith('better-auth.session_token=')
+  );
+  assert.ok(tokenCookie, 'Expected better-auth.session_token in Set-Cookie');
+  return tokenCookie.split(';')[0];
+}
+
+describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
+  before(async () => {
+    await prisma.user.deleteMany({ where: { email: TEMP_PARTNER_EMAIL } });
+
+    const created = await auth.api.signUpEmail({
+      body: {
+        name: 'Test Partner Rep',
+        email: TEMP_PARTNER_EMAIL,
+        password: TEMP_PARTNER_PASSWORD,
+        identifier: TEMP_PARTNER_IDENTIFIER,
+        role: ROLES.COMPANY_REP,
+        portalType: PORTAL_TYPES.OUTSIDER,
+        status: USER_STATUSES.ACTIVE,
+      },
+    });
+
+    assert.ok(created?.user, 'Failed to create temporary partner test user');
+
+    await prisma.user.update({
+      where: { id: created.user.id },
+      data: { emailVerified: true, status: USER_STATUSES.ACTIVE },
+    });
+
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, () => {
+        const address = server.address();
+        if (address && typeof address === 'object') {
+          baseUrl = `http://127.0.0.1:${address.port}`;
+        }
+        resolve();
+      });
+    });
+  });
+
+  after(async () => {
+    await prisma.user.deleteMany({ where: { email: TEMP_PARTNER_EMAIL } });
+    await prisma.$disconnect();
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
+  it('blocks public HTTP self-registration via /api/auth/sign-up/email', async () => {
+    const res = await fetch(`${baseUrl}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Rogue User',
+        email: 'rogue@example.com',
+        password: 'Password123',
+        identifier: 'UGR/9999/16',
+        role: ROLES.STUDENT,
+        portalType: PORTAL_TYPES.INSIDER,
+      }),
+    });
+
+    assert.equal(res.status, 403);
+  });
+
+  it('returns 422 VALIDATION_ERROR envelope on malformed login input', async () => {
+    const res = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email', password: '' }),
+    });
+
+    const body = (await res.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    assert.equal(res.status, 422);
+    assert.equal(body.success, false);
+    assert.equal(body.error.code, 'VALIDATION_ERROR');
+  });
+
+  it('authenticates Insider via /insider/login, sets HttpOnly cookie, and redirects by role (#38, #42, #43)', async () => {
+    const res = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: process.env.SEED_DH_EMAIL || 'head.se@dbu.edu.et',
+        password: process.env.SEED_DH_PASSWORD || 'Admin@12345',
+      }),
+    });
+
+    const body = (await res.json()) as {
+      success: boolean;
+      data: { user: { role: string; portalType: string }; redirectTo: string };
+    };
+    assert.equal(res.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(body.data.user.role, ROLES.DEPARTMENT_HEAD);
+    assert.equal(body.data.user.portalType, PORTAL_TYPES.INSIDER);
+    assert.equal(body.data.redirectTo, '/department-head');
+
+    const cookies = res.headers.getSetCookie();
+    const rawCookie = cookies.find((c) =>
+      c.startsWith('better-auth.session_token=')
+    );
+    assert.ok(rawCookie, 'Session cookie must be issued');
+    assert.match(rawCookie, /HttpOnly/i);
+    assert.match(rawCookie, /SameSite=Lax/i);
+
+    const sessionCookie = extractSessionCookie(cookies);
+
+    // Verify /me succeeds with cookie
+    const meRes = await fetch(`${baseUrl}/api/portal-auth/me`, {
+      headers: { Cookie: sessionCookie },
+    });
+    assert.equal(meRes.status, 200);
+
+    // Clean up session via logout
+    const logoutRes = await fetch(`${baseUrl}/api/portal-auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: sessionCookie },
+    });
+    assert.equal(logoutRes.status, 200);
+
+    // Old cookie must be rejected after logout
+    const afterLogoutMe = await fetch(`${baseUrl}/api/portal-auth/me`, {
+      headers: { Cookie: sessionCookie },
+    });
+    assert.equal(afterLogoutMe.status, 401);
+  });
+
+  it('enforces Portal Type Segregation across Insider and Partner portals (#40)', async () => {
+    // Insider trying Partner portal -> 403
+    const insiderOnPartner = await fetch(
+      `${baseUrl}/api/portal-auth/partner/login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: process.env.SEED_DH_EMAIL || 'head.se@dbu.edu.et',
+          password: process.env.SEED_DH_PASSWORD || 'Admin@12345',
+        }),
+      }
+    );
+    assert.equal(insiderOnPartner.status, 403);
+    assert.equal(insiderOnPartner.headers.getSetCookie().length, 0);
+
+    // Outsider trying Insider portal -> 403
+    const outsiderOnInsider = await fetch(
+      `${baseUrl}/api/portal-auth/insider/login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: TEMP_PARTNER_EMAIL,
+          password: TEMP_PARTNER_PASSWORD,
+        }),
+      }
+    );
+    assert.equal(outsiderOnInsider.status, 403);
+    assert.equal(outsiderOnInsider.headers.getSetCookie().length, 0);
+  });
+
+  it('authenticates Industry Partner via /partner/login and redirects to /company-rep (#39, #42)', async () => {
+    const res = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: TEMP_PARTNER_EMAIL,
+        password: TEMP_PARTNER_PASSWORD,
+      }),
+    });
+
+    const body = (await res.json()) as {
+      success: boolean;
+      data: { user: { role: string; portalType: string }; redirectTo: string };
+    };
+    assert.equal(res.status, 200);
+    assert.equal(body.data.user.role, ROLES.COMPANY_REP);
+    assert.equal(body.data.user.portalType, PORTAL_TYPES.OUTSIDER);
+    assert.equal(body.data.redirectTo, '/company-rep');
+  });
+
+  it('enforces Account Status Verification for INACTIVE and PENDING_PASSWORD_CHANGE (#41)', async () => {
+    // Obtain active session first
+    const activeLogin = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: TEMP_PARTNER_EMAIL,
+        password: TEMP_PARTNER_PASSWORD,
+      }),
+    });
+    const activeCookie = extractSessionCookie(activeLogin.headers.getSetCookie());
+
+    // Deactivate user
+    await prisma.user.update({
+      where: { email: TEMP_PARTNER_EMAIL },
+      data: { status: USER_STATUSES.INACTIVE },
+    });
+
+    // INACTIVE user cannot log in
+    const inactiveLogin = await fetch(
+      `${baseUrl}/api/portal-auth/partner/login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: TEMP_PARTNER_EMAIL,
+          password: TEMP_PARTNER_PASSWORD,
+        }),
+      }
+    );
+    assert.equal(inactiveLogin.status, 403);
+
+    // Existing session is also blocked
+    const inactiveMe = await fetch(`${baseUrl}/api/portal-auth/me`, {
+      headers: { Cookie: activeCookie },
+    });
+    assert.equal(inactiveMe.status, 403);
+
+    // Set PENDING_PASSWORD_CHANGE -> redirects to /change-password
+    await prisma.user.update({
+      where: { email: TEMP_PARTNER_EMAIL },
+      data: { status: USER_STATUSES.PENDING_PASSWORD_CHANGE },
+    });
+
+    const pendingLogin = await fetch(
+      `${baseUrl}/api/portal-auth/partner/login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: TEMP_PARTNER_EMAIL,
+          password: TEMP_PARTNER_PASSWORD,
+        }),
+      }
+    );
+    const pendingBody = (await pendingLogin.json()) as {
+      data: { redirectTo: string };
+    };
+    assert.equal(pendingLogin.status, 200);
+    assert.equal(pendingBody.data.redirectTo, '/change-password');
+  });
+});

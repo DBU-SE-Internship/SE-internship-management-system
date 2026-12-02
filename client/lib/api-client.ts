@@ -1,6 +1,12 @@
 import type { ApiResponse, ApiErrorResponse } from '@/types/api.types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const RAW_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
+).replace(/\/$/, '');
+
+const API_BASE_URL = RAW_BASE_URL.endsWith('/api')
+  ? RAW_BASE_URL
+  : `${RAW_BASE_URL}/api`;
 
 /**
  * Standard fetch wrapper that handles JSON envelopes, Better Auth credentials,
@@ -27,7 +33,9 @@ export async function apiClient<T>(
 
   if (!response.ok) {
     const errorPayload = data as ApiErrorResponse;
-    throw new Error(errorPayload.error?.message || `Request failed with status ${response.status}`);
+    throw new Error(
+      errorPayload.error?.message || `Request failed with status ${response.status}`
+    );
   }
 
   return data as ApiResponse<T>;

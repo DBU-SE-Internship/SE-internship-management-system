@@ -24,6 +24,26 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: 'h-11 px-6 text-base',
 };
 
+const baseButtonClasses =
+  'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer';
+
+export function buttonVariants({
+  variant = 'primary',
+  size = 'md',
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}): string {
+  return cn(
+    baseButtonClasses,
+    variantClasses[variant],
+    sizeClasses[size],
+    className
+  );
+}
+
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
@@ -43,12 +63,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={disabled || isLoading}
-        className={cn(
-          'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
-          variantClasses[variant],
-          sizeClasses[size],
-          className
-        )}
+        className={buttonVariants({ variant, size, className })}
         {...props}
       >
         {isLoading && (

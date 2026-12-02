@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from '@/lib/auth-client';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { AppNavbar } from '@/components/layout/app-navbar';
+import { ROLE_DASHBOARD_HOME } from '@/components/layout/nav-config';
 import { PageLoader } from '@/components/feedback/loading-spinner';
-import type { UserStatus } from '@/types/auth.types';
+import type { Role, UserStatus } from '@/types/auth.types';
 
 export default function DashboardLayout({
   children,
@@ -14,6 +15,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }>) {
   const router = useRouter();
+  const pathname = usePathname();
   const { data: session, isPending } = useSession();
 
   useEffect(() => {
@@ -24,11 +26,21 @@ export default function DashboardLayout({
       return;
     }
 
-    const status = (session.user as { status?: UserStatus }).status;
-    if (status === 'PENDING_PASSWORD_CHANGE') {
+    const user = session.user as { role?: Role; status?: UserStatus };
+
+    if (user.status === 'PENDING_PASSWORD_CHANGE') {
       router.replace('/change-password');
+      return;
     }
-  }, [isPending, session, router]);
+
+    // #42: Enforce role-scoped dashboard route boundaries
+    if (user.role) {
+      const expectedPrefix = ROLE_DASHBOARD_HOME[user.role];
+      if (expectedPrefix && !pathname.startsWith(expectedPrefix)) {
+        router.replace(expectedPrefix);
+      }
+    }
+  }, [isPending, session, pathname, router]);
 
   if (isPending) {
     return (
