@@ -1,11 +1,10 @@
-'use client';
-
 import React from 'react';
+import { cn } from '@/lib/utils';
 
-type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
-type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   isLoading?: boolean;
@@ -31,6 +30,24 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: 'h-11 px-6 text-base rounded-md',
 };
 
+export function buttonVariants({
+  variant = 'primary',
+  size = 'md',
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}): string {
+  return cn(
+    'inline-flex items-center justify-center gap-2 font-medium transition-colors',
+    'disabled:pointer-events-none disabled:opacity-50 outline-none cursor-pointer',
+    variantClasses[variant],
+    sizeClasses[size],
+    className
+  );
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -43,13 +60,7 @@ export function Button({
   return (
     <button
       disabled={disabled || isLoading}
-      className={[
-        'inline-flex items-center justify-center gap-2 font-medium transition-colors',
-        'disabled:pointer-events-none disabled:opacity-50 outline-none',
-        variantClasses[variant],
-        sizeClasses[size],
-        className,
-      ].join(' ')}
+      className={buttonVariants({ variant, size, className })}
       {...props}
     >
       {isLoading && (

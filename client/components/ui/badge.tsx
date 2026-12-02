@@ -1,8 +1,15 @@
 import React from 'react';
 
-type BadgeVariant = 'default' | 'success' | 'warning' | 'destructive' | 'outline';
+export type BadgeVariant =
+  | 'default'
+  | 'primary'
+  | 'secondary'
+  | 'success'
+  | 'warning'
+  | 'destructive'
+  | 'outline';
 
-interface BadgeProps {
+export interface BadgeProps {
   variant?: BadgeVariant;
   children: React.ReactNode;
   className?: string;
@@ -10,6 +17,8 @@ interface BadgeProps {
 
 const variantClasses: Record<BadgeVariant, string> = {
   default: 'bg-primary-light text-primary',
+  primary: 'bg-primary-light text-primary',
+  secondary: 'bg-secondary-light text-secondary-foreground border border-secondary/40',
   success: 'bg-green-50 text-green-700 border border-green-200',
   warning: 'bg-secondary-light text-secondary-foreground border border-secondary',
   destructive: 'bg-red-50 text-destructive border border-red-200',

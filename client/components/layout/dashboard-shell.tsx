@@ -72,11 +72,14 @@ export function DashboardShell({ children }: DashboardShellProps) {
   }
 
   // Fallback while auth module is not yet wired up — use a mock session for dev
-  const user = (session?.user ?? {
-    name: 'Department Head (Dev)',
-    role: 'DEPARTMENT_HEAD' as Role,
-    portalType: 'INSIDER',
-  }) as { name: string; role: Role };
+  const sessionUser = session?.user as unknown as
+    | { name?: string; role?: Role }
+    | undefined;
+
+  const user = {
+    name: sessionUser?.name ?? 'Department Head (Dev)',
+    role: sessionUser?.role ?? ('DEPARTMENT_HEAD' as Role),
+  };
 
   const pageTitle = PAGE_TITLES[pathname] ?? 'Dashboard';
 
