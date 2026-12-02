@@ -1,0 +1,114 @@
+'use client';
+
+import React from 'react';
+import type { RegistrationSuccessPayload, StakeholderType } from '../types/department-head.types';
+import { Button } from '@/components/ui/button';
+
+const STAKEHOLDER_LABELS: Record<StakeholderType, string> = {
+  STUDENT: 'Student',
+  MENTOR:  'Academic Mentor',
+  COMPANY: 'Company',
+};
+
+interface RegistrationSuccessCardProps {
+  payload: RegistrationSuccessPayload;
+  onRegisterAnother: () => void;
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-center sm:gap-4 border-b border-border last:border-0">
+      <span className="w-40 shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="text-sm text-foreground break-all">{value}</span>
+    </div>
+  );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mt-4 mb-1 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+export function RegistrationSuccessCard({ payload, onRegisterAnother }: RegistrationSuccessCardProps) {
+  const { stakeholderType, result } = payload;
+  const isCompany    = stakeholderType === 'COMPANY';
+  const companyResult = isCompany && 'company' in result ? result : null;
+  const userResult    = !isCompany && 'email'   in result ? result : null;
+
+  return (
+    <div className="flex flex-col gap-5">
+
+      {/* ── Success banner ── */}
+      <div className="flex items-start gap-4 rounded-xl border border-green-200 bg-green-50 p-4">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-700 text-lg font-bold">
+          ✓
+        </div>
+        <div>
+          <p className="font-semibold text-green-800">Registration successful</p>
+          <p className="mt-0.5 text-sm text-green-700">
+            The {STAKEHOLDER_LABELS[stakeholderType].toLowerCase()} account has been provisioned.
+            They will receive login instructions and must set their password on first sign-in.
+          </p>
+        </div>
+      </div>
+
+      {/* ── Summary card ── */}
+      <div className="rounded-xl border border-border bg-white">
+        {/* Card header — blue top bar like landing page cards */}
+        <div className="flex items-center justify-between rounded-t-xl border-b border-border px-5 py-4">
+          <div>
+            <p className="font-semibold text-foreground">Registration Summary</p>
+            <p className="text-xs text-muted-foreground">
+              {STAKEHOLDER_LABELS[stakeholderType]} details recorded below
+            </p>
+          </div>
+          <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
+            Account Provisioned
+          </span>
+        </div>
+
+        {/* Card body */}
+        <div className="px-5 py-2">
+          {userResult && (
+            <>
+              <InfoRow label="Full Name"       value={userResult.name} />
+              <InfoRow label="Email"           value={userResult.email} />
+              <InfoRow label="Identifier"      value={userResult.identifier} />
+              <InfoRow label="Role"            value={userResult.role} />
+              <InfoRow label="Portal"          value={userResult.portalType} />
+              <InfoRow label="Account Status"  value={userResult.status} />
+            </>
+          )}
+
+          {companyResult && (
+            <>
+              <SectionLabel>Company</SectionLabel>
+              <InfoRow label="Company Name"    value={companyResult.company.name} />
+              <InfoRow label="Industry Sector" value={companyResult.company.industrySector} />
+              <InfoRow label="Address"         value={companyResult.company.address} />
+
+              <SectionLabel>Representative</SectionLabel>
+              <InfoRow label="Full Name"       value={companyResult.representative.name} />
+              <InfoRow label="Email"           value={companyResult.representative.email} />
+              <InfoRow label="Identifier"      value={companyResult.representative.identifier} />
+              <InfoRow label="Account Status"  value={companyResult.representative.status} />
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* ── Actions ── */}
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-muted-foreground">
+          A temporary password has been generated. The user must change it on first login.
+        </p>
+        <Button variant="primary" onClick={onRegisterAnother}>
+          + Register Another
+        </Button>
+      </div>
+    </div>
+  );
+}
