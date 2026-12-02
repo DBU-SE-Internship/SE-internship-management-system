@@ -1,0 +1,213 @@
+'use client';
+
+import Link from 'next/link';
+import type { PaginationMeta } from '@/types/api.types';
+import { EmptyState } from '@/components/feedback/empty-state';
+import { PageLoader } from '@/components/feedback/loading-spinner';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { formatDate, formatEnum } from '@/lib/utils';
+import type {
+  AssignedStudentListItem,
+  PlacementStatus,
+} from '../types/supervisor.types';
+
+interface AssignedStudentsTableProps {
+  students: AssignedStudentListItem[];
+  pagination: PaginationMeta | null;
+  search: string;
+  statusFilter: PlacementStatus | '';
+  isLoading: boolean;
+  onSearchChange: (value: string) => void;
+  onStatusFilterChange: (value: PlacementStatus | '') => void;
+  onPageChange: (page: number) => void;
+}
+
+const PLACEMENT_STATUS_BADGE: Record<PlacementStatus, BadgeVariant> = {
+  ASSIGNED: 'primary',
+  ACTIVE: 'success',
+  COMPLETED: 'outline',
+  TERMINATED: 'destructive',
+};
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'ASSIGNED', label: 'Assigned' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'TERMINATED', label: 'Terminated' },
+];
+
+export function AssignedStudentsTable({
+  students,
+  pagination,
+  search,
+  statusFilter,
+  isLoading,
+  onSearchChange,
+  onStatusFilterChange,
+  onPageChange,
+}: AssignedStudentsTableProps) {
+  return (
+    <Card>
+      <CardHeader className="gap-4 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <CardTitle>Assigned Interns</CardTitle>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Students assigned to your workplace supervision by your Company Representative.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:w-[420px]">
+          <Input
+            placeholder="Search name, ID, or email..."
+            aria-label="Search assigned students"
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+          />
+          <Select
+            aria-label="Filter by placement status"
+            options={STATUS_OPTIONS}
+            value={statusFilter}
+            onChange={(e) =>
+              onStatusFilterChange(e.target.value as PlacementStatus | '')
+            }
+          />
+        </div>
+      </CardHeader>
+
+      <CardContent className="p-0">
+        {isLoading && students.length === 0 ? (
+          <PageLoader message="Loading assigned students..." />
+        ) : students.length === 0 ? (
+          <EmptyState
+            title="No assigned students found"
+            description={
+              search || statusFilter
+                ? 'Try clearing your search or status filter.'
+                : 'No students have been assigned to you yet.'
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border bg-muted/60 text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-6 py-3 font-semibold">Student</th>
+                  <th className="px-6 py-3 font-semibold">Period</th>
+                  <th className="px-6 py-3 font-semibold">Status</th>
+                  <th className="px-6 py-3 font-semibold">Tasks</th>
+                  <th className="px-6 py-3 font-semibold">Absences</th>
+                  <th className="px-6 py-3 font-semibold">Evaluation</th>
+                  <th className="px-6 py-3 text-right font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {students.map((student) => (
+                  <tr
+                    key={student.placementId}
+                    className="transition-colors hover:bg-muted/30"
+                  >
+                    <td className="px-6 py-4">
+                      <p className="font-semibold text-foreground">
+                        {student.studentName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {student.studentIdentifier} &bull; {student.studentEmail}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">
+                      {formatDate(student.startDate)} &ndash;{' '}
+                      {formatDate(student.endDate)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <Badge variant={PLACEMENT_STATUS_BADGE[student.placementStatus]}>
+                        {formatEnum(student.placementStatus)}
+                      </Badge>
+                    </td>
+                    <td className="px-6 py-4 text-xs">
+                      <span className="font-medium text-foreground">
+                        {student.activeTasksCount} Active
+                      </span>
+                      {student.pendingReviewsCount > 0 && (
+                        <p className="text-muted-foreground">
+                          {student.pendingReviewsCount} pending review
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <Badge
+                        variant={
+                          student.absenceThresholdReached ? 'destructive' : 'outline'
+                        }
+                      >
+                        {student.totalAbsentDays} Absent
+                        {student.absenceThresholdReached ? ' (Alert)' : ''}
+                      </Badge>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <Badge
+                        variant={
+                          student.evaluationStatus === 'SUBMITTED'
+                            ? 'success'
+                            : 'secondary'
+                        }
+                      >
+                        {formatEnum(student.evaluationStatus)}
+                      </Badge>
+                    </td>
+                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                      <Link
+                        href={`/supervisor/students/${encodeURIComponent(student.studentId)}`}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                      >
+                        View Details
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+
+      {pagination && pagination.totalItems > 0 && (
+        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="text-xs text-muted-foreground">
+            Showing page {pagination.page} of {pagination.totalPages} (
+            {pagination.totalItems} total student
+            {pagination.totalItems === 1 ? '' : 's'})
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!pagination.hasPrevPage || isLoading}
+              onClick={() => onPageChange(pagination.page - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!pagination.hasNextPage || isLoading}
+              onClick={() => onPageChange(pagination.page + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </CardFooter>
+      )}
+    </Card>
+  );
+}
