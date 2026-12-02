@@ -5,6 +5,7 @@ import type { RegisterCompanyDTO, RegistrationSuccessPayload } from '../types/de
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { provisionCompany } from '../api/department-head.api';
 
 // TODO (Task #58): Replace with react-hook-form + zod resolver once packages are installed.
 // TODO (Task #59): Replace stubSubmit with real API call via useProvisionCompany hook.
@@ -67,30 +68,8 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
 
     setIsSubmitting(true);
     try {
-      // ── STUB: Replace with real API call in Task #59 ──────────────────────
-      // const result = await provisionCompany(form as RegisterCompanyDTO);
-      await new Promise((r) => setTimeout(r, 800));
-      const stubResult = {
-        company: {
-          id: 'stub-company-001',
-          name: form.companyName!,
-          industrySector: form.industrySector!,
-          address: form.address!,
-        },
-        representative: {
-          id: 'stub-rep-001',
-          name: form.repName!,
-          email: form.repEmail!,
-          identifier: form.repIdentifier!,
-          role: 'COMPANY_REP',
-          status: 'PENDING_PASSWORD_CHANGE',
-          portalType: 'OUTSIDER',
-          createdAt: new Date().toISOString(),
-        },
-      };
-      // ─────────────────────────────────────────────────────────────────────
-
-      onSuccess({ stakeholderType: 'COMPANY', result: stubResult });
+      const result = await provisionCompany(form as RegisterCompanyDTO);
+      onSuccess({ stakeholderType: 'COMPANY', result });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setServerError(message);

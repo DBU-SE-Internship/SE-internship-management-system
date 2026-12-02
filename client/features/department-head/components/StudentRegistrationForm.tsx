@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { provisionStudent } from '../api/department-head.api';
 
 // TODO (Task #56): Replace with react-hook-form + zod resolver once packages are installed.
 // TODO (Task #59): Replace stubSubmit with real API call via useProvisionStudent hook.
@@ -81,22 +82,8 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
 
     setIsSubmitting(true);
     try {
-      // ── STUB: Replace with real API call in Task #59 ──────────────────────
-      // const result = await provisionStudent(form as RegisterStudentDTO);
-      await new Promise((r) => setTimeout(r, 800)); // simulate latency
-      const stubResult = {
-        id: 'stub-id-001',
-        name: form.name!,
-        email: form.email!,
-        identifier: form.identifier!.toUpperCase(),
-        role: 'STUDENT',
-        status: 'PENDING_PASSWORD_CHANGE',
-        portalType: 'INSIDER',
-        createdAt: new Date().toISOString(),
-      };
-      // ─────────────────────────────────────────────────────────────────────
-
-      onSuccess({ stakeholderType: 'STUDENT', result: stubResult });
+      const result = await provisionStudent(form as RegisterStudentDTO);
+      onSuccess({ stakeholderType: 'STUDENT', result });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setServerError(message);
@@ -110,7 +97,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       <div>
         <h2 className="text-base font-semibold text-foreground">Student Registration</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Enter the student's information. Fields marked with{' '}
+          Enter the student&apos;s information. Fields marked with{' '}
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
