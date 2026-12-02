@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
-import { usePathname } from 'next/navigation';
-import type { Role } from '@/types/auth.types';
-import { useSession } from '@/lib/auth-client';
+import React, { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import type { PortalType, Role, UserStatus } from '@/types/auth.types';
+import { signOut, useSession } from '@/lib/auth-client';
 import { DashboardLayout, DashboardLayoutSkeleton } from './dashboard-layout';
+import { ROLE_DASHBOARD_HOME } from './nav-config';
 
 const PAGE_TITLES: Record<string, string> = {
   // Department Head
@@ -59,32 +60,100 @@ const PAGE_TITLES: Record<string, string> = {
   '/defense-committee/notifications':'Notifications',
 };
 
+interface SessionUserShape {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  portalType?: PortalType;
+  status?: UserStatus;
+}
+
+function isPathAllowedForRole(pathname: string, role: Role): boolean {
+  const expectedPrefix = ROLE_DASHBOARD_HOME[role];
+  if (!expectedPrefix) return false;
+  return pathname === expectedPrefix || pathname.startsWith(`${expectedPrefix}/`);
+}
+
 interface DashboardShellProps {
   children: React.ReactNode;
 }
 
 export function DashboardShell({ children }: DashboardShellProps) {
   const pathname = usePathname();
-  const { data: session, isPending } = useSession();
+  const router = useRouter();
+  const { data: session, isPending, isRefetching, refetch } = useSession();
+  const [hasCheckedServerSession, setHasCheckedServerSession] = useState(false);
 
-  if (isPending) {
+  const sessionUser = session?.user as unknown as SessionUserShape | undefined;
+
+  useEffect(() => {
+    if (isPending || isRefetching) return;
+
+    if (!sessionUser) {
+      if (!hasCheckedServerSession) {
+        let active = true;
+        void refetch({ query: { disableCookieCache: true } }).finally(() => {
+          if (active) {
+            setHasCheckedServerSession(true);
+          }
+        });
+        return () => {
+          active = false;
+        };
+      }
+      router.replace('/login');
+      return;
+    }
+
+    if (sessionUser.status === 'PENDING_PASSWORD_CHANGE') {
+      router.replace('/change-password');
+      return;
+    }
+
+    if (sessionUser.status === 'INACTIVE') {
+      void signOut().finally(() => {
+        const target =
+          sessionUser.portalType === 'OUTSIDER' ? '/partner/login' : '/insider/login';
+        window.location.assign(target);
+      });
+      return;
+    }
+
+    if (sessionUser.role && !isPathAllowedForRole(pathname, sessionUser.role)) {
+      router.replace(ROLE_DASHBOARD_HOME[sessionUser.role]);
+    }
+  }, [
+    isPending,
+    isRefetching,
+    sessionUser,
+    hasCheckedServerSession,
+    refetch,
+    pathname,
+    router,
+  ]);
+
+  if (
+    isPending ||
+    isRefetching ||
+    !sessionUser ||
+    sessionUser.status === 'PENDING_PASSWORD_CHANGE' ||
+    sessionUser.status === 'INACTIVE' ||
+    !isPathAllowedForRole(pathname, sessionUser.role)
+  ) {
     return <DashboardLayoutSkeleton />;
   }
-
-  // Fallback while auth module is not yet wired up — use a mock session for dev
-  const sessionUser = session?.user as unknown as
-    | { name?: string; role?: Role }
-    | undefined;
-
-  const user = {
-    name: sessionUser?.name ?? 'Department Head (Dev)',
-    role: sessionUser?.role ?? ('DEPARTMENT_HEAD' as Role),
-  };
 
   const pageTitle = PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
-    <DashboardLayout role={user.role} userName={user.name} pageTitle={pageTitle}>
+    <DashboardLayout
+      role={sessionUser.role}
+      userName={sessionUser.name}
+      userEmail={sessionUser.email}
+      portalType={sessionUser.portalType}
+      pageTitle={pageTitle}
+    >
       {children}
     </DashboardLayout>
   );

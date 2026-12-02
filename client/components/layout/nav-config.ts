@@ -25,14 +25,15 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Appeals', href: '/department-head/appeals' },
   ],
   STUDENT: [
-    { label: 'Overview', href: '/student' },
-    { label: 'Companies & Apply', href: '/student/companies' },
+    { label: 'Dashboard', href: '/student' },
+    { label: 'Companies', href: '/student/companies' },
     { label: 'My Placement', href: '/student/placement' },
     { label: 'Tasks', href: '/student/tasks' },
     { label: 'Reports', href: '/student/reports' },
-    { label: 'Schedules', href: '/student/schedules' },
+    { label: 'Schedule', href: '/student/schedule' },
     { label: 'Grades', href: '/student/grades' },
     { label: 'Appeals', href: '/student/appeals' },
+    { label: 'Notifications', href: '/student/notifications' },
   ],
   MENTOR: [
     { label: 'Overview', href: '/mentor' },
