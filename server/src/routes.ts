@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { authRoutes } from './modules/auth';
+import mentorRoutes from './modules/mentor/mentor.routes';
 
 const router = Router();
 
