@@ -1,0 +1,153 @@
+import type { NextFunction, Request, Response } from 'express';
+import { ApiResponse } from '../../../shared/utils/apiResponse';
+import { AppError } from '../../../shared/utils/AppError';
+import {
+  evaluateStudentEligibility,
+  getAvailableCompanyCapacityById,
+  getAvailableCompanyFilters,
+  getStudentApplicationById,
+  listAvailableCompanyCapacities,
+  listStudentApplications,
+  submitStudentApplication,
+  withdrawStudentApplication,
+} from '../services/company-application.service';
+import {
+  applicationFilterQuerySchema,
+  companySearchQuerySchema,
+  type ApplicationIdParamDTO,
+  type CapacityIdParamDTO,
+  type SubmitApplicationDTO,
+} from '../validations/company-application.validation';
+
+function requireAuthenticatedUser(req: Request) {
+  if (!req.user) {
+    throw new AppError('Authentication required.', 401, 'UNAUTHENTICATED');
+  }
+  return req.user;
+}
+
+export function getCompanyFiltersHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    requireAuthenticatedUser(req);
+    const filters = getAvailableCompanyFilters();
+    ApiResponse.success(res, filters);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function listAvailableCompaniesHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const query = companySearchQuerySchema.parse(req.query);
+    const { items, pagination } = listAvailableCompanyCapacities(user.id, query);
+    ApiResponse.paginated(res, items, pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function getAvailableCompanyByIdHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const { capacityId } = req.params as unknown as CapacityIdParamDTO;
+    const company = getAvailableCompanyCapacityById(user.id, capacityId);
+    ApiResponse.success(res, company);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function getStudentEligibilityHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const eligibility = evaluateStudentEligibility(user);
+    ApiResponse.success(res, eligibility);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function listStudentApplicationsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const query = applicationFilterQuerySchema.parse(req.query);
+    const applications = listStudentApplications(user.id, query);
+    ApiResponse.success(res, applications);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function getStudentApplicationByIdHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const { applicationId } = req.params as unknown as ApplicationIdParamDTO;
+    const application = getStudentApplicationById(user.id, applicationId);
+    ApiResponse.success(res, application);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function submitApplicationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const payload = req.body as SubmitApplicationDTO;
+    const application = submitStudentApplication(user, payload);
+    ApiResponse.created(
+      res,
+      application,
+      'Internship application submitted successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function withdrawApplicationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const { applicationId } = req.params as unknown as ApplicationIdParamDTO;
+    const application = withdrawStudentApplication(user.id, applicationId);
+    ApiResponse.success(
+      res,
+      application,
+      'Internship application withdrawn successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}

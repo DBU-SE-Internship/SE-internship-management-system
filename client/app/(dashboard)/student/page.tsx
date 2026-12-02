@@ -1,4 +1,12 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import Link from 'next/link';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 
 export default function StudentDashboardPage() {
   return (
@@ -16,11 +24,18 @@ export default function StudentDashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle>Workspace Ready</CardTitle>
+          <CardDescription>
+            Explore Department Head-approved internship companies and submit
+            your placement request.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-muted-foreground">
-            Student modules will appear here as they are implemented.
+            Additional student modules will appear here as they are implemented.
           </p>
+          <Link href="/student/companies">
+            <Button size="sm">Browse Available Companies</Button>
+          </Link>
         </CardContent>
       </Card>
     </div>

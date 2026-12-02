@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { studentRoutes } from './modules/student';
 import { authRoutes } from './modules/auth';
 import mentorRoutes from './modules/mentor/mentor.routes';
 
@@ -16,5 +17,7 @@ router.use('/portal-auth', authRoutes);
 // router.use('/appeals', appealRoutes);
 // router.use('/notifications', notificationRoutes);
 router.use('/mentor', mentorRoutes);
+
+router.use('/student', studentRoutes);
 
 export default router;
