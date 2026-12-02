@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from 'next/server';
 
 const PROTECTED_PREFIXES = [
@@ -9,7 +10,7 @@ const PROTECTED_PREFIXES = [
   '/defense-committee',
 ];
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
@@ -26,7 +27,9 @@ export function middleware(request: NextRequest) {
 
   if (!sessionCookie) {
     const loginUrl = new URL('/login', request.url);
+
     loginUrl.searchParams.set('callbackUrl', pathname);
+
     return NextResponse.redirect(loginUrl);
   }
 
