@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import mentorRoutes from './modules/mentor/mentor.routes';
 
 const router = Router();
 
-// Module routers will be mounted here as each vertical slice is implemented:
-// router.use('/auth', authRoutes);
+// Module routers
+router.use('/portal-auth', authRoutes);
 // router.use('/users', userRoutes);
 // router.use('/companies', companyRoutes);
 // router.use('/placements', placementRoutes);

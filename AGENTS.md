@@ -132,7 +132,7 @@ The system supports 6 primary authenticated roles:
 - `DEFENSE_COMMITTEE`
 
 When building endpoints or UI views:
-1. Always protect Express endpoints with `authenticateJWT` and `requireRole([...])` middleware.
+1. Always protect Express endpoints with `authenticateSession` (`server/src/shared/middleware/auth.middleware.ts`) and `requireRole([...])` / `requirePortal(...)` (`server/src/shared/middleware/rbac.middleware.ts`).
 2. In the Next.js frontend, gate navigation and action buttons according to the active user's role.
 3. Respect portal segregation:
    - **University Portal (Insiders):** Students, Mentors, Department Head, Defense Committee.
@@ -145,12 +145,20 @@ When building endpoints or UI views:
 To maintain a clean codebase across 10 developers, all agents must prioritize code reusability and adhere to these quality standards:
 
 ### A. Search Before Implementing (Zero Duplicate Components)
-- **Always search before creating:** Before implementing any UI component, hook, or utility, check if it already exists:
-  - Base UI Primitives: Check `client/components/ui/` (Buttons, Modals, Inputs, Tables, Badges, Tabs, Cards).
-  - Feedback & Status: Check `client/components/feedback/` (Spinners, Empty States, Error Boundaries).
-  - Shared Helpers: Check `client/lib/utils.ts` (`cn`, date formatters, enum formatters).
-  - Reusable Types: Check `client/types/` (`api.types.ts`, `auth.types.ts`, `common.types.ts`).
-- **Reuse first:** If a suitable component exists, import and extend it. **Never** create duplicate buttons, inputs, or modal containers inside feature folders.
+- **Always search before creating:** Before implementing any UI component, hook, middleware, or utility, check if it already exists in our implemented shared foundations:
+  - **Backend Shared Kernel (`server/src/shared/` & `server/src/config/`):**
+    - Env & DB: `env` (`config/env.ts`), `prisma` (`config/prisma.ts`), `auth` (`lib/auth.ts`)
+    - Constants & Types: `ROLES`, `PORTAL_TYPES`, `USER_STATUSES` (`shared/constants/roles.ts`), `common.types.ts`, `express.d.ts` (`req.user`, `req.session`)
+    - Responses & Errors: `ApiResponse` (`shared/utils/apiResponse.ts`), `AppError` (`shared/utils/AppError.ts`)
+    - Middleware: `authenticateSession` (`shared/middleware/auth.middleware.ts`), `requireRole` & `requirePortal` (`shared/middleware/rbac.middleware.ts`), `validate` (`shared/middleware/validate.ts`), `errorHandler` & `notFoundHandler` (`shared/middleware/errorHandler.ts`)
+  - **Frontend Shared Foundation (`client/`):**
+    - Base UI Primitives (`client/components/ui/`): `Button` (`button.tsx`), `Input` (`input.tsx`), `Card` (`card.tsx`), `Badge` (`badge.tsx`)
+    - Feedback & Status (`client/components/feedback/`): `LoadingSpinner` & `PageLoader` (`loading-spinner.tsx`), `EmptyState` (`empty-state.tsx`)
+    - App Shell (`client/components/layout/`): `AppSidebar` (`app-sidebar.tsx`), `AppNavbar` (`app-navbar.tsx`), `ROLE_NAV_ITEMS` & `ROLE_DASHBOARD_HOME` (`nav-config.ts`), `client/app/(dashboard)/layout.tsx`
+    - Route & Component Guards: `client/middleware.ts`, `<RoleGuard />` (`client/components/auth/role-guard.tsx`)
+    - Shared Helpers & Clients: `cn`, `formatDate`, `formatEnum` (`client/lib/utils.ts`), `apiClient` (`client/lib/api-client.ts`), `authClient` (`client/lib/auth-client.ts`)
+    - Reusable Types: `client/types/` (`api.types.ts`, `auth.types.ts`, `common.types.ts`)
+- **Reuse first:** Always import and extend these existing primitives. **Never** create duplicate buttons, inputs, response wrappers, auth checks, or modal containers inside feature folders.
 
 ### B. Promote Cross-Feature Elements (The Rule of Two)
 - If a component, helper, or hook is needed by **two or more features**:
