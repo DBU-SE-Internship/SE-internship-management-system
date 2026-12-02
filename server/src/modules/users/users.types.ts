@@ -8,6 +8,7 @@ export interface ProvisionedUserResult {
   role: Role;
   status: UserStatus;
   portalType: PortalType;
+  temporaryPassword?: string;
   createdAt: string;
 }
 

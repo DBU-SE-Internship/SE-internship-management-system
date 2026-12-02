@@ -1,7 +1,5 @@
-import crypto from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { prisma } from '../../config/prisma';
-import { env } from '../../config/env';
 import {
   PORTAL_TYPES,
   ROLES,
@@ -21,8 +19,17 @@ import type {
   RegisterStudentDTO,
 } from './users.validation';
 
-function generateTemporaryPassword(): string {
-  return `Seims@${crypto.randomBytes(6).toString('hex')}`;
+const DEFAULT_ROLE_PASSWORDS: Record<Role, string> = {
+  [ROLES.DEPARTMENT_HEAD]: 'DeptHead@1234',
+  [ROLES.STUDENT]: 'Student@1234',
+  [ROLES.MENTOR]: 'Mentor@1234',
+  [ROLES.COMPANY_REP]: 'Company@1234',
+  [ROLES.SUPERVISOR]: 'Supervisor@1234',
+  [ROLES.DEFENSE_COMMITTEE]: 'Committee@1234',
+};
+
+function getDefaultPasswordForRole(role: Role): string {
+  return DEFAULT_ROLE_PASSWORDS[role];
 }
 
 async function ensureUniqueUser(email: string, identifier: string): Promise<void> {
@@ -49,16 +56,19 @@ async function ensureUniqueUser(email: string, identifier: string): Promise<void
   }
 }
 
-function toProvisionedUserResult(user: {
-  id: string;
-  name: string;
-  email: string;
-  identifier: string;
-  role: string;
-  status: string;
-  portalType: string;
-  createdAt: Date;
-}): ProvisionedUserResult {
+function toProvisionedUserResult(
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    identifier: string;
+    role: string;
+    status: string;
+    portalType: string;
+    createdAt: Date;
+  },
+  temporaryPassword?: string
+): ProvisionedUserResult {
   return {
     id: user.id,
     name: user.name,
@@ -67,6 +77,7 @@ function toProvisionedUserResult(user: {
     role: user.role as Role,
     status: user.status as UserStatus,
     portalType: user.portalType as PortalType,
+    ...(temporaryPassword ? { temporaryPassword } : {}),
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -77,7 +88,7 @@ export async function provisionStudent(
 ): Promise<ProvisionedUserResult> {
   await ensureUniqueUser(dto.email, dto.identifier);
 
-  const tempPassword = generateTemporaryPassword();
+  const tempPassword = getDefaultPasswordForRole(ROLES.STUDENT);
   const passwordHash = await hashPassword(tempPassword);
 
   const createdUser = await prisma.$transaction(async (tx) => {
@@ -116,11 +127,7 @@ export async function provisionStudent(
     return user;
   });
 
-  if (env.NODE_ENV === 'development') {
-    console.log(`[Provisioned STUDENT] ${dto.email} | Temp Password: ${tempPassword}`);
-  }
-
-  return toProvisionedUserResult(createdUser);
+  return toProvisionedUserResult(createdUser, tempPassword);
 }
 
 export async function provisionMentor(
@@ -129,7 +136,7 @@ export async function provisionMentor(
 ): Promise<ProvisionedUserResult> {
   await ensureUniqueUser(dto.email, dto.identifier);
 
-  const tempPassword = generateTemporaryPassword();
+  const tempPassword = getDefaultPasswordForRole(ROLES.MENTOR);
   const passwordHash = await hashPassword(tempPassword);
 
   const createdUser = await prisma.$transaction(async (tx) => {
@@ -159,11 +166,7 @@ export async function provisionMentor(
     return user;
   });
 
-  if (env.NODE_ENV === 'development') {
-    console.log(`[Provisioned MENTOR] ${dto.email} | Temp Password: ${tempPassword}`);
-  }
-
-  return toProvisionedUserResult(createdUser);
+  return toProvisionedUserResult(createdUser, tempPassword);
 }
 
 export async function provisionCompany(
@@ -185,7 +188,7 @@ export async function provisionCompany(
 
   await ensureUniqueUser(dto.repEmail, dto.repIdentifier);
 
-  const tempPassword = generateTemporaryPassword();
+  const tempPassword = getDefaultPasswordForRole(ROLES.COMPANY_REP);
   const passwordHash = await hashPassword(tempPassword);
 
   const result = await prisma.$transaction(async (tx) => {
@@ -227,12 +230,6 @@ export async function provisionCompany(
     return { company, representative };
   });
 
-  if (env.NODE_ENV === 'development') {
-    console.log(
-      `[Provisioned COMPANY_REP] ${dto.repEmail} (${dto.companyName}) | Temp Password: ${tempPassword}`
-    );
-  }
-
   return {
     company: {
       id: result.company.id,
@@ -240,6 +237,6 @@ export async function provisionCompany(
       industrySector: result.company.industrySector,
       address: result.company.address,
     },
-    representative: toProvisionedUserResult(result.representative),
+    representative: toProvisionedUserResult(result.representative, tempPassword),
   };
 }
