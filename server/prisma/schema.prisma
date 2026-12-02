@@ -35,6 +35,13 @@ enum UserStatus {
   PENDING_PASSWORD_CHANGE
 }
 
+enum PartnershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -55,11 +62,16 @@ model User {
   status        UserStatus @default(PENDING_PASSWORD_CHANGE)
   phoneNumber   String?
   companyId     String?
+  company       Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
 
   // Closed Onboarding Audit Trail (Who registered/provisioned this account)
   createdById      String?
   creator          User?      @relation("UserProvisioner", fields: [createdById], references: [id])
   provisionedUsers User[]     @relation("UserProvisioner")
+
+  // Domain Profile & Registration Relations
+  studentProfile      StudentProfile?
+  registeredCompanies Company[]       @relation("CompanyRegistrar")
 
   // Better Auth Core Relations
   sessions      Session[]
@@ -117,4 +129,42 @@ model Verification {
 
   @@index([identifier])
   @@map("verifications")
+}
+
+// -----------------------------------------------------------------------------
+// STAKEHOLDER PROFILES & COMPANIES
+// -----------------------------------------------------------------------------
+
+model StudentProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  academicYear String
+  batch        String
+  cgpa         Float
+  isEligible   Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("student_profiles")
+}
+
+model Company {
+  id                String            @id @default(cuid())
+  name              String            @unique
+  industrySector    String
+  address           String
+  contactEmail      String
+  contactPhone      String?
+  partnershipStatus PartnershipStatus @default(ACTIVE)
+
+  registeredById String?
+  registeredBy   User?   @relation("CompanyRegistrar", fields: [registeredById], references: [id])
+  members        User[]  @relation("CompanyMembers")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([partnershipStatus])
+  @@map("companies")
 }

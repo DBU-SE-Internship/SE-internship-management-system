@@ -20,6 +20,11 @@ export interface PortalLoginResult extends PortalLoginResponseData {
   cookies: string[];
 }
 
+export interface ChangePasswordResult {
+  redirectTo: string;
+  cookies: string[];
+}
+
 export const ROLE_DASHBOARD_PATHS: Record<Role, string> = {
   [ROLES.DEPARTMENT_HEAD]: '/department-head',
   [ROLES.STUDENT]: '/student',
