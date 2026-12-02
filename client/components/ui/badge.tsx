@@ -1,5 +1,4 @@
 import React from 'react';
-import { cn } from '@/lib/utils';
 
 export type BadgeVariant =
   | 'default'
@@ -10,33 +9,32 @@ export type BadgeVariant =
   | 'destructive'
   | 'outline';
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface BadgeProps {
   variant?: BadgeVariant;
+  children: React.ReactNode;
+  className?: string;
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'bg-muted text-foreground',
+  default: 'bg-primary-light text-primary',
   primary: 'bg-primary-light text-primary',
   secondary: 'bg-secondary-light text-secondary-foreground border border-secondary/40',
-  success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-  warning: 'bg-secondary-light text-secondary-foreground',
-  destructive: 'bg-destructive/10 text-destructive',
-  outline: 'border border-border text-foreground',
+  success: 'bg-green-50 text-green-700 border border-green-200',
+  warning: 'bg-secondary-light text-secondary-foreground border border-secondary',
+  destructive: 'bg-red-50 text-destructive border border-red-200',
+  outline: 'border border-border text-foreground bg-transparent',
 };
 
-export function Badge({
-  className,
-  variant = 'default',
-  ...props
-}: BadgeProps) {
+export function Badge({ variant = 'default', children, className = '' }: BadgeProps) {
   return (
     <span
-      className={cn(
+      className={[
         'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
         variantClasses[variant],
-        className
-      )}
-      {...props}
-    />
+        className,
+      ].join(' ')}
+    >
+      {children}
+    </span>
   );
 }

@@ -16,8 +16,8 @@ app.use(
   })
 );
 
-// Better Auth Wildcard Route Handler (Handles /api/auth/*)
-app.all('/api/auth/*', toNodeHandler(auth));
+// Better Auth Wildcard Route Handler (Express v5 requires named splat parameter)
+app.all('/api/auth/*splat', toNodeHandler(auth));
 
 // Body Parsing Middlewares (Mounted after Better Auth handler)
 app.use(express.json());
