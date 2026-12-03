@@ -32,12 +32,18 @@ function getDefaultPasswordForRole(role: Role): string {
   return DEFAULT_ROLE_PASSWORDS[role];
 }
 
-async function ensureUniqueUser(email: string, identifier: string): Promise<void> {
+async function ensureUniqueUser(email: string, studentId?: string): Promise<void> {
+  const whereConditions: Array<{ email: string } | { studentProfile: { studentId: string } }> = [
+    { email },
+  ];
+
+  if (studentId) {
+    whereConditions.push({ studentProfile: { studentId } });
+  }
+
   const existing = await prisma.user.findFirst({
-    where: {
-      OR: [{ email }, { identifier }],
-    },
-    select: { email: true, identifier: true },
+    where: { OR: whereConditions },
+    select: { email: true, studentProfile: { select: { studentId: true } } },
   });
 
   if (existing) {
@@ -48,32 +54,32 @@ async function ensureUniqueUser(email: string, identifier: string): Promise<void
         'CONFLICT'
       );
     }
-    throw new AppError(
-      `An account with identifier "${identifier}" already exists.`,
-      409,
-      'CONFLICT'
-    );
+    if (existing.studentProfile?.studentId === studentId) {
+      throw new AppError(
+        `An account with student ID "${studentId}" already exists.`,
+        409,
+        'CONFLICT'
+      );
+    }
   }
 }
 
 function toProvisionedUserResult(
   user: {
     id: string;
-    name: string;
     email: string;
-    identifier: string;
     role: string;
     status: string;
     portalType: string;
     createdAt: Date;
   },
+  displayName: string,
   temporaryPassword?: string
 ): ProvisionedUserResult {
   return {
     id: user.id,
-    name: user.name,
+    name: displayName,
     email: user.email,
-    identifier: user.identifier,
     role: user.role as Role,
     status: user.status as UserStatus,
     portalType: user.portalType as PortalType,
@@ -86,17 +92,16 @@ export async function provisionStudent(
   dto: RegisterStudentDTO,
   createdById: string
 ): Promise<ProvisionedUserResult> {
-  await ensureUniqueUser(dto.email, dto.identifier);
+  await ensureUniqueUser(dto.email, dto.studentId);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.STUDENT);
   const passwordHash = await hashPassword(tempPassword);
+  const displayName = `${dto.firstName} ${dto.middleName ? dto.middleName + ' ' : ''}${dto.lastName}`.trim();
 
   const createdUser = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
       data: {
-        name: dto.name,
         email: dto.email,
-        identifier: dto.identifier,
         phoneNumber: dto.phoneNumber,
         role: ROLES.STUDENT,
         portalType: PORTAL_TYPES.INSIDER,
@@ -118,33 +123,38 @@ export async function provisionStudent(
     await tx.studentProfile.create({
       data: {
         userId: user.id,
-        academicYear: dto.academicYear,
+        studentId: dto.studentId,
+        firstName: dto.firstName,
+        middleName: dto.middleName,
+        lastName: dto.lastName,
+        gender: dto.gender,
+        department: dto.department,
+        program: dto.program,
         batch: dto.batch,
-        cgpa: dto.cgpa,
+        enrollmentStatus: dto.enrollmentStatus,
       },
     });
 
     return user;
   });
 
-  return toProvisionedUserResult(createdUser, tempPassword);
+  return toProvisionedUserResult(createdUser, displayName, tempPassword);
 }
 
 export async function provisionMentor(
   dto: RegisterMentorDTO,
   createdById: string
 ): Promise<ProvisionedUserResult> {
-  await ensureUniqueUser(dto.email, dto.identifier);
+  await ensureUniqueUser(dto.email);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.MENTOR);
   const passwordHash = await hashPassword(tempPassword);
+  const displayName = `${dto.title}. ${dto.firstName} ${dto.middleName ? dto.middleName + ' ' : ''}${dto.lastName}`.trim();
 
   const createdUser = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
       data: {
-        name: dto.name,
         email: dto.email,
-        identifier: dto.identifier,
         phoneNumber: dto.phoneNumber,
         role: ROLES.MENTOR,
         portalType: PORTAL_TYPES.INSIDER,
@@ -163,10 +173,20 @@ export async function provisionMentor(
       },
     });
 
+    await tx.mentorProfile.create({
+      data: {
+        userId: user.id,
+        title: dto.title,
+        firstName: dto.firstName,
+        middleName: dto.middleName,
+        lastName: dto.lastName,
+      },
+    });
+
     return user;
   });
 
-  return toProvisionedUserResult(createdUser, tempPassword);
+  return toProvisionedUserResult(createdUser, displayName, tempPassword);
 }
 
 export async function provisionCompany(
@@ -186,7 +206,7 @@ export async function provisionCompany(
     );
   }
 
-  await ensureUniqueUser(dto.repEmail, dto.repIdentifier);
+  await ensureUniqueUser(dto.repEmail);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.COMPANY_REP);
   const passwordHash = await hashPassword(tempPassword);
@@ -205,9 +225,7 @@ export async function provisionCompany(
 
     const representative = await tx.user.create({
       data: {
-        name: dto.repName,
         email: dto.repEmail,
-        identifier: dto.repIdentifier,
         phoneNumber: dto.repPhoneNumber,
         role: ROLES.COMPANY_REP,
         portalType: PORTAL_TYPES.OUTSIDER,
@@ -237,6 +255,6 @@ export async function provisionCompany(
       industrySector: result.company.industrySector,
       address: result.company.address,
     },
-    representative: toProvisionedUserResult(result.representative, tempPassword),
+    representative: toProvisionedUserResult(result.representative, dto.repName, tempPassword),
   };
 }

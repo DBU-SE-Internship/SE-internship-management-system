@@ -12,10 +12,7 @@ export async function provisionStudent(
 ): Promise<ProvisionedUserResult> {
   const response = await apiClient<ProvisionedUserResult>('/users/students', {
     method: 'POST',
-    body: JSON.stringify({
-      ...dto,
-      cgpa: Number(dto.cgpa),
-    }),
+    body: JSON.stringify(dto),
   });
   return response.data;
 }

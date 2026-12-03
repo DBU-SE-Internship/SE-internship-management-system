@@ -118,7 +118,6 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         id: 'stub-id-001',
         name: `${form.firstName} ${form.middleName ? form.middleName + ' ' : ''}${form.lastName}`.trim(),
         email: form.email!,
-        identifier: form.studentId!.toUpperCase(),
         role: 'STUDENT',
         status: 'PENDING_PASSWORD_CHANGE',
         portalType: 'INSIDER',

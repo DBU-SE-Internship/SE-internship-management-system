@@ -24,10 +24,14 @@ export interface RegisterStudentDTO {
   enrollmentStatus: StudentEnrollmentStatus;
 }
 
+export type MentorTitle = 'Dr' | 'Prof' | 'Mr' | 'Ms' | 'Mrs';
+
 export interface RegisterMentorDTO {
-  name: string;
+  title: MentorTitle;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
   email: string;
-  identifier: string; // Staff ID
   phoneNumber?: string;
 }
 
@@ -49,7 +53,6 @@ export interface ProvisionedUserResult {
   id: string;
   name: string;
   email: string;
-  identifier: string;
   role: string;
   status: string;
   portalType: string;

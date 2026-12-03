@@ -4,7 +4,6 @@ export interface ProvisionedUserResult {
   id: string;
   name: string;
   email: string;
-  identifier: string;
   role: Role;
   status: UserStatus;
   portalType: PortalType;
