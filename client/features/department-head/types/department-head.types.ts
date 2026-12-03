@@ -5,14 +5,23 @@ export type StakeholderType = 'STUDENT' | 'MENTOR' | 'COMPANY';
 
 // ─── Registration DTOs (mirror backend Zod schemas) ───────────────────────────
 
+export type StudentGender = 'MALE' | 'FEMALE';
+export type StudentDepartment = 'SE' | 'CS' | 'DS' | 'IS' | 'IT';
+export type StudentProgram = 'REGULAR' | 'EXTENSION';
+export type StudentEnrollmentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED' | 'WITHDRAWN';
+
 export interface RegisterStudentDTO {
-  name: string;
+  studentId: string;       // e.g. DBU1601321
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  gender?: StudentGender;
   email: string;
-  identifier: string; // University Student ID e.g. UGR/1234/14
   phoneNumber?: string;
-  academicYear: string;
-  batch: string;
-  cgpa: number;
+  department: StudentDepartment;
+  program: StudentProgram;
+  batch: string;           // e.g. 2015, 2016
+  enrollmentStatus: StudentEnrollmentStatus;
 }
 
 export interface RegisterMentorDTO {
