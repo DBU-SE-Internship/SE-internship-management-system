@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { RegistrationSuccessPayload, StakeholderType } from '../types/department-head.types';
 import { Button } from '@/components/ui/button';
 
@@ -33,10 +33,19 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export function RegistrationSuccessCard({ payload, onRegisterAnother }: RegistrationSuccessCardProps) {
+  const [copied, setCopied] = useState(false);
   const { stakeholderType, result } = payload;
   const isCompany    = stakeholderType === 'COMPANY';
   const companyResult = isCompany && 'company' in result ? result : null;
   const userResult    = !isCompany && 'email'   in result ? result : null;
+  const tempPassword  = userResult?.temporaryPassword ?? companyResult?.representative.temporaryPassword;
+
+  async function handleCopyPassword() {
+    if (!tempPassword) return;
+    await navigator.clipboard.writeText(tempPassword);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -80,6 +89,21 @@ export function RegistrationSuccessCard({ payload, onRegisterAnother }: Registra
               <InfoRow label="Role"            value={userResult.role} />
               <InfoRow label="Portal"          value={userResult.portalType} />
               <InfoRow label="Account Status"  value={userResult.status} />
+              {tempPassword && (
+                <div className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border last:border-0">
+                  <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
+                    <span className="w-40 shrink-0 text-xs font-medium text-muted-foreground">
+                      Default Password
+                    </span>
+                    <code className="rounded bg-muted px-2 py-0.5 font-mono text-sm font-semibold text-foreground">
+                      {tempPassword}
+                    </code>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={handleCopyPassword}>
+                    {copied ? 'Copied!' : 'Copy'}
+                  </Button>
+                </div>
+              )}
             </>
           )}
 
@@ -95,6 +119,21 @@ export function RegistrationSuccessCard({ payload, onRegisterAnother }: Registra
               <InfoRow label="Email"           value={companyResult.representative.email} />
               <InfoRow label="Identifier"      value={companyResult.representative.identifier} />
               <InfoRow label="Account Status"  value={companyResult.representative.status} />
+              {tempPassword && (
+                <div className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border last:border-0">
+                  <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
+                    <span className="w-40 shrink-0 text-xs font-medium text-muted-foreground">
+                      Default Password
+                    </span>
+                    <code className="rounded bg-muted px-2 py-0.5 font-mono text-sm font-semibold text-foreground">
+                      {tempPassword}
+                    </code>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={handleCopyPassword}>
+                    {copied ? 'Copied!' : 'Copy'}
+                  </Button>
+                </div>
+              )}
             </>
           )}
         </div>

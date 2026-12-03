@@ -10,8 +10,8 @@ import {
   type UserStatus,
 } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
-import { ROLE_DASHBOARD_PATHS, type PortalLoginResult } from './auth.types';
-import type { PortalLoginDTO } from './auth.validation';
+import { ROLE_DASHBOARD_PATHS, type ChangePasswordResult, type PortalLoginResult } from './auth.types';
+import type { ChangePasswordDTO, PortalLoginDTO } from './auth.validation';
 
 export async function loginWithPortal(
   dto: PortalLoginDTO,
@@ -107,4 +107,39 @@ export async function logoutSession(
   });
 
   return signOutResponse.headers.getSetCookie();
+}
+
+export async function changeUserPassword(
+  userId: string,
+  role: Role,
+  dto: ChangePasswordDTO,
+  headers: IncomingHttpHeaders
+): Promise<ChangePasswordResult> {
+  const changeResponse = await auth.api.changePassword({
+    body: {
+      currentPassword: dto.currentPassword,
+      newPassword: dto.newPassword,
+      revokeOtherSessions: true,
+    },
+    headers: fromNodeHeaders(headers),
+    asResponse: true,
+  });
+
+  if (!changeResponse.ok) {
+    throw new AppError(
+      'Current password is incorrect or could not be updated.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { status: USER_STATUSES.ACTIVE },
+  });
+
+  return {
+    redirectTo: ROLE_DASHBOARD_PATHS[role],
+    cookies: changeResponse.headers.getSetCookie(),
+  };
 }

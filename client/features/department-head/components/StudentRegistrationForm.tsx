@@ -140,7 +140,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       <div>
         <h2 className="text-base font-semibold text-foreground">Student Registration</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Enter the student's information. Fields marked with{' '}
+          Enter the student&apos;s information. Fields marked with{' '}
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
