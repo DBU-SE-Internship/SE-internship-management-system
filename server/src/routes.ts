@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { authRoutes } from './modules/auth';
 import { mentorRoutes } from './modules/mentor';
+import { userRoutes } from './modules/users';
 
 const router = Router();
 
 // Module routers
 router.use('/portal-auth', authRoutes);
-// router.use('/users', userRoutes);
+router.use('/users', userRoutes);
 // router.use('/companies', companyRoutes);
 // router.use('/placements', placementRoutes);
 // router.use('/reports', reportRoutes);
