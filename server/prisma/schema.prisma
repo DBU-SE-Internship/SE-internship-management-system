@@ -214,7 +214,11 @@ model Company {
   name              String            @unique
   industrySector    String
   address           String
-  contactEmail      String
+  tinNumber         String?           @unique
+  city              String?
+  region            String?
+  website           String?
+  contactEmail      String?
   contactPhone      String?
   partnershipStatus PartnershipStatus @default(ACTIVE)
 

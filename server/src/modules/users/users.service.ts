@@ -1,4 +1,5 @@
 import { hashPassword } from 'better-auth/crypto';
+import { randomUUID } from 'node:crypto';
 import { prisma } from '../../config/prisma';
 
 type TxClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -176,31 +177,48 @@ export async function provisionCompany(
   dto: RegisterCompanyDTO,
   createdById: string
 ): Promise<ProvisionedCompanyResult> {
-  const existingCompany = await prisma.company.findUnique({
-    where: { name: dto.companyName },
-    select: { id: true },
+  const existingCompany = await prisma.company.findFirst({
+    where: {
+      OR: [{ name: dto.companyName }, { tinNumber: dto.tinNumber }],
+    },
+    select: { name: true, tinNumber: true },
   });
 
   if (existingCompany) {
+    const duplicateField =
+      existingCompany.tinNumber === dto.tinNumber
+        ? 'TIN / business registration number'
+        : 'company name';
     throw new AppError(
-      `A company named "${dto.companyName}" is already registered.`,
+      `A company with this ${duplicateField} is already registered.`,
       409,
       'CONFLICT'
     );
   }
 
-  await ensureUniqueUser(dto.repEmail, dto.repIdentifier);
+  await ensureUniqueUser(dto.repEmail);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.COMPANY_REP);
   const passwordHash = await hashPassword(tempPassword);
+  const representativeName = [
+    dto.repFirstName,
+    dto.repMiddleName,
+    dto.repLastName,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const result = await prisma.$transaction(async (tx: TxClient) => {
     const company = await tx.company.create({
       data: {
         name: dto.companyName,
         industrySector: dto.industrySector,
-        address: dto.address,
-        contactEmail: dto.repEmail,
+        tinNumber: dto.tinNumber,
+        city: dto.city,
+        region: dto.region,
+        address: dto.specificAddress,
+        website: dto.website,
+        contactEmail: dto.companyEmail,
         contactPhone: dto.repPhoneNumber,
         registeredById: createdById,
       },
@@ -208,8 +226,8 @@ export async function provisionCompany(
 
     const representative = await tx.user.create({
       data: {
-        name: dto.repName,             // Better Auth display name
-        identifier: dto.repIdentifier, // Better Auth additionalField — corporate ID
+        name: representativeName,
+        identifier: `COMPANY_REP-${randomUUID()}`,
         email: dto.repEmail,
         phoneNumber: dto.repPhoneNumber,
         role: ROLES.COMPANY_REP,
@@ -238,8 +256,13 @@ export async function provisionCompany(
       id: result.company.id,
       name: result.company.name,
       industrySector: result.company.industrySector,
+      tinNumber: result.company.tinNumber,
+      city: result.company.city,
+      region: result.company.region,
       address: result.company.address,
+      website: result.company.website,
+      companyEmail: result.company.contactEmail,
     },
-    representative: toProvisionedUserResult(result.representative, dto.repName, tempPassword),
+    representative: toProvisionedUserResult(result.representative, representativeName, tempPassword),
   };
 }

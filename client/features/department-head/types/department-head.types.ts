@@ -39,11 +39,17 @@ export interface RegisterCompanyDTO {
   // Company info
   companyName: string;
   industrySector: string;
-  address: string;
+  tinNumber: string;
+  city: string;
+  region: string;
+  specificAddress: string;
+  website?: string;
+  companyEmail?: string;
   // Representative info
-  repName: string;
+  repFirstName: string;
+  repMiddleName?: string;
+  repLastName: string;
   repEmail: string;
-  repIdentifier: string; // Corporate ID
   repPhoneNumber?: string;
 }
 
@@ -65,7 +71,12 @@ export interface ProvisionedCompanyResult {
     id: string;
     name: string;
     industrySector: string;
+    tinNumber: string | null;
+    city: string | null;
+    region: string | null;
     address: string;
+    website: string | null;
+    companyEmail: string | null;
   };
   representative: ProvisionedUserResult;
 }

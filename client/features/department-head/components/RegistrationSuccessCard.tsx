@@ -109,9 +109,24 @@ export function RegistrationSuccessCard({ payload, onRegisterAnother }: Registra
           {companyResult && (
             <>
               <SectionLabel>Company</SectionLabel>
-              <InfoRow label="Company Name"    value={companyResult.company.name} />
+              <InfoRow label="Company Name" value={companyResult.company.name} />
               <InfoRow label="Industry Sector" value={companyResult.company.industrySector} />
-              <InfoRow label="Address"         value={companyResult.company.address} />
+              {companyResult.company.tinNumber && (
+                <InfoRow label="TIN / Registration No." value={companyResult.company.tinNumber} />
+              )}
+              {companyResult.company.city && (
+                <InfoRow label="City" value={companyResult.company.city} />
+              )}
+              {companyResult.company.region && (
+                <InfoRow label="Region" value={companyResult.company.region} />
+              )}
+              <InfoRow label="Specific Address" value={companyResult.company.address} />
+              {companyResult.company.website && (
+                <InfoRow label="Website" value={companyResult.company.website} />
+              )}
+              {companyResult.company.companyEmail && (
+                <InfoRow label="Company Email" value={companyResult.company.companyEmail} />
+              )}
 
               <SectionLabel>Representative</SectionLabel>
               <InfoRow label="Full Name"       value={companyResult.representative.name} />

@@ -16,7 +16,12 @@ export interface ProvisionedCompanyResult {
     id: string;
     name: string;
     industrySector: string;
+    tinNumber: string | null;
+    city: string | null;
+    region: string | null;
     address: string;
+    website: string | null;
+    companyEmail: string | null;
   };
   representative: ProvisionedUserResult;
 }

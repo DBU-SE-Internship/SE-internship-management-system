@@ -14,8 +14,8 @@ const TEST_STUDENT_EMAIL = 'test.provision.student@dbu.edu.et';
 const TEST_STUDENT_ID = 'DBU9001001';
 const TEST_MENTOR_EMAIL = 'test.provision.mentor@dbu.edu.et';
 const TEST_COMPANY_NAME = 'Test Provision Tech PLC';
+const TEST_COMPANY_TIN = 'TEST-TIN-9001';
 const TEST_REP_EMAIL = 'test.provision.rep@testtech.et';
-const TEST_REP_ID = 'TT-EMP-9001';
 
 function extractSessionCookie(setCookieHeaders: string[]): string {
   const tokenCookie = setCookieHeaders.find((c) =>
@@ -225,10 +225,16 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
       body: JSON.stringify({
         companyName: TEST_COMPANY_NAME,
         industrySector: 'Software Development',
-        address: 'Addis Ababa, Bole',
-        repName: 'Tigist Haile',
+        tinNumber: TEST_COMPANY_TIN,
+        city: 'Addis Ababa',
+        region: 'Addis Ababa',
+        specificAddress: 'Bole, Example Street, Building 10',
+        website: 'https://testprovision.example',
+        companyEmail: 'contact@testprovision.et',
+        repFirstName: 'Tigist',
+        repMiddleName: 'Alemu',
+        repLastName: 'Haile',
         repEmail: TEST_REP_EMAIL,
-        repIdentifier: TEST_REP_ID,
         repPhoneNumber: '+251911000002',
       }),
     });
@@ -236,23 +242,46 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     const body = (await res.json()) as {
       success: boolean;
       data: {
-        company: { id: string; name: string };
-        representative: { id: string; role: string; portalType: string; status: string };
+        company: {
+          id: string;
+          name: string;
+          tinNumber: string;
+          city: string;
+          region: string;
+          address: string;
+          website: string | null;
+          companyEmail: string | null;
+        };
+        representative: {
+          id: string;
+          name: string;
+          role: string;
+          portalType: string;
+          status: string;
+        };
       };
     };
 
     assert.equal(res.status, 201);
     assert.equal(body.success, true);
     assert.equal(body.data.company.name, TEST_COMPANY_NAME);
+    assert.equal(body.data.company.tinNumber, TEST_COMPANY_TIN);
+    assert.equal(body.data.company.city, 'Addis Ababa');
+    assert.equal(body.data.company.region, 'Addis Ababa');
+    assert.equal(body.data.company.address, 'Bole, Example Street, Building 10');
+    assert.equal(body.data.company.website, 'https://testprovision.example');
+    assert.equal(body.data.company.companyEmail, 'contact@testprovision.et');
     assert.equal(body.data.representative.role, ROLES.COMPANY_REP);
     assert.equal(body.data.representative.portalType, PORTAL_TYPES.OUTSIDER);
     assert.equal(body.data.representative.status, USER_STATUSES.PENDING_PASSWORD_CHANGE);
+    assert.equal(body.data.representative.name, 'Tigist Alemu Haile');
 
     const dbUser = await prisma.user.findUnique({
       where: { id: body.data.representative.id },
-      select: { companyId: true },
+      select: { companyId: true, identifier: true },
     });
     assert.equal(dbUser?.companyId, body.data.company.id);
+    assert.match(dbUser?.identifier ?? '', /^COMPANY_REP-/);
   });
 
   it('rejects duplicate company name with 409 CONFLICT', async () => {
@@ -265,15 +294,64 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
       body: JSON.stringify({
         companyName: TEST_COMPANY_NAME,
         industrySector: 'IT',
-        address: 'Debre Birhan',
-        repName: 'Another Rep',
+        tinNumber: 'OTHER-TIN-9002',
+        city: 'Debre Birhan',
+        region: 'Amhara',
+        specificAddress: 'Main Road',
+        repFirstName: 'Another',
+        repLastName: 'Rep',
         repEmail: 'other.rep@testtech.et',
-        repIdentifier: 'TT-EMP-9002',
       }),
     });
 
     const body = (await res.json()) as { error: { code: string } };
     assert.equal(res.status, 409);
     assert.equal(body.error.code, 'CONFLICT');
+  });
+
+  it('rejects duplicate company TIN with 409 CONFLICT', async () => {
+    const res = await fetch(`${baseUrl}/api/users/companies`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: dhCookie,
+      },
+      body: JSON.stringify({
+        companyName: 'Different Test Company',
+        industrySector: 'IT',
+        tinNumber: TEST_COMPANY_TIN,
+        city: 'Debre Birhan',
+        region: 'Amhara',
+        specificAddress: 'Main Road',
+        repFirstName: 'Different',
+        repLastName: 'Representative',
+        repEmail: 'different.rep@testtech.et',
+      }),
+    });
+
+    const body = (await res.json()) as { error: { code: string } };
+    assert.equal(res.status, 409);
+    assert.equal(body.error.code, 'CONFLICT');
+  });
+
+  it('rejects company registration without its required TIN and address fields', async () => {
+    const res = await fetch(`${baseUrl}/api/users/companies`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: dhCookie,
+      },
+      body: JSON.stringify({
+        companyName: 'Incomplete Company PLC',
+        industrySector: 'IT',
+        repFirstName: 'Incomplete',
+        repLastName: 'Representative',
+        repEmail: 'incomplete.rep@testtech.et',
+      }),
+    });
+
+    const body = (await res.json()) as { error: { code: string } };
+    assert.equal(res.status, 422);
+    assert.equal(body.error.code, 'VALIDATION_ERROR');
   });
 });

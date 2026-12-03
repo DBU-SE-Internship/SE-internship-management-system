@@ -6,6 +6,21 @@ const optionalPhoneSchema = z
   .optional()
   .transform((val) => (val && val.length > 0 ? val : undefined));
 
+const optionalEmailSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z
+    .string()
+    .trim()
+    .email('Please provide a valid email address')
+    .transform((val) => val.toLowerCase())
+    .optional()
+);
+
+const optionalWebsiteSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().url('Please provide a valid website URL').optional()
+);
+
 export const registerStudentSchema = z.object({
   studentId: z
     .string()
@@ -57,18 +72,24 @@ export const registerMentorSchema = z.object({
 export const registerCompanySchema = z.object({
   companyName: z.string().trim().min(2, 'Company name is required'),
   industrySector: z.string().trim().min(2, 'Industry sector is required'),
-  address: z.string().trim().min(2, 'Address is required'),
-  repName: z.string().trim().min(2, 'Representative full name is required'),
+  tinNumber: z
+    .string()
+    .trim()
+    .min(1, 'TIN / business registration number is required')
+    .transform((val) => val.toUpperCase()),
+  city: z.string().trim().min(2, 'City is required'),
+  region: z.string().trim().min(2, 'Region is required'),
+  specificAddress: z.string().trim().min(2, 'Specific address is required'),
+  website: optionalWebsiteSchema,
+  companyEmail: optionalEmailSchema,
+  repFirstName: z.string().trim().min(1, "Representative's first name is required"),
+  repMiddleName: z.string().trim().optional().transform((val) => val || undefined),
+  repLastName: z.string().trim().min(1, "Representative's last name is required"),
   repEmail: z
     .string()
     .trim()
     .email('Please provide a valid representative email address')
     .transform((val) => val.toLowerCase()),
-  repIdentifier: z
-    .string()
-    .trim()
-    .min(3, 'Representative Corporate ID is required')
-    .transform((val) => val.toUpperCase()),
   repPhoneNumber: optionalPhoneSchema,
 });
 
