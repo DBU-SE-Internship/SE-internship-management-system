@@ -85,7 +85,6 @@ export function RegistrationSuccessCard({ payload, onRegisterAnother }: Registra
             <>
               <InfoRow label="Full Name"       value={userResult.name} />
               <InfoRow label="Email"           value={userResult.email} />
-              <InfoRow label="Identifier"      value={userResult.identifier} />
               <InfoRow label="Role"            value={userResult.role} />
               <InfoRow label="Portal"          value={userResult.portalType} />
               <InfoRow label="Account Status"  value={userResult.status} />
@@ -117,7 +116,6 @@ export function RegistrationSuccessCard({ payload, onRegisterAnother }: Registra
               <SectionLabel>Representative</SectionLabel>
               <InfoRow label="Full Name"       value={companyResult.representative.name} />
               <InfoRow label="Email"           value={companyResult.representative.email} />
-              <InfoRow label="Identifier"      value={companyResult.representative.identifier} />
               <InfoRow label="Account Status"  value={companyResult.representative.status} />
               {tempPassword && (
                 <div className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border last:border-0">

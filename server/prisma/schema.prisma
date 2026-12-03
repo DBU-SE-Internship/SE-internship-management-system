@@ -42,21 +42,58 @@ enum PartnershipStatus {
   EXPIRED
 }
 
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum Department {
+  SE  // Software Engineering
+  CS  // Computer Science
+  DS  // Data Science
+  IS  // Information Systems
+  IT  // Information Technology
+}
+
+enum Program {
+  REGULAR
+  EXTENSION
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+  SUSPENDED
+  WITHDRAWN
+}
+
+enum AcademicTitle {
+  Dr
+  Prof
+  Mr
+  Ms
+  Mrs
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
 
 model User {
   id            String     @id @default(cuid())
-  name          String
+  name          String     // Required by Better Auth — display name used in sessions
   email         String     @unique
   emailVerified Boolean    @default(false)
   image         String?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
+  // Required by Better Auth as an additionalField — used as the login-time unique identifier
+  // For students: studentId (DBU1601321), for mentors & others: staff/corporate ID
+  identifier    String     @unique
+
   // Custom SEIMS Domain Fields
-  identifier    String     @unique // Student ID (e.g. UGR/1234/14), Staff ID, or Corporate ID
   role          Role       @default(STUDENT)
   portalType    PortalType @default(INSIDER)
   status        UserStatus @default(PENDING_PASSWORD_CHANGE)
@@ -64,13 +101,14 @@ model User {
   companyId     String?
   company       Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
 
-  // Closed Onboarding Audit Trail (Who registered/provisioned this account)
+  // Closed Onboarding Audit Trail
   createdById      String?
   creator          User?      @relation("UserProvisioner", fields: [createdById], references: [id])
   provisionedUsers User[]     @relation("UserProvisioner")
 
-  // Domain Profile & Registration Relations
+  // Domain Profile Relations
   studentProfile      StudentProfile?
+  mentorProfile       MentorProfile?
   registeredCompanies Company[]       @relation("CompanyRegistrar")
 
   // Better Auth Core Relations
@@ -136,17 +174,39 @@ model Verification {
 // -----------------------------------------------------------------------------
 
 model StudentProfile {
-  id           String   @id @default(cuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  academicYear String
-  batch        String
-  cgpa         Float
-  isEligible   Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String           @id @default(cuid())
+  userId           String           @unique
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId        String           @unique // e.g. DBU1601321
+  firstName        String
+  middleName       String?
+  lastName         String
+  gender           Gender?
+  department       Department
+  program          Program
+  batch            String           // e.g. 2015, 2016
+  enrollmentStatus EnrollmentStatus @default(ACTIVE)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
+  @@index([studentId])
+  @@index([department])
+  @@index([enrollmentStatus])
   @@map("student_profiles")
+}
+
+model MentorProfile {
+  id         String        @id @default(cuid())
+  userId     String        @unique
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      AcademicTitle
+  firstName  String
+  middleName String?
+  lastName   String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@map("mentor_profiles")
 }
 
 model Company {

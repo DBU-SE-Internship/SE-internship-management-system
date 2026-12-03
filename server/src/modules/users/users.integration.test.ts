@@ -11,9 +11,8 @@ let baseUrl = '';
 let dhCookie = '';
 
 const TEST_STUDENT_EMAIL = 'test.provision.student@dbu.edu.et';
-const TEST_STUDENT_ID = 'UGR/9001/16';
+const TEST_STUDENT_ID = 'DBU9001001';
 const TEST_MENTOR_EMAIL = 'test.provision.mentor@dbu.edu.et';
-const TEST_MENTOR_ID = 'DBU-STAFF-9001';
 const TEST_COMPANY_NAME = 'Test Provision Tech PLC';
 const TEST_REP_EMAIL = 'test.provision.rep@testtech.et';
 const TEST_REP_ID = 'TT-EMP-9001';
@@ -83,7 +82,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     assert.equal(res.status, 401);
   });
 
-  it('returns 422 VALIDATION_ERROR on invalid student CGPA', async () => {
+  it('returns 422 VALIDATION_ERROR on invalid student ID', async () => {
     const res = await fetch(`${baseUrl}/api/users/students`, {
       method: 'POST',
       headers: {
@@ -91,12 +90,14 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         Cookie: dhCookie,
       },
       body: JSON.stringify({
-        name: 'Bad CGPA Student',
+        studentId: 'bad-id',
+        firstName: 'Bad',
+        lastName: 'Student',
         email: TEST_STUDENT_EMAIL,
-        identifier: TEST_STUDENT_ID,
-        academicYear: '4',
+        department: 'SE',
+        program: 'REGULAR',
         batch: '2022',
-        cgpa: 4.5,
+        enrollmentStatus: 'ACTIVE',
       }),
     });
 
@@ -113,13 +114,17 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         Cookie: dhCookie,
       },
       body: JSON.stringify({
-        name: 'Abebe Kebede',
+        studentId: TEST_STUDENT_ID,
+        firstName: 'Abebe',
+        middleName: 'Kebede',
+        lastName: 'Tadesse',
         email: TEST_STUDENT_EMAIL,
-        identifier: TEST_STUDENT_ID,
         phoneNumber: '+251911000001',
-        academicYear: '4',
+        gender: 'MALE',
+        department: 'SE',
+        program: 'REGULAR',
         batch: '2022',
-        cgpa: 3.75,
+        enrollmentStatus: 'ACTIVE',
       }),
     });
 
@@ -130,7 +135,6 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         role: string;
         portalType: string;
         status: string;
-        identifier: string;
       };
     };
 
@@ -139,16 +143,18 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     assert.equal(body.data.role, ROLES.STUDENT);
     assert.equal(body.data.portalType, PORTAL_TYPES.INSIDER);
     assert.equal(body.data.status, USER_STATUSES.PENDING_PASSWORD_CHANGE);
-    assert.equal(body.data.identifier, TEST_STUDENT_ID);
 
     const profile = await prisma.studentProfile.findUnique({
       where: { userId: body.data.id },
     });
     assert.ok(profile, 'StudentProfile should be created');
-    assert.equal(profile.cgpa, 3.75);
+    assert.equal(profile.studentId, TEST_STUDENT_ID);
+    assert.equal(profile.firstName, 'Abebe');
+    assert.equal(profile.middleName, 'Kebede');
+    assert.equal(profile.lastName, 'Tadesse');
   });
 
-  it('rejects duplicate student email/identifier with 409 CONFLICT', async () => {
+  it('rejects duplicate student email with 409 CONFLICT', async () => {
     const res = await fetch(`${baseUrl}/api/users/students`, {
       method: 'POST',
       headers: {
@@ -156,12 +162,14 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         Cookie: dhCookie,
       },
       body: JSON.stringify({
-        name: 'Duplicate Student',
+        studentId: 'DBU9001002',
+        firstName: 'Duplicate',
+        lastName: 'Student',
         email: TEST_STUDENT_EMAIL,
-        identifier: 'UGR/9998/16',
-        academicYear: '4',
+        department: 'SE',
+        program: 'REGULAR',
         batch: '2022',
-        cgpa: 3.5,
+        enrollmentStatus: 'ACTIVE',
       }),
     });
 
@@ -178,15 +186,17 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         Cookie: dhCookie,
       },
       body: JSON.stringify({
-        name: 'Dr. Girma Alemu',
+        title: 'Dr',
+        firstName: 'Girma',
+        middleName: 'Alemu',
+        lastName: 'Tesfaye',
         email: TEST_MENTOR_EMAIL,
-        identifier: TEST_MENTOR_ID,
       }),
     });
 
     const body = (await res.json()) as {
       success: boolean;
-      data: { role: string; portalType: string; status: string };
+      data: { id: string; role: string; portalType: string; status: string };
     };
 
     assert.equal(res.status, 201);
@@ -194,6 +204,15 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     assert.equal(body.data.role, ROLES.MENTOR);
     assert.equal(body.data.portalType, PORTAL_TYPES.INSIDER);
     assert.equal(body.data.status, USER_STATUSES.PENDING_PASSWORD_CHANGE);
+
+    const profile = await prisma.mentorProfile.findUnique({
+      where: { userId: body.data.id },
+    });
+    assert.ok(profile, 'MentorProfile should be created');
+    assert.equal(profile.title, 'Dr');
+    assert.equal(profile.firstName, 'Girma');
+    assert.equal(profile.middleName, 'Alemu');
+    assert.equal(profile.lastName, 'Tesfaye');
   });
 
   it('provisions a Company and Company Representative atomically (201 Created)', async () => {

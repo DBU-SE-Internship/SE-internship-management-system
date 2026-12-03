@@ -7,38 +7,50 @@ const optionalPhoneSchema = z
   .transform((val) => (val && val.length > 0 ? val : undefined));
 
 export const registerStudentSchema = z.object({
-  name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  studentId: z
+    .string()
+    .trim()
+    .min(1, 'Student ID is required')
+    .regex(/^DBU\d{7}$/, 'Student ID must be in format DBU1601321 (DBU + 7 digits)')
+    .transform((val) => val.toUpperCase()),
+  firstName: z.string().trim().min(1, 'First name is required'),
+  middleName: z.string().trim().optional().transform((val) => val || undefined),
+  lastName: z.string().trim().min(1, 'Last name is required'),
+  gender: z.enum(['MALE', 'FEMALE']).optional(),
   email: z
     .string()
     .trim()
     .email('Please provide a valid email address')
     .transform((val) => val.toLowerCase()),
-  identifier: z
+  phoneNumber: optionalPhoneSchema,
+  department: z.enum(['SE', 'CS', 'DS', 'IS', 'IT'], {
+    required_error: 'Department is required',
+  }),
+  program: z.enum(['REGULAR', 'EXTENSION'], {
+    required_error: 'Program is required',
+  }),
+  batch: z
     .string()
     .trim()
-    .min(3, 'Student ID is required')
-    .transform((val) => val.toUpperCase()),
-  phoneNumber: optionalPhoneSchema,
-  academicYear: z.string().trim().min(1, 'Academic year is required'),
-  batch: z.string().trim().min(1, 'Batch is required'),
-  cgpa: z.coerce
-    .number()
-    .min(0, 'CGPA must be at least 0.00')
-    .max(4, 'CGPA cannot exceed 4.00'),
+    .regex(/^\d{4}$/, 'Batch must be a 4-digit year, e.g. 2015'),
+  enrollmentStatus: z.enum(
+    ['ACTIVE', 'INACTIVE', 'GRADUATED', 'SUSPENDED', 'WITHDRAWN'],
+    { required_error: 'Enrollment status is required' }
+  ),
 });
 
 export const registerMentorSchema = z.object({
-  name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  title: z.enum(['Dr', 'Prof', 'Mr', 'Ms', 'Mrs'], {
+    required_error: 'Title is required',
+  }),
+  firstName: z.string().trim().min(1, 'First name is required'),
+  middleName: z.string().trim().optional().transform((val) => val || undefined),
+  lastName: z.string().trim().min(1, 'Last name is required'),
   email: z
     .string()
     .trim()
     .email('Please provide a valid email address')
     .transform((val) => val.toLowerCase()),
-  identifier: z
-    .string()
-    .trim()
-    .min(3, 'Staff ID is required')
-    .transform((val) => val.toUpperCase()),
   phoneNumber: optionalPhoneSchema,
 });
 
@@ -61,5 +73,5 @@ export const registerCompanySchema = z.object({
 });
 
 export type RegisterStudentDTO = z.infer<typeof registerStudentSchema>;
-export type RegisterMentorDTO = z.infer<typeof registerMentorSchema>;
+export type RegisterMentorDTO  = z.infer<typeof registerMentorSchema>;
 export type RegisterCompanyDTO = z.infer<typeof registerCompanySchema>;

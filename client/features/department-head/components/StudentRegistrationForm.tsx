@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { RegisterStudentDTO, RegistrationSuccessPayload } from '../types/department-head.types';
+import type {
+  RegisterStudentDTO,
+  RegistrationSuccessPayload,
+  StudentDepartment,
+  StudentEnrollmentStatus,
+  StudentGender,
+  StudentProgram,
+} from '../types/department-head.types';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
@@ -9,13 +16,27 @@ import { Alert } from '@/components/feedback/alert';
 import { provisionStudent } from '../api/department-head.api';
 
 // TODO (Task #56): Replace with react-hook-form + zod resolver once packages are installed.
-// TODO (Task #59): Replace stubSubmit with real API call via useProvisionStudent hook.
 
-const ACADEMIC_YEAR_OPTIONS = [
-  { value: '1', label: 'Year 1' },
-  { value: '2', label: 'Year 2' },
-  { value: '3', label: 'Year 3' },
-  { value: '4', label: 'Year 4' },
+const GENDER_OPTIONS = [
+  { value: 'MALE',   label: 'Male' },
+  { value: 'FEMALE', label: 'Female' },
+];
+
+const DEPARTMENT_OPTIONS = [
+  { value: 'SE', label: 'Software Engineering' },
+];
+
+const PROGRAM_OPTIONS = [
+  { value: 'REGULAR',   label: 'Regular' },
+  { value: 'EXTENSION', label: 'Extension' },
+];
+
+const ENROLLMENT_STATUS_OPTIONS = [
+  { value: 'ACTIVE',     label: 'Active' },
+  { value: 'INACTIVE',   label: 'Inactive' },
+  { value: 'GRADUATED',  label: 'Graduated' },
+  { value: 'SUSPENDED',  label: 'Suspended' },
+  { value: 'WITHDRAWN',  label: 'Withdrawn' },
 ];
 
 interface StudentRegistrationFormProps {
@@ -23,35 +44,44 @@ interface StudentRegistrationFormProps {
 }
 
 interface FormErrors {
-  name?: string;
+  studentId?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
-  identifier?: string;
-  academicYear?: string;
+  department?: string;
+  program?: string;
   batch?: string;
-  cgpa?: string;
+  enrollmentStatus?: string;
 }
 
 function validateStudentForm(data: Partial<RegisterStudentDTO>): FormErrors {
   const errors: FormErrors = {};
 
-  if (!data.name?.trim()) errors.name = 'Full name is required.';
+  if (!data.studentId?.trim()) {
+    errors.studentId = 'Student ID is required.';
+  } else if (!/^DBU\d{7}$/.test(data.studentId.trim())) {
+    errors.studentId = 'Use format DBU1601321 (DBU + 7 digits).';
+  }
+
+  if (!data.firstName?.trim()) errors.firstName = 'First name is required.';
+  if (!data.lastName?.trim())  errors.lastName  = 'Last name is required.';
+
   if (!data.email?.trim()) {
     errors.email = 'Email address is required.';
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
     errors.email = 'Enter a valid email address.';
   }
-  if (!data.identifier?.trim()) {
-    errors.identifier = 'Student ID is required.';
-  } else if (!/^[A-Z]{2,4}\/\d{4}\/\d{2,4}$/.test(data.identifier.toUpperCase())) {
-    errors.identifier = 'Use format UGR/1234/14.';
+
+  if (!data.department) errors.department = 'Department is required.';
+  if (!data.program)    errors.program    = 'Program is required.';
+
+  if (!data.batch?.trim()) {
+    errors.batch = 'Batch is required.';
+  } else if (!/^\d{4}$/.test(data.batch.trim())) {
+    errors.batch = 'Enter a 4-digit year, e.g. 2015.';
   }
-  if (!data.academicYear) errors.academicYear = 'Academic year is required.';
-  if (!data.batch?.trim()) errors.batch = 'Batch is required.';
-  if (data.cgpa === undefined || data.cgpa === null || isNaN(Number(data.cgpa))) {
-    errors.cgpa = 'CGPA is required.';
-  } else if (Number(data.cgpa) < 0 || Number(data.cgpa) > 4) {
-    errors.cgpa = 'CGPA must be between 0.00 and 4.00.';
-  }
+
+  if (!data.enrollmentStatus) errors.enrollmentStatus = 'Enrollment status is required.';
 
   return errors;
 }
@@ -64,7 +94,6 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
 
   function handleChange(field: keyof RegisterStudentDTO, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
-    // Clear field error on change
     if (errors[field as keyof FormErrors]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
@@ -108,70 +137,121 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input
-          label="Full Name"
-          placeholder="e.g. Abebe Kebede"
-          required
-          value={form.name ?? ''}
-          onChange={(e) => handleChange('name', e.target.value)}
-          error={errors.name}
-        />
-        <Input
-          label="Email Address"
-          type="email"
-          placeholder="student@dbu.edu.et"
-          required
-          value={form.email ?? ''}
-          onChange={(e) => handleChange('email', e.target.value)}
-          error={errors.email}
-        />
-        <Input
-          label="Student ID"
-          placeholder="e.g. UGR/1234/14"
-          required
-          value={form.identifier ?? ''}
-          onChange={(e) => handleChange('identifier', e.target.value)}
-          hint="Format: UGR/1234/14"
-          error={errors.identifier}
-        />
-        <Input
-          label="Phone Number"
-          type="tel"
-          placeholder="+251 9XX XXX XXX (optional)"
-          value={form.phoneNumber ?? ''}
-          onChange={(e) => handleChange('phoneNumber', e.target.value)}
-        />
-        <Select
-          label="Academic Year"
-          required
-          options={ACADEMIC_YEAR_OPTIONS}
-          placeholder="Select year"
-          value={form.academicYear ?? ''}
-          onChange={(e) => handleChange('academicYear', e.target.value)}
-          error={errors.academicYear}
-        />
-        <Input
-          label="Batch"
-          placeholder="e.g. 2021"
-          required
-          value={form.batch ?? ''}
-          onChange={(e) => handleChange('batch', e.target.value)}
-          error={errors.batch}
-        />
-        <Input
-          label="CGPA"
-          type="number"
-          placeholder="e.g. 3.75"
-          min={0}
-          max={4}
-          step={0.01}
-          required
-          value={form.cgpa ?? ''}
-          onChange={(e) => handleChange('cgpa', e.target.value)}
-          error={errors.cgpa}
-          hint="Scale: 0.00 – 4.00"
-        />
+      {/* ── Identity ── */}
+      <div className="flex flex-col gap-3">
+        <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
+          Identity
+        </h3>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input
+            label="Student ID"
+            placeholder="e.g. DBU1601321"
+            required
+            value={form.studentId ?? ''}
+            onChange={(e) => handleChange('studentId', e.target.value)}
+            hint="Format: DBU followed by 7 digits"
+            error={errors.studentId}
+          />
+          <Select
+            label="Gender"
+            options={GENDER_OPTIONS}
+            placeholder="Select gender (optional)"
+            value={form.gender ?? ''}
+            onChange={(e) => handleChange('gender', e.target.value as StudentGender)}
+          />
+          <Input
+            label="First Name"
+            placeholder="e.g. Abebe"
+            required
+            value={form.firstName ?? ''}
+            onChange={(e) => handleChange('firstName', e.target.value)}
+            error={errors.firstName}
+          />
+          <Input
+            label="Middle Name"
+            placeholder="e.g. Kebede (optional)"
+            value={form.middleName ?? ''}
+            onChange={(e) => handleChange('middleName', e.target.value)}
+          />
+          <Input
+            label="Last Name"
+            placeholder="e.g. Tadesse"
+            required
+            value={form.lastName ?? ''}
+            onChange={(e) => handleChange('lastName', e.target.value)}
+            error={errors.lastName}
+          />
+        </div>
+      </div>
+
+      {/* ── Contact ── */}
+      <div className="flex flex-col gap-3">
+        <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
+          Contact
+        </h3>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input
+            label="Email Address"
+            type="email"
+            placeholder="student@dbu.edu.et"
+            required
+            value={form.email ?? ''}
+            onChange={(e) => handleChange('email', e.target.value)}
+            error={errors.email}
+          />
+          <Input
+            label="Phone Number"
+            type="tel"
+            placeholder="+251 9XX XXX XXX (optional)"
+            value={form.phoneNumber ?? ''}
+            onChange={(e) => handleChange('phoneNumber', e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* ── Academic ── */}
+      <div className="flex flex-col gap-3">
+        <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
+          Academic Details
+        </h3>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Select
+            label="Department"
+            required
+            options={DEPARTMENT_OPTIONS}
+            placeholder="Select department"
+            value={form.department ?? ''}
+            onChange={(e) => handleChange('department', e.target.value as StudentDepartment)}
+            error={errors.department}
+          />
+          <Select
+            label="Program"
+            required
+            options={PROGRAM_OPTIONS}
+            placeholder="Select program"
+            value={form.program ?? ''}
+            onChange={(e) => handleChange('program', e.target.value as StudentProgram)}
+            error={errors.program}
+          />
+          <Input
+            label="Batch"
+            placeholder="e.g. 2015"
+            required
+            value={form.batch ?? ''}
+            onChange={(e) => handleChange('batch', e.target.value)}
+            hint="4-digit admission year"
+            error={errors.batch}
+          />
+          <Select
+            label="Enrollment Status"
+            required
+            options={ENROLLMENT_STATUS_OPTIONS}
+            placeholder="Select status"
+            value={form.enrollmentStatus ?? ''}
+            onChange={(e) => handleChange('enrollmentStatus', e.target.value as StudentEnrollmentStatus)}
+            error={errors.enrollmentStatus}
+          />
+        </div>
       </div>
 
       <div className="flex justify-end pt-2">
