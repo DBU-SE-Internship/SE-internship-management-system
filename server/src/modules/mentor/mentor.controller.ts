@@ -4,6 +4,7 @@ import {
   getMentorDashboardSummary,
   getNextSupervisionVisit,
   getPendingWeeklyReportsCount,
+  getUpcomingSupervisionVisits,
 } from './mentor.service';
 
 export async function getDashboardSummaryHandler(
@@ -72,6 +73,24 @@ export async function getNextSupervisionVisitHandler(
     res.status(200).json({
       success: true,
       data: nextVisit,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getUpcomingSupervisionVisitsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const visits = await getUpcomingSupervisionVisits(mentorId);
+
+    res.status(200).json({
+      success: true,
+      data: visits,
     });
   } catch (error) {
     next(error);

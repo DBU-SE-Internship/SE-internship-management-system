@@ -7,6 +7,7 @@ import {
   getDashboardSummaryHandler,
   getNextSupervisionVisitHandler,
   getPendingWeeklyReportsCountHandler,
+  getUpcomingSupervisionVisitsHandler,
 } from './mentor.controller';
 
 const mentorRoutes = Router();
@@ -22,5 +23,6 @@ mentorRoutes.get('/dashboard', getDashboardSummaryHandler);
 mentorRoutes.get('/dashboard/assigned-students-count', getAssignedStudentCountHandler);
 mentorRoutes.get('/dashboard/pending-reports-count', getPendingWeeklyReportsCountHandler);
 mentorRoutes.get('/dashboard/next-visit', getNextSupervisionVisitHandler);
+mentorRoutes.get('/visits/upcoming', getUpcomingSupervisionVisitsHandler);
 
 export default mentorRoutes;
