@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { requireMentorAuth } from './mentor.middleware';
+import { PORTAL_TYPES, ROLES } from '../../shared/constants/roles';
+import { authenticateSession } from '../../shared/middleware/auth.middleware';
+import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import {
   getAssignedStudentCountHandler,
   getDashboardSummaryHandler,
@@ -9,8 +11,12 @@ import {
 
 const mentorRoutes = Router();
 
-// All Mentor endpoints require authenticated MENTOR role
-mentorRoutes.use(requireMentorAuth);
+// All Mentor endpoints require authenticated INSIDER session with MENTOR role
+mentorRoutes.use(
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.MENTOR])
+);
 
 mentorRoutes.get('/dashboard', getDashboardSummaryHandler);
 mentorRoutes.get('/dashboard/assigned-students-count', getAssignedStudentCountHandler);
