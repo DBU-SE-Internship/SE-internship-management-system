@@ -82,11 +82,16 @@ enum AcademicTitle {
 
 model User {
   id            String     @id @default(cuid())
+  name          String     // Required by Better Auth — display name used in sessions
   email         String     @unique
   emailVerified Boolean    @default(false)
   image         String?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
+
+  // Required by Better Auth as an additionalField — used as the login-time unique identifier
+  // For students: studentId (DBU1601321), for mentors & others: staff/corporate ID
+  identifier    String     @unique
 
   // Custom SEIMS Domain Fields
   role          Role       @default(STUDENT)
@@ -96,12 +101,12 @@ model User {
   companyId     String?
   company       Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
 
-  // Closed Onboarding Audit Trail (Who registered/provisioned this account)
+  // Closed Onboarding Audit Trail
   createdById      String?
   creator          User?      @relation("UserProvisioner", fields: [createdById], references: [id])
   provisionedUsers User[]     @relation("UserProvisioner")
 
-  // Domain Profile & Registration Relations
+  // Domain Profile Relations
   studentProfile      StudentProfile?
   mentorProfile       MentorProfile?
   registeredCompanies Company[]       @relation("CompanyRegistrar")

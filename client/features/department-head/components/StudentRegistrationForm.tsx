@@ -13,9 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { provisionStudent } from '../api/department-head.api';
 
 // TODO (Task #56): Replace with react-hook-form + zod resolver once packages are installed.
-// TODO (Task #59): Replace stubSubmit with real API call via useProvisionStudent hook.
 
 const GENDER_OPTIONS = [
   { value: 'MALE',   label: 'Male' },
@@ -111,21 +111,8 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
 
     setIsSubmitting(true);
     try {
-      // ── STUB: Replace with real API call in Task #59 ──────────────────────
-      // const result = await provisionStudent(form as RegisterStudentDTO);
-      await new Promise((r) => setTimeout(r, 800));
-      const stubResult = {
-        id: 'stub-id-001',
-        name: `${form.firstName} ${form.middleName ? form.middleName + ' ' : ''}${form.lastName}`.trim(),
-        email: form.email!,
-        role: 'STUDENT',
-        status: 'PENDING_PASSWORD_CHANGE',
-        portalType: 'INSIDER',
-        createdAt: new Date().toISOString(),
-      };
-      // ─────────────────────────────────────────────────────────────────────
-
-      onSuccess({ stakeholderType: 'STUDENT', result: stubResult });
+      const result = await provisionStudent(form as RegisterStudentDTO);
+      onSuccess({ stakeholderType: 'STUDENT', result });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setServerError(message);

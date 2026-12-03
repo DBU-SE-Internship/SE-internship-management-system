@@ -1,5 +1,7 @@
 import { hashPassword } from 'better-auth/crypto';
 import { prisma } from '../../config/prisma';
+
+type TxClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 import {
   PORTAL_TYPES,
   ROLES,
@@ -32,35 +34,20 @@ function getDefaultPasswordForRole(role: Role): string {
   return DEFAULT_ROLE_PASSWORDS[role];
 }
 
-async function ensureUniqueUser(email: string, studentId?: string): Promise<void> {
-  const whereConditions: Array<{ email: string } | { studentProfile: { studentId: string } }> = [
-    { email },
-  ];
-
-  if (studentId) {
-    whereConditions.push({ studentProfile: { studentId } });
-  }
+async function ensureUniqueUser(email: string, identifier?: string): Promise<void> {
+  const whereConditions: Array<{ email: string } | { identifier: string }> = [{ email }];
+  if (identifier) whereConditions.push({ identifier });
 
   const existing = await prisma.user.findFirst({
     where: { OR: whereConditions },
-    select: { email: true, studentProfile: { select: { studentId: true } } },
+    select: { email: true, identifier: true },
   });
 
   if (existing) {
     if (existing.email === email) {
-      throw new AppError(
-        `An account with email "${email}" already exists.`,
-        409,
-        'CONFLICT'
-      );
+      throw new AppError(`An account with email "${email}" already exists.`, 409, 'CONFLICT');
     }
-    if (existing.studentProfile?.studentId === studentId) {
-      throw new AppError(
-        `An account with student ID "${studentId}" already exists.`,
-        409,
-        'CONFLICT'
-      );
-    }
+    throw new AppError(`An account with ID "${identifier}" already exists.`, 409, 'CONFLICT');
   }
 }
 
@@ -92,15 +79,17 @@ export async function provisionStudent(
   dto: RegisterStudentDTO,
   createdById: string
 ): Promise<ProvisionedUserResult> {
+  const displayName = `${dto.firstName}${dto.middleName ? ' ' + dto.middleName : ''} ${dto.lastName}`.trim();
   await ensureUniqueUser(dto.email, dto.studentId);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.STUDENT);
   const passwordHash = await hashPassword(tempPassword);
-  const displayName = `${dto.firstName} ${dto.middleName ? dto.middleName + ' ' : ''}${dto.lastName}`.trim();
 
-  const createdUser = await prisma.$transaction(async (tx) => {
+  const createdUser = await prisma.$transaction(async (tx: TxClient) => {
     const user = await tx.user.create({
       data: {
+        name: displayName,           // Better Auth display name
+        identifier: dto.studentId,   // Better Auth additionalField — unique student ID
         email: dto.email,
         phoneNumber: dto.phoneNumber,
         role: ROLES.STUDENT,
@@ -112,12 +101,7 @@ export async function provisionStudent(
     });
 
     await tx.account.create({
-      data: {
-        accountId: user.id,
-        providerId: 'credential',
-        userId: user.id,
-        password: passwordHash,
-      },
+      data: { accountId: user.id, providerId: 'credential', userId: user.id, password: passwordHash },
     });
 
     await tx.studentProfile.create({
@@ -145,15 +129,19 @@ export async function provisionMentor(
   dto: RegisterMentorDTO,
   createdById: string
 ): Promise<ProvisionedUserResult> {
+  // Generate a staff identifier from name + timestamp so Better Auth has a unique identifier
+  const staffIdentifier = `STAFF-${dto.lastName.toUpperCase()}-${Date.now()}`;
+  const displayName = `${dto.title}. ${dto.firstName}${dto.middleName ? ' ' + dto.middleName : ''} ${dto.lastName}`.trim();
   await ensureUniqueUser(dto.email);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.MENTOR);
   const passwordHash = await hashPassword(tempPassword);
-  const displayName = `${dto.title}. ${dto.firstName} ${dto.middleName ? dto.middleName + ' ' : ''}${dto.lastName}`.trim();
 
-  const createdUser = await prisma.$transaction(async (tx) => {
+  const createdUser = await prisma.$transaction(async (tx: TxClient) => {
     const user = await tx.user.create({
       data: {
+        name: displayName,             // Better Auth display name
+        identifier: staffIdentifier,   // Better Auth additionalField — auto-generated staff ID
         email: dto.email,
         phoneNumber: dto.phoneNumber,
         role: ROLES.MENTOR,
@@ -165,12 +153,7 @@ export async function provisionMentor(
     });
 
     await tx.account.create({
-      data: {
-        accountId: user.id,
-        providerId: 'credential',
-        userId: user.id,
-        password: passwordHash,
-      },
+      data: { accountId: user.id, providerId: 'credential', userId: user.id, password: passwordHash },
     });
 
     await tx.mentorProfile.create({
@@ -206,12 +189,12 @@ export async function provisionCompany(
     );
   }
 
-  await ensureUniqueUser(dto.repEmail);
+  await ensureUniqueUser(dto.repEmail, dto.repIdentifier);
 
   const tempPassword = getDefaultPasswordForRole(ROLES.COMPANY_REP);
   const passwordHash = await hashPassword(tempPassword);
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx: TxClient) => {
     const company = await tx.company.create({
       data: {
         name: dto.companyName,
@@ -225,6 +208,8 @@ export async function provisionCompany(
 
     const representative = await tx.user.create({
       data: {
+        name: dto.repName,             // Better Auth display name
+        identifier: dto.repIdentifier, // Better Auth additionalField — corporate ID
         email: dto.repEmail,
         phoneNumber: dto.repPhoneNumber,
         role: ROLES.COMPANY_REP,
