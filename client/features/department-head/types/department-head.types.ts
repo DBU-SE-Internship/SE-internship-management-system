@@ -45,12 +45,15 @@ export interface RegisterCompanyDTO {
   specificAddress: string;
   website?: string;
   companyEmail?: string;
+  mouReferenceNumber?: string;
   // Representative info
   repFirstName: string;
   repMiddleName?: string;
   repLastName: string;
   repEmail: string;
   repPhoneNumber?: string;
+  repJobTitle?: string;
+  repDepartment?: string;
 }
 
 // ─── API Response Shapes ──────────────────────────────────────────────────────
@@ -66,6 +69,17 @@ export interface ProvisionedUserResult {
   createdAt: string;
 }
 
+export interface CompanyInvitationSummary {
+  loginUrl: string;
+  invitedAt: string;
+  status: 'SENT';
+  deliveryMethod: 'PORTAL_CREDENTIALS';
+  recipientEmail: string;
+  recipientName: string;
+  companyName: string;
+  instructions: string;
+}
+
 export interface ProvisionedCompanyResult {
   company: {
     id: string;
@@ -77,8 +91,10 @@ export interface ProvisionedCompanyResult {
     address: string;
     website: string | null;
     companyEmail: string | null;
+    partnershipStatus?: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
   };
   representative: ProvisionedUserResult;
+  invitation?: CompanyInvitationSummary;
 }
 
 // ─── UI State ─────────────────────────────────────────────────────────────────
