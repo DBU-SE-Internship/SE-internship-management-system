@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js",
+    "start": "node dist/src/server.js",
     "type-check": "tsc --noEmit",
     "test": "tsx --test src/modules/auth/auth.integration.test.ts",
     "test:student": "tsx --test src/modules/student/student.integration.test.ts",
