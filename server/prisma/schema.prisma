@@ -76,6 +76,22 @@ enum AcademicTitle {
   Mrs
 }
 
+enum CompanyVerificationStatus {
+  UNVERIFIED
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum CompanyAuditAction {
+  PROFILE_COMPLETED
+  PROFILE_UPDATED
+  VERIFICATION_STATUS_CHANGED
+  PARTNERSHIP_STATUS_CHANGED
+  REP_INVITED
+  REP_ACTIVATED
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -109,7 +125,10 @@ model User {
   // Domain Profile Relations
   studentProfile      StudentProfile?
   mentorProfile       MentorProfile?
-  registeredCompanies Company[]       @relation("CompanyRegistrar")
+  companyRepProfile   CompanyRepProfile?
+  registeredCompanies Company[]          @relation("CompanyRegistrar")
+  verifiedCompanies   Company[]          @relation("CompanyVerifier")
+  companyAuditLogs    CompanyAuditLog[]  @relation("CompanyAuditActor")
 
   // Better Auth Core Relations
   sessions      Session[]
@@ -209,6 +228,23 @@ model MentorProfile {
   @@map("mentor_profiles")
 }
 
+model CompanyRepProfile {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName   String
+  middleName  String?
+  lastName    String
+  jobTitle    String?
+  department  String?
+  invitedAt   DateTime?
+  activatedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("company_rep_profiles")
+}
+
 model Company {
   id                String            @id @default(cuid())
   name              String            @unique
@@ -222,13 +258,53 @@ model Company {
   contactPhone      String?
   partnershipStatus PartnershipStatus @default(ACTIVE)
 
+  // Profile Completion & Extended Details (FR-01.3)
+  description        String?
+  companySize        String?
+  isProfileCompleted Boolean   @default(false)
+  profileCompletedAt DateTime?
+
+  // Profile Verification Workflow (FR-01.5 — distinct from completion)
+  verificationStatus CompanyVerificationStatus @default(UNVERIFIED)
+  verifiedById       String?
+  verifiedBy         User?                     @relation("CompanyVerifier", fields: [verifiedById], references: [id])
+  verifiedAt         DateTime?
+  verificationNote   String?
+
+  // Partnership / MoU Metadata
+  mouReferenceNumber String?
+  mouFileUrl         String?
+  mouStartDate       DateTime?
+  mouEndDate         DateTime?
+
   registeredById String?
-  registeredBy   User?   @relation("CompanyRegistrar", fields: [registeredById], references: [id])
-  members        User[]  @relation("CompanyMembers")
+  registeredBy   User?             @relation("CompanyRegistrar", fields: [registeredById], references: [id])
+  members        User[]            @relation("CompanyMembers")
+  auditLogs      CompanyAuditLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([partnershipStatus])
+  @@index([verificationStatus])
   @@map("companies")
+}
+
+model CompanyAuditLog {
+  id             String             @id @default(cuid())
+  companyId      String
+  company        Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId        String?
+  actor          User?              @relation("CompanyAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action         CompanyAuditAction
+  changedFields  String[]
+  previousValues Json?
+  newValues      Json?
+  note           String?
+  createdAt      DateTime           @default(now())
+
+  @@index([companyId])
+  @@index([actorId])
+  @@index([action])
+  @@map("company_audit_logs")
 }
