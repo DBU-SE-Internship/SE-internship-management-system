@@ -429,7 +429,162 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.ok(body.data.blockingReasons.length >= 2);
   });
 
-  it('allows Department Head to update partnership/verification status with audit logs, and blocks COMPANY_REP (#348)', async () => {
+  it('blocks internship access and profile updates before profile completion (#353, #355)', async () => {
+    const accessRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    const accessBody = (await accessRes.json()) as { error: { code: string } };
+    assert.equal(accessRes.status, 403);
+    assert.equal(accessBody.error.code, 'FORBIDDEN');
+
+    const prematurePatchRes = await fetch(`${baseUrl}/api/companies/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({ description: 'Too early update' }),
+    });
+    assert.equal(prematurePatchRes.status, 400);
+  });
+
+  it('completes company profile via POST /api/companies/me/complete-profile without auto-verifying (#351)', async () => {
+    const invalidRes = await fetch(`${baseUrl}/api/companies/me/complete-profile`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({
+        name: TEST_COMPANY_NAME,
+        tinNumber: TEST_COMPANY_TIN,
+        industrySector: 'Software Engineering',
+        city: 'Addis Ababa',
+        region: 'Addis Ababa',
+        address: 'Bole',
+        website: 'not-a-valid-url',
+        contactEmail: 'info@testcompany347.et',
+        contactPhone: '+251911223344',
+      }),
+    });
+    assert.equal(invalidRes.status, 422);
+
+    const completeRes = await fetch(`${baseUrl}/api/companies/me/complete-profile`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({
+        name: TEST_COMPANY_NAME,
+        tinNumber: TEST_COMPANY_TIN,
+        industrySector: 'Software Engineering',
+        city: 'Addis Ababa',
+        region: 'Addis Ababa',
+        address: 'Bole Sub-City, Street 12',
+        website: 'https://testcompany347.et',
+        contactEmail: 'internships@testcompany347.et',
+        contactPhone: '+251116000111',
+        description: 'Partner software engineering company hosting DBU interns.',
+        companySize: '51-200',
+        repPhoneNumber: '+251911223344',
+        repJobTitle: 'VP of Engineering',
+        repDepartment: 'Engineering',
+      }),
+    });
+
+    const completeBody = (await completeRes.json()) as {
+      success: boolean;
+      data: {
+        id: string;
+        isProfileCompleted: boolean;
+        verificationStatus: string;
+        website: string;
+        representative: { jobTitle: string };
+      };
+    };
+
+    assert.equal(completeRes.status, 200);
+    assert.equal(completeBody.success, true);
+    assert.equal(completeBody.data.isProfileCompleted, true);
+    assert.equal(completeBody.data.verificationStatus, 'PENDING_VERIFICATION');
+    assert.equal(completeBody.data.website, 'https://testcompany347.et');
+    assert.equal(completeBody.data.representative.jobTitle, 'VP of Engineering');
+
+    // Duplicate completion should be rejected with 409 CONFLICT
+    const duplicateCompleteRes = await fetch(
+      `${baseUrl}/api/companies/me/complete-profile`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: secondRepCookie,
+        },
+        body: JSON.stringify({
+          name: TEST_COMPANY_NAME,
+          tinNumber: TEST_COMPANY_TIN,
+          industrySector: 'Software Engineering',
+          city: 'Addis Ababa',
+          region: 'Addis Ababa',
+          address: 'Bole Sub-City, Street 12',
+          website: 'https://testcompany347.et',
+          contactEmail: 'internships@testcompany347.et',
+          contactPhone: '+251116000111',
+        }),
+      }
+    );
+    assert.equal(duplicateCompleteRes.status, 409);
+
+    // Internship access must STILL be blocked until university verification
+    const stillLockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    assert.equal(stillLockedRes.status, 403);
+  });
+
+  it('retrieves own company profile, verification status, and enforces cross-company isolation (#352, #354, #355)', async () => {
+    const meRes = await fetch(`${baseUrl}/api/companies/me`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    const meBody = (await meRes.json()) as {
+      success: boolean;
+      data: { id: string; name: string; contactEmail: string };
+    };
+    assert.equal(meRes.status, 200);
+    assert.equal(meBody.data.id, createdCompanyId);
+    assert.equal(meBody.data.contactEmail, 'internships@testcompany347.et');
+
+    const statusRes = await fetch(`${baseUrl}/api/companies/me/verification-status`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    const statusBody = (await statusRes.json()) as {
+      success: boolean;
+      data: {
+        isProfileCompleted: boolean;
+        verificationStatus: string;
+        canAccessInternshipFeatures: boolean;
+        recentAuditLogs: Array<{ action: string }>;
+      };
+    };
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusBody.data.isProfileCompleted, true);
+    assert.equal(statusBody.data.verificationStatus, 'PENDING_VERIFICATION');
+    assert.equal(statusBody.data.canAccessInternshipFeatures, false);
+    assert.ok(
+      statusBody.data.recentAuditLogs.some((log) => log.action === 'PROFILE_COMPLETED')
+    );
+
+    // Cross-company access attempt must return 403 FORBIDDEN
+    const crossCompanyRes = await fetch(
+      `${baseUrl}/api/companies/${suspendedCompanyId}`,
+      {
+        headers: { Cookie: secondRepCookie },
+      }
+    );
+    assert.equal(crossCompanyRes.status, 403);
+  });
+
+  it('allows Department Head to verify company and unlocks internship access (#348, #355)', async () => {
     const forbiddenRes = await fetch(
       `${baseUrl}/api/companies/${createdCompanyId}/partnership`,
       {
@@ -476,6 +631,80 @@ describe('Companies Module — #347, #348, #349, #350', () => {
       },
     });
     assert.ok(verifyAudit, 'VERIFICATION_STATUS_CHANGED audit log should exist');
+
+    // Now internship access is unlocked!
+    const unlockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    const unlockedBody = (await unlockedRes.json()) as {
+      success: boolean;
+      data: { eligible: boolean; companyId: string };
+    };
+    assert.equal(unlockedRes.status, 200);
+    assert.equal(unlockedBody.data.eligible, true);
+    assert.equal(unlockedBody.data.companyId, createdCompanyId);
+  });
+
+  it('updates permitted profile fields, blocks protected status injection, and requires re-verification on core identity changes (#353, #355)', async () => {
+    // Reject attempts to overwrite protected fields via .strict()
+    const injectRes = await fetch(`${baseUrl}/api/companies/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({
+        description: 'Updated description',
+        partnershipStatus: 'SUSPENDED',
+      }),
+    });
+    assert.equal(injectRes.status, 422);
+
+    // Non-sensitive update keeps VERIFIED status
+    const minorUpdateRes = await fetch(`${baseUrl}/api/companies/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({
+        description: 'Updated software engineering internship partner profile.',
+        repJobTitle: 'Head of Engineering',
+      }),
+    });
+    const minorBody = (await minorUpdateRes.json()) as {
+      data: {
+        description: string;
+        verificationStatus: string;
+        representative: { jobTitle: string };
+      };
+    };
+    assert.equal(minorUpdateRes.status, 200);
+    assert.equal(minorBody.data.verificationStatus, 'VERIFIED');
+    assert.equal(minorBody.data.representative.jobTitle, 'Head of Engineering');
+
+    // Sensitive legal identity change triggers re-verification & re-locks internship access
+    const sensitiveUpdateRes = await fetch(`${baseUrl}/api/companies/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({
+        industrySector: 'Enterprise Software & Cloud',
+      }),
+    });
+    const sensitiveBody = (await sensitiveUpdateRes.json()) as {
+      data: { industrySector: string; verificationStatus: string };
+    };
+    assert.equal(sensitiveUpdateRes.status, 200);
+    assert.equal(sensitiveBody.data.industrySector, 'Enterprise Software & Cloud');
+    assert.equal(sensitiveBody.data.verificationStatus, 'PENDING_VERIFICATION');
+
+    const relockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    assert.equal(relockedRes.status, 403);
   });
 
   it('rejects unauthenticated requests to /api/companies with 401', async () => {
