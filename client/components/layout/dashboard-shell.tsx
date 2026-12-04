@@ -107,6 +107,17 @@ export function DashboardShell({ children }: DashboardShellProps) {
     }
 
     if (sessionUser.status === 'PENDING_PASSWORD_CHANGE') {
+      if (!hasCheckedServerSession) {
+        let active = true;
+        void refetch({ query: { disableCookieCache: true } }).finally(() => {
+          if (active) {
+            setHasCheckedServerSession(true);
+          }
+        });
+        return () => {
+          active = false;
+        };
+      }
       router.replace('/change-password');
       return;
     }
