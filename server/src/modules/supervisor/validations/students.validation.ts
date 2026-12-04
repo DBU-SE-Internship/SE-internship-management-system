@@ -10,6 +10,7 @@ const placementStatusEnum = z.enum([
 const sortByEnum = z.enum([
   'studentName',
   'studentIdentifier',
+  'studentUniversity',
   'startDate',
   'status',
 ]);

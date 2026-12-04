@@ -87,7 +87,7 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
             )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {student.identifier} &bull; {company.name} ({company.sector})
+            {student.identifier} &bull; {student.university} &bull; {company.name} ({company.sector})
           </p>
         </div>
 
@@ -118,6 +118,8 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
           </CardHeader>
           <CardContent>
             <DetailRow label="Student ID" value={student.identifier} />
+            <DetailRow label="University" value={student.university} />
+            <DetailRow label="Department" value={student.department} />
             <DetailRow label="Email" value={student.email} />
             <DetailRow
               label="Phone"

@@ -17,6 +17,8 @@ export interface AssignedStudentListItemDTO {
   studentIdentifier: string;
   studentEmail: string;
   studentPhoneNumber: string | null;
+  studentUniversity: string;
+  studentDepartment: string;
   placementId: string;
   companyName: string;
   placementStatus: PlacementStatus;
@@ -70,6 +72,8 @@ export interface StudentDetailsDTO {
     identifier: string;
     email: string;
     phoneNumber: string | null;
+    university: string;
+    department: string;
     academicYear: string;
     batch: string;
   };
@@ -104,6 +108,11 @@ export interface ListAssignedStudentsQuery {
   limit: number;
   search?: string;
   status?: PlacementStatus;
-  sortBy: 'studentName' | 'studentIdentifier' | 'startDate' | 'status';
+  sortBy:
+    | 'studentName'
+    | 'studentIdentifier'
+    | 'studentUniversity'
+    | 'startDate'
+    | 'status';
   order: 'asc' | 'desc';
 }

@@ -69,7 +69,7 @@ export function AssignedStudentsTable({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:w-[420px]">
           <Input
-            placeholder="Search name, ID, or email..."
+            placeholder="Search name, ID, email, or university..."
             aria-label="Search assigned students"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
@@ -103,6 +103,7 @@ export function AssignedStudentsTable({
               <thead className="border-b border-border bg-muted/60 text-xs uppercase text-muted-foreground">
                 <tr>
                   <th className="px-6 py-3 font-semibold">Student</th>
+                  <th className="px-6 py-3 font-semibold">University</th>
                   <th className="px-6 py-3 font-semibold">Period</th>
                   <th className="px-6 py-3 font-semibold">Status</th>
                   <th className="px-6 py-3 font-semibold">Tasks</th>
@@ -123,6 +124,14 @@ export function AssignedStudentsTable({
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {student.studentIdentifier} &bull; {student.studentEmail}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4">
+                      <p className="font-medium text-foreground">
+                        {student.studentUniversity}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {student.studentDepartment}
                       </p>
                     </td>
                     <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">

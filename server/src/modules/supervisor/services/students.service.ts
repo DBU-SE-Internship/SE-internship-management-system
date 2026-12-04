@@ -62,6 +62,8 @@ export class SupervisorStudentsService {
         studentIdentifier: placement.studentIdentifier,
         studentEmail: placement.studentEmail,
         studentPhoneNumber: placement.studentPhoneNumber,
+        studentUniversity: placement.studentUniversity,
+        studentDepartment: placement.studentDepartment,
         placementId: placement.id,
         companyName: placement.companyName,
         placementStatus: placement.status,
@@ -91,7 +93,19 @@ export class SupervisorStudentsService {
         const matchesEmail = item.studentEmail
           .toLowerCase()
           .includes(normalizedSearch);
-        if (!matchesName && !matchesIdentifier && !matchesEmail) {
+        const matchesUniversity = item.studentUniversity
+          .toLowerCase()
+          .includes(normalizedSearch);
+        const matchesDepartment = item.studentDepartment
+          .toLowerCase()
+          .includes(normalizedSearch);
+        if (
+          !matchesName &&
+          !matchesIdentifier &&
+          !matchesEmail &&
+          !matchesUniversity &&
+          !matchesDepartment
+        ) {
           return false;
         }
       }
@@ -167,6 +181,8 @@ export class SupervisorStudentsService {
         identifier: placement.studentIdentifier,
         email: placement.studentEmail,
         phoneNumber: placement.studentPhoneNumber,
+        university: placement.studentUniversity,
+        department: placement.studentDepartment,
         academicYear: placement.academicYear,
         batch: placement.batch,
       },

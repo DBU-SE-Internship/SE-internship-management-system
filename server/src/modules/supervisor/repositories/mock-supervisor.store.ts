@@ -9,6 +9,8 @@ export interface MockPlacementRecord {
   studentIdentifier: string;
   studentEmail: string;
   studentPhoneNumber: string | null;
+  studentUniversity: string;
+  studentDepartment: string;
   academicYear: string;
   batch: string;
   companyId: string;
@@ -88,6 +90,8 @@ export const MOCK_PLACEMENTS: MockPlacementRecord[] = [
     studentIdentifier: 'UGR/1401/14',
     studentEmail: 'abebe.bikila@dbu.edu.et',
     studentPhoneNumber: '+251 911 234 567',
+    studentUniversity: 'Debre Berhan University',
+    studentDepartment: 'Software Engineering',
     academicYear: '2026/27',
     batch: '2015 E.C.',
     companyId: 'cmp-01',
@@ -111,6 +115,8 @@ export const MOCK_PLACEMENTS: MockPlacementRecord[] = [
     studentIdentifier: 'UGR/1428/14',
     studentEmail: 'sara.mekonnen@dbu.edu.et',
     studentPhoneNumber: '+251 913 456 789',
+    studentUniversity: 'Debre Berhan University',
+    studentDepartment: 'Software Engineering',
     academicYear: '2026/27',
     batch: '2015 E.C.',
     companyId: 'cmp-01',
@@ -134,6 +140,8 @@ export const MOCK_PLACEMENTS: MockPlacementRecord[] = [
     studentIdentifier: 'UGR/1455/14',
     studentEmail: 'yonas.alemu@dbu.edu.et',
     studentPhoneNumber: null,
+    studentUniversity: 'Debre Berhan University',
+    studentDepartment: 'Software Engineering',
     academicYear: '2026/27',
     batch: '2015 E.C.',
     companyId: 'cmp-01',
@@ -157,6 +165,8 @@ export const MOCK_PLACEMENTS: MockPlacementRecord[] = [
     studentIdentifier: 'UGR/1489/14',
     studentEmail: 'meron.tadesse@dbu.edu.et',
     studentPhoneNumber: '+251 915 678 901',
+    studentUniversity: 'Debre Berhan University',
+    studentDepartment: 'Software Engineering',
     academicYear: '2026/27',
     batch: '2015 E.C.',
     companyId: 'cmp-01',
