@@ -181,6 +181,12 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
             onChange={(e) => handleChange('companyEmail', e.target.value)}
             error={errors.companyEmail}
           />
+          <Input
+            label="MoU Reference Number"
+            placeholder="e.g. DBU-SE-MOU-2026-01 (optional)"
+            value={form.mouReferenceNumber ?? ''}
+            onChange={(e) => handleChange('mouReferenceNumber', e.target.value)}
+          />
         </div>
       </div>
 
@@ -227,6 +233,18 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
             placeholder="+251 9XX XXX XXX (optional)"
             value={form.repPhoneNumber ?? ''}
             onChange={(e) => handleChange('repPhoneNumber', e.target.value)}
+          />
+          <Input
+            label="Job Title"
+            placeholder="e.g. HR Manager (optional)"
+            value={form.repJobTitle ?? ''}
+            onChange={(e) => handleChange('repJobTitle', e.target.value)}
+          />
+          <Input
+            label="Department / Unit"
+            placeholder="e.g. Software Engineering (optional)"
+            value={form.repDepartment ?? ''}
+            onChange={(e) => handleChange('repDepartment', e.target.value)}
           />
         </div>
       </div>

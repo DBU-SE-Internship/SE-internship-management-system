@@ -82,6 +82,22 @@ export const registerCompanySchema = z.object({
   specificAddress: z.string().trim().min(2, 'Specific address is required'),
   website: optionalWebsiteSchema,
   companyEmail: optionalEmailSchema,
+  mouReferenceNumber: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  partnershipStatus: z.enum(['PENDING', 'ACTIVE']).optional(),
+  mouStartDate: z
+    .string()
+    .trim()
+    .datetime({ message: 'MoU start date must be a valid ISO-8601 date' })
+    .optional(),
+  mouEndDate: z
+    .string()
+    .trim()
+    .datetime({ message: 'MoU end date must be a valid ISO-8601 date' })
+    .optional(),
   repFirstName: z.string().trim().min(1, "Representative's first name is required"),
   repMiddleName: z.string().trim().optional().transform((val) => val || undefined),
   repLastName: z.string().trim().min(1, "Representative's last name is required"),
@@ -91,6 +107,16 @@ export const registerCompanySchema = z.object({
     .email('Please provide a valid representative email address')
     .transform((val) => val.toLowerCase()),
   repPhoneNumber: optionalPhoneSchema,
+  repJobTitle: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  repDepartment: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
 });
 
 export type RegisterStudentDTO = z.infer<typeof registerStudentSchema>;
