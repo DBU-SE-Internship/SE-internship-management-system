@@ -45,6 +45,8 @@ function buildDefaultMockVisits(mentorId: string): NextSupervisionVisitDTO[] {
   const now = Date.now();
   const inThreeDays = new Date(now + 3 * 24 * 60 * 60 * 1000).toISOString();
   const inSevenDays = new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const inEightDays = new Date(now + 8 * 24 * 60 * 60 * 1000).toISOString();
+  const inTenDays = new Date(now + 10 * 24 * 60 * 60 * 1000).toISOString();
   const cancelledVisit = new Date(now + 1 * 24 * 60 * 60 * 1000).toISOString();
   const pastVisit = new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -66,7 +68,7 @@ function buildDefaultMockVisits(mentorId: string): NextSupervisionVisitDTO[] {
       id: 'vis-302',
       mentorId,
       studentId: 'stu-02',
-      studentName: 'Sara Mekonnen',
+      studentName: 'Nigus Mekonn',
       studentIdentifier: 'UGR/1428/14',
       companyName: 'Commercial Bank of Ethiopia - Tech Hub',
       supervisorName: 'Tigist Hailu',
@@ -100,6 +102,32 @@ function buildDefaultMockVisits(mentorId: string): NextSupervisionVisitDTO[] {
       purpose: 'Completed week-2 check-in',
       location: 'Addis Ababa HQ, Floor 4',
       status: 'COMPLETED',
+    },
+    {
+      id: 'vis-304',
+      mentorId,
+      studentId: 'stu-04',
+      studentName: 'Hanna Bekele',
+      studentIdentifier: 'UGR/1482/14',
+      companyName: 'Ethiopian Artificial Intelligence Institute (EAII)',
+      supervisorName: 'Mekdes Girma',
+      scheduledAt: inEightDays,
+      purpose: 'AI project progress and workplace integration review',
+      location: 'EAII Main Building, Lab 3',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'vis-305',
+      mentorId,
+      studentId: 'stu-05',
+      studentName: 'Dawit Kebede',
+      studentIdentifier: 'UGR/1503/14',
+      companyName: 'Ministry of Innovation and Technology (MInT)',
+      supervisorName: 'Solomon Tadesse',
+      scheduledAt: inTenDays,
+      purpose: 'Mid-internship supervision and supervisor feedback check',
+      location: 'MInT HQ, 3rd Floor',
+      status: 'SCHEDULED',
     },
   ];
 }
@@ -146,15 +174,15 @@ export async function getPendingWeeklyReportsCount(
 }
 
 /**
- * FR-1.4 (#68): Returns the earliest upcoming non-cancelled supervision visit.
+ * FR-1.4 (#68): Returns all upcoming non-cancelled supervision visits sorted earliest-first.
  */
-export async function getNextSupervisionVisit(
+export async function getUpcomingSupervisionVisits(
   mentorId: string
-): Promise<NextSupervisionVisitDTO | null> {
+): Promise<NextSupervisionVisitDTO[]> {
   const nowMs = Date.now();
   const visits = buildDefaultMockVisits(mentorId);
 
-  const upcoming = visits
+  return visits
     .filter((v) => {
       const visitTime = new Date(v.scheduledAt).getTime();
       return (
@@ -168,7 +196,15 @@ export async function getNextSupervisionVisit(
       (a, b) =>
         new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
     );
+}
 
+/**
+ * FR-1.4 (#68): Returns the earliest upcoming non-cancelled supervision visit.
+ */
+export async function getNextSupervisionVisit(
+  mentorId: string
+): Promise<NextSupervisionVisitDTO | null> {
+  const upcoming = await getUpcomingSupervisionVisits(mentorId);
   return upcoming[0] ?? null;
 }
 
@@ -178,10 +214,10 @@ export async function getNextSupervisionVisit(
 export async function getMentorDashboardSummary(
   mentorId: string
 ): Promise<MentorDashboardSummaryDTO> {
-  const [studentCounts, reportCounts, nextVisit] = await Promise.all([
+  const [studentCounts, reportCounts, upcomingVisits] = await Promise.all([
     getAssignedStudentCount(mentorId),
     getPendingWeeklyReportsCount(mentorId),
-    getNextSupervisionVisit(mentorId),
+    getUpcomingSupervisionVisits(mentorId),
   ]);
 
   return {
@@ -189,7 +225,8 @@ export async function getMentorDashboardSummary(
     assignedStudentsCount: studentCounts.assignedStudentsCount,
     activePlacementsCount: studentCounts.activePlacementsCount,
     pendingWeeklyReportsCount: reportCounts.pendingWeeklyReportsCount,
-    nextVisit,
+    upcomingVisitsCount: upcomingVisits.length,
+    nextVisit: upcomingVisits[0] ?? null,
     lastUpdatedAt: new Date().toISOString(),
   };
 }

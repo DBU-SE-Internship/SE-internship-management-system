@@ -1,8 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import { PORTAL_TYPES } from '../../shared/constants/roles';
 import { ApiResponse } from '../../shared/utils/apiResponse';
-import { loginWithPortal, logoutSession } from './auth.service';
-import type { PortalLoginDTO } from './auth.validation';
+import { changeUserPassword, loginWithPortal, logoutSession } from './auth.service';
+import type { ChangePasswordDTO, PortalLoginDTO } from './auth.validation';
 
 function applyCookies(res: Response, cookies: string[]): void {
   if (cookies.length > 0) {
@@ -70,4 +70,27 @@ export async function logoutHandler(
 
 export function getMeHandler(req: Request, res: Response): void {
   ApiResponse.success(res, { user: req.user }, 'Session retrieved successfully');
+}
+
+export async function changePasswordHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await changeUserPassword(
+      req.user!.id,
+      req.user!.role,
+      req.body as ChangePasswordDTO,
+      req.headers
+    );
+    applyCookies(res, result.cookies);
+    ApiResponse.success(
+      res,
+      { redirectTo: result.redirectTo },
+      'Password updated successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
 }
