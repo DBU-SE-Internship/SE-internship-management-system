@@ -1,0 +1,156 @@
+export type DepartmentCode = 'SE' | 'CS' | 'DS' | 'IS' | 'IT';
+
+export type ProgramType = 'REGULAR' | 'EXTENSION';
+
+export type GenderType = 'MALE' | 'FEMALE';
+
+export type EnrollmentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED';
+
+export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
+
+export type CapacityStatus = 'PUBLISHED' | 'APPROVED' | 'CLOSED';
+
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+
+export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+
+export interface StudentProfileRecord {
+  id: string;
+  userId: string;
+  studentId: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  gender: GenderType | null;
+  email: string;
+  phoneNumber: string | null;
+  department: DepartmentCode;
+  program: ProgramType;
+  batch: string;
+  enrollmentStatus: EnrollmentStatus;
+  academicYear: string;
+  cgpa: number | null;
+  skills: string[];
+  resumeUrl: string | null;
+  isEligible: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompanyRecord {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  website: string | null;
+  contactEmail: string;
+  contactPhone: string;
+  partnershipStatus: PartnershipStatus;
+  mouStartDate: string | null;
+  mouEndDate: string | null;
+}
+
+export interface CompanyCapacityRecord {
+  id: string;
+  companyId: string;
+  academicYear: string;
+  totalSlots: number;
+  remainingSlots: number;
+  criteria: string;
+  status: CapacityStatus;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlacementApplicationRecord {
+  id: string;
+  studentId: string;
+  capacityId: string;
+  coverNote: string | null;
+  status: ApplicationStatus;
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlacementRecord {
+  id: string;
+  studentId: string;
+  companyId: string;
+  mentorId: string | null;
+  supervisorId: string | null;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AvailableCompanyCapacityDTO {
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  industrySector: string;
+  address: string;
+  website: string | null;
+  contactEmail: string;
+  partnershipStatus: PartnershipStatus;
+  academicYear: string;
+  totalSlots: number;
+  remainingSlots: number;
+  criteria: string;
+  status: CapacityStatus;
+  approvedAt: string | null;
+  createdAt: string;
+  hasApplied: boolean;
+  applicationStatus: ApplicationStatus | null;
+}
+
+export interface CompanyFilterOptionsDTO {
+  sectors: string[];
+  academicYears: string[];
+}
+
+export interface StudentEligibilityDTO {
+  userId: string;
+  studentId: string;
+  fullName: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  gender: GenderType | null;
+  email: string;
+  phoneNumber: string | null;
+  department: DepartmentCode;
+  program: ProgramType;
+  batch: string;
+  enrollmentStatus: EnrollmentStatus;
+  academicYear: string;
+  cgpa: number | null;
+  isEligible: boolean;
+  accountStatus: string;
+  hasActivePlacement: boolean;
+  canApply: boolean;
+  reasons: string[];
+}
+
+export interface StudentApplicationDTO {
+  id: string;
+  studentId: string;
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  industrySector: string;
+  address: string;
+  academicYear: string;
+  coverNote: string | null;
+  status: ApplicationStatus;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

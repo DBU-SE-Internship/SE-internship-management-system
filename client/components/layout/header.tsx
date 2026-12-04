@@ -3,7 +3,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { Role } from '@/types/auth.types';
 import { signOut, useSession } from '@/lib/auth-client';
-import { useRouter } from 'next/navigation';
 
 const PORTAL_REDIRECT: Record<string, string> = {
   INSIDER:  '/insider/login',
@@ -26,16 +25,12 @@ interface HeaderProps {
 
 export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   const { data: session } = useSession();
-  const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const user = (session?.user ?? {
-    name: 'Department Head',
-    role: 'DEPARTMENT_HEAD' as Role,
-    email: 'dh@dbu.edu.et',
-    portalType: 'INSIDER',
-  }) as { name: string; role: Role; email?: string; portalType?: string };
+  const user = session?.user as unknown as
+    | { name: string; role: Role; email?: string; portalType?: string }
+    | undefined;
 
   useEffect(() => {
     function onOutsideClick(e: MouseEvent) {
@@ -47,10 +42,15 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     return () => document.removeEventListener('mousedown', onOutsideClick);
   }, []);
 
+  if (!user) {
+    return null;
+  }
+
   async function handleLogout() {
     setProfileOpen(false);
     await signOut();
-    router.push(PORTAL_REDIRECT[user.portalType ?? 'INSIDER'] ?? '/insider/login');
+    const target = PORTAL_REDIRECT[user?.portalType ?? 'INSIDER'] ?? '/insider/login';
+    window.location.assign(target);
   }
 
   const initial = user.name?.charAt(0)?.toUpperCase() ?? 'U';
@@ -73,9 +73,9 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
           </svg>
         </button>
 
-        {/* Page title — shown as white text on the blue bar, matches screenshot */}
+        {/* Page title — shown as white text on the blue bar */}
         <span className="text-sm font-bold tracking-widest text-white uppercase">
-          SEIMS PORTAL
+          SEIMS PORTAL · {pageTitle}
         </span>
       </div>
 

@@ -24,6 +24,7 @@ export interface MentorDashboardSummary {
   assignedStudentsCount: number;
   activePlacementsCount: number;
   pendingWeeklyReportsCount: number;
+  upcomingVisitsCount: number;
   nextVisit: NextSupervisionVisit | null;
   lastUpdatedAt: string;
 }

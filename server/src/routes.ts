@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { studentRoutes } from './modules/student';
 import { authRoutes } from './modules/auth';
+import { mentorRoutes } from './modules/mentor';
 import { userRoutes } from './modules/users';
 
 const router = Router();
@@ -15,5 +17,8 @@ router.use('/users', userRoutes);
 // router.use('/defense', defenseRoutes);
 // router.use('/appeals', appealRoutes);
 // router.use('/notifications', notificationRoutes);
+router.use('/mentor', mentorRoutes);
+
+router.use('/student', studentRoutes);
 
 export default router;

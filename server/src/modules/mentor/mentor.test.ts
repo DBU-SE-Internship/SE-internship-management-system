@@ -1,37 +1,18 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
-import type { NextFunction, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { auth } from '../../lib/auth';
-import { requireMentorAuth, type MentorRequest } from './mentor.middleware';
+import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
+import { authenticateSession } from '../../shared/middleware/auth.middleware';
+import { requireRole } from '../../shared/middleware/rbac.middleware';
+import { AppError } from '../../shared/utils/AppError';
 import {
   getAssignedStudentCount,
   getMentorDashboardSummary,
   getNextSupervisionVisit,
   getPendingWeeklyReportsCount,
 } from './mentor.service';
-
-interface MockResponse {
-  statusCode: number;
-  body: unknown;
-  status: (code: number) => MockResponse;
-  json: (payload: unknown) => MockResponse;
-}
-
-function createMockResponse(): MockResponse {
-  return {
-    statusCode: 200,
-    body: null,
-    status(code: number) {
-      this.statusCode = code;
-      return this;
-    },
-    json(payload: unknown) {
-      this.body = payload;
-      return this;
-    },
-  };
-}
 
 describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
   it('returns accurate assigned student and active placement counts (#66)', async () => {
@@ -66,100 +47,85 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
 
   it('rejects unauthenticated requests with 401 UNAUTHENTICATED', async () => {
     const getSessionMock = mock.method(auth.api, 'getSession', async () => null);
-    const req = { headers: {} } as MentorRequest;
-    const res = createMockResponse();
-    let nextCalled = false;
+    const req = { headers: {} } as Request;
+    let passedError: unknown = null;
 
     try {
-      await requireMentorAuth(
-        req,
-        res as unknown as Response,
-        (() => {
-          nextCalled = true;
-        }) as NextFunction
-      );
+      await authenticateSession(req, {} as Response, ((err?: unknown) => {
+        passedError = err ?? null;
+      }) as NextFunction);
 
-      assert.equal(nextCalled, false);
-      assert.equal(res.statusCode, 401);
-      assert.deepEqual(res.body, {
-        success: false,
-        error: {
-          code: 'UNAUTHENTICATED',
-          message: 'Authentication required. Please log in to continue.',
-          details: [],
-        },
-      });
+      assert.ok(passedError instanceof AppError);
+      assert.equal(passedError.statusCode, 401);
+      assert.equal(passedError.code, 'UNAUTHENTICATED');
     } finally {
       getSessionMock.mock.restore();
     }
   });
 
-  it('rejects non-MENTOR users with 403 FORBIDDEN', async () => {
-    const getSessionMock = mock.method(auth.api, 'getSession', async () => ({
+  it('rejects non-MENTOR users with 403 FORBIDDEN', () => {
+    const guard = requireRole([ROLES.MENTOR]);
+    const req = {
       user: {
         id: 'stu-1',
         name: 'Test Student',
         email: 'student@dbu.edu.et',
         identifier: 'UGR/0001/14',
-        role: 'STUDENT',
+        role: ROLES.STUDENT,
+        portalType: PORTAL_TYPES.INSIDER,
+        status: USER_STATUSES.ACTIVE,
+        phoneNumber: null,
+        companyId: null,
       },
-      session: { id: 'sess-1' },
-    }) as never);
-    const req = { headers: {} } as MentorRequest;
-    const res = createMockResponse();
-    let nextCalled = false;
+    } as Request;
+    let passedError: unknown = null;
 
-    try {
-      await requireMentorAuth(
-        req,
-        res as unknown as Response,
-        (() => {
-          nextCalled = true;
-        }) as NextFunction
-      );
+    guard(req, {} as Response, ((err?: unknown) => {
+      passedError = err ?? null;
+    }) as NextFunction);
 
-      assert.equal(nextCalled, false);
-      assert.equal(res.statusCode, 403);
-      assert.deepEqual(res.body, {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Access denied. Academic Advisor (MENTOR) role is required.',
-          details: [],
-        },
-      });
-    } finally {
-      getSessionMock.mock.restore();
-    }
+    assert.ok(passedError instanceof AppError);
+    assert.equal(passedError.statusCode, 403);
+    assert.equal(passedError.code, 'FORBIDDEN');
   });
 
-  it('allows authenticated MENTOR users and attaches req.mentorUser', async () => {
+  it('allows authenticated MENTOR users and attaches req.user', async () => {
     const getSessionMock = mock.method(auth.api, 'getSession', async () => ({
       user: {
         id: 'mentor-1',
         name: 'Dr Samuel Abera',
         email: 'samuel@dbu.edu.et',
         identifier: 'STAFF/001/26',
-        role: 'MENTOR',
+        role: ROLES.MENTOR,
+        portalType: PORTAL_TYPES.INSIDER,
+        status: USER_STATUSES.ACTIVE,
+        phoneNumber: null,
+        companyId: null,
       },
-      session: { id: 'sess-2' },
+      session: {
+        id: 'sess-2',
+        token: 'tok-2',
+        expiresAt: new Date(Date.now() + 60000),
+        userId: 'mentor-1',
+      },
     }) as never);
-    const req = { headers: {} } as MentorRequest;
-    const res = createMockResponse();
-    let nextCalled = false;
+    const req = { headers: {} } as Request;
+    let authError: unknown = null;
 
     try {
-      await requireMentorAuth(
-        req,
-        res as unknown as Response,
-        (() => {
-          nextCalled = true;
-        }) as NextFunction
-      );
+      await authenticateSession(req, {} as Response, ((err?: unknown) => {
+        authError = err ?? null;
+      }) as NextFunction);
 
-      assert.equal(nextCalled, true);
-      assert.equal(req.mentorUser?.id, 'mentor-1');
-      assert.equal(req.mentorUser?.role, 'MENTOR');
+      assert.equal(authError, null);
+      assert.equal(req.user?.id, 'mentor-1');
+      assert.equal(req.user?.role, ROLES.MENTOR);
+
+      let roleError: unknown = null;
+      requireRole([ROLES.MENTOR])(req, {} as Response, ((err?: unknown) => {
+        roleError = err ?? null;
+      }) as NextFunction);
+      assert.equal(roleError, null);
     } finally {
       getSessionMock.mock.restore();
     }
