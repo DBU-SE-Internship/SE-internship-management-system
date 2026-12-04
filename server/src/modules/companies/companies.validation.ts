@@ -86,6 +86,87 @@ export const updatePartnershipVerificationSchema = z
     }
   );
 
+export const completeCompanyProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Company name must be at least 2 characters'),
+  tinNumber: z
+    .string()
+    .trim()
+    .min(1, 'Commercial registration / TIN number is required')
+    .transform((val) => val.toUpperCase()),
+  industrySector: z.string().trim().min(2, 'Industry sector is required'),
+  city: z.string().trim().min(2, 'City is required'),
+  region: z.string().trim().min(2, 'Region is required'),
+  address: z.string().trim().min(2, 'Office address is required'),
+  website: z
+    .string()
+    .trim()
+    .url('Please provide a valid official website URL (including http:// or https://)'),
+  contactEmail: z
+    .string()
+    .trim()
+    .email('Please provide a valid company contact email')
+    .transform((val) => val.toLowerCase()),
+  contactPhone: z
+    .string()
+    .trim()
+    .min(7, 'Company contact phone number is required'),
+  description: optionalTextSchema,
+  companySize: optionalTextSchema,
+  repPhoneNumber: optionalPhoneSchema,
+  repJobTitle: optionalTextSchema,
+  repDepartment: optionalTextSchema,
+});
+
+const optionalUrlSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z
+    .string()
+    .trim()
+    .url('Please provide a valid official website URL (including http:// or https://)')
+    .optional()
+);
+
+const optionalEmailSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z
+    .string()
+    .trim()
+    .email('Please provide a valid email address')
+    .transform((val) => val.toLowerCase())
+    .optional()
+);
+
+export const updateCompanyProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Company name must be at least 2 characters').optional(),
+    tinNumber: z
+      .string()
+      .trim()
+      .min(1, 'TIN / business registration number cannot be empty')
+      .transform((val) => val.toUpperCase())
+      .optional(),
+    industrySector: z.string().trim().min(2, 'Industry sector is required').optional(),
+    city: z.string().trim().min(2, 'City is required').optional(),
+    region: z.string().trim().min(2, 'Region is required').optional(),
+    address: z.string().trim().min(2, 'Office address is required').optional(),
+    website: optionalUrlSchema,
+    contactEmail: optionalEmailSchema,
+    contactPhone: z
+      .string()
+      .trim()
+      .min(7, 'Contact phone number must be at least 7 characters')
+      .optional(),
+    description: optionalTextSchema,
+    companySize: optionalTextSchema,
+    repPhoneNumber: optionalPhoneSchema,
+    repJobTitle: optionalTextSchema,
+    repDepartment: optionalTextSchema,
+  })
+  .strict()
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: 'At least one profile field must be provided for update.',
+  });
+
 export type CompanyIdParamsDTO = z.infer<typeof companyIdParamsSchema>;
 export type CompanyRepParamsDTO = z.infer<typeof companyRepParamsSchema>;
 export type ListCompaniesQueryDTO = z.infer<typeof listCompaniesQuerySchema>;
@@ -95,3 +176,5 @@ export type RegisterExistingCompanyRepDTO = z.infer<
 export type UpdatePartnershipVerificationDTO = z.infer<
   typeof updatePartnershipVerificationSchema
 >;
+export type CompleteCompanyProfileDTO = z.infer<typeof completeCompanyProfileSchema>;
+export type UpdateCompanyProfileDTO = z.infer<typeof updateCompanyProfileSchema>;
