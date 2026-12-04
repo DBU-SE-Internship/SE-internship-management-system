@@ -17,8 +17,10 @@ import { AppError } from '../../shared/utils/AppError';
 import type {
   CompanyInvitationPayload,
   CompanyOnboardingStatus,
+  CompanyProfileDetail,
   CompanySummary,
   CompanyVerificationStatus,
+  CompanyVerificationStatusDetail,
   CreateCompanyRepProfileAndAuditInput,
   PartnershipStatus,
   PartnershipValidationResult,
@@ -26,8 +28,10 @@ import type {
   TxClient,
 } from './companies.types';
 import type {
+  CompleteCompanyProfileDTO,
   ListCompaniesQueryDTO,
   RegisterExistingCompanyRepDTO,
+  UpdateCompanyProfileDTO,
   UpdatePartnershipVerificationDTO,
 } from './companies.validation';
 
@@ -638,6 +642,187 @@ export async function updateCompanyPartnershipAndVerification(
   };
 }
 
+function evaluateCompanyAccessEligibility(
+  userStatus: UserStatus,
+  company: {
+    id: string;
+    name: string;
+    isProfileCompleted: boolean;
+    partnershipStatus: string;
+    verificationStatus: string;
+    mouStartDate: Date | null;
+    mouEndDate: Date | null;
+  }
+): {
+  partnershipValidation: PartnershipValidationResult;
+  blockingReasons: string[];
+  canAccessInternshipFeatures: boolean;
+} {
+  const partnershipValidation = evaluatePartnershipValidity(company);
+  const blockingReasons: string[] = [];
+
+  if (userStatus !== USER_STATUSES.ACTIVE) {
+    blockingReasons.push('First-time account activation (password setup) is required.');
+  }
+  if (!company.isProfileCompleted) {
+    blockingReasons.push('Company profile completion is required.');
+  }
+  if (!partnershipValidation.isValid) {
+    blockingReasons.push(...partnershipValidation.reasons);
+  }
+  if (company.verificationStatus !== 'VERIFIED') {
+    blockingReasons.push(
+      `Company profile verification status is ${company.verificationStatus}; Department Head verification is required.`
+    );
+  }
+
+  return {
+    partnershipValidation,
+    blockingReasons,
+    canAccessInternshipFeatures: blockingReasons.length === 0,
+  };
+}
+
+function mapCompanyToProfileDetail(
+  company: {
+    id: string;
+    name: string;
+    industrySector: string;
+    tinNumber: string | null;
+    city: string | null;
+    region: string | null;
+    address: string;
+    website: string | null;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    description: string | null;
+    companySize: string | null;
+    isProfileCompleted: boolean;
+    profileCompletedAt: Date | null;
+    partnershipStatus: string;
+    verificationStatus: string;
+    verifiedAt: Date | null;
+    verificationNote: string | null;
+    mouReferenceNumber: string | null;
+    mouStartDate: Date | null;
+    mouEndDate: Date | null;
+    mouFileUrl: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  repUser?: {
+    id: string;
+    name: string;
+    email: string;
+    phoneNumber: string | null;
+    status: string;
+    companyRepProfile: {
+      firstName: string;
+      middleName: string | null;
+      lastName: string;
+      jobTitle: string | null;
+      department: string | null;
+      invitedAt: Date | null;
+      activatedAt: Date | null;
+    } | null;
+  } | null
+): CompanyProfileDetail {
+  return {
+    id: company.id,
+    name: company.name,
+    industrySector: company.industrySector,
+    tinNumber: company.tinNumber,
+    city: company.city,
+    region: company.region,
+    address: company.address,
+    website: company.website,
+    contactEmail: company.contactEmail,
+    contactPhone: company.contactPhone,
+    description: company.description,
+    companySize: company.companySize,
+    isProfileCompleted: company.isProfileCompleted,
+    profileCompletedAt: company.profileCompletedAt?.toISOString() ?? null,
+    partnershipStatus: company.partnershipStatus as PartnershipStatus,
+    verificationStatus: company.verificationStatus as CompanyVerificationStatus,
+    verifiedAt: company.verifiedAt?.toISOString() ?? null,
+    verificationNote: company.verificationNote,
+    mouReferenceNumber: company.mouReferenceNumber,
+    mouStartDate: company.mouStartDate?.toISOString() ?? null,
+    mouEndDate: company.mouEndDate?.toISOString() ?? null,
+    mouFileUrl: company.mouFileUrl,
+    createdAt: company.createdAt.toISOString(),
+    updatedAt: company.updatedAt.toISOString(),
+    ...(repUser
+      ? {
+          representative: {
+            id: repUser.id,
+            name: repUser.name,
+            email: repUser.email,
+            phoneNumber: repUser.phoneNumber,
+            status: repUser.status as UserStatus,
+            firstName: repUser.companyRepProfile?.firstName ?? null,
+            middleName: repUser.companyRepProfile?.middleName ?? null,
+            lastName: repUser.companyRepProfile?.lastName ?? null,
+            jobTitle: repUser.companyRepProfile?.jobTitle ?? null,
+            department: repUser.companyRepProfile?.department ?? null,
+            invitedAt: repUser.companyRepProfile?.invitedAt?.toISOString() ?? null,
+            activatedAt: repUser.companyRepProfile?.activatedAt?.toISOString() ?? null,
+          },
+        }
+      : {}),
+  };
+}
+
+function assertRepUserHasActiveCompanyMembership(user: AuthenticatedUser): string {
+  if (!user.companyId) {
+    throw new AppError(
+      'Your account is not associated with a partner company.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+  if (user.status !== USER_STATUSES.ACTIVE) {
+    throw new AppError(
+      'First-time account activation (password setup) is required before managing company profiles.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+  return user.companyId;
+}
+
+async function assertUniqueCompanyIdentity(
+  excludeCompanyId: string,
+  name?: string,
+  tinNumber?: string
+): Promise<void> {
+  const orConditions: Prisma.CompanyWhereInput[] = [];
+  if (name) orConditions.push({ name });
+  if (tinNumber) orConditions.push({ tinNumber });
+
+  if (orConditions.length === 0) return;
+
+  const conflict = await prisma.company.findFirst({
+    where: {
+      id: { not: excludeCompanyId },
+      OR: orConditions,
+    },
+    select: { name: true, tinNumber: true },
+  });
+
+  if (conflict) {
+    const duplicateField =
+      tinNumber && conflict.tinNumber === tinNumber
+        ? 'TIN / business registration number'
+        : 'company name';
+    throw new AppError(
+      `Another company with this ${duplicateField} is already registered.`,
+      409,
+      'CONFLICT'
+    );
+  }
+}
+
 export async function getCompanyOnboardingStatus(
   user: AuthenticatedUser
 ): Promise<CompanyOnboardingStatus> {
@@ -673,23 +858,8 @@ export async function getCompanyOnboardingStatus(
     throw new AppError('Associated partner company not found.', 404, 'NOT_FOUND');
   }
 
-  const partnershipValidation = evaluatePartnershipValidity(company);
-  const blockingReasons: string[] = [];
-
-  if (user.status !== USER_STATUSES.ACTIVE) {
-    blockingReasons.push('First-time account activation (password setup) is required.');
-  }
-  if (!company.isProfileCompleted) {
-    blockingReasons.push('Company profile completion is required.');
-  }
-  if (!partnershipValidation.isValid) {
-    blockingReasons.push(...partnershipValidation.reasons);
-  }
-  if (company.verificationStatus !== 'VERIFIED') {
-    blockingReasons.push(
-      `Company profile verification status is ${company.verificationStatus}; Department Head verification is required.`
-    );
-  }
+  const { partnershipValidation, blockingReasons, canAccessInternshipFeatures } =
+    evaluateCompanyAccessEligibility(user.status, company);
 
   let nextRequiredStep: CompanyOnboardingStatus['nextRequiredStep'] = 'READY';
   if (user.status !== USER_STATUSES.ACTIVE) {
@@ -713,8 +883,559 @@ export async function getCompanyOnboardingStatus(
     profileCompletedAt: company.profileCompletedAt?.toISOString() ?? null,
     partnershipStatus: company.partnershipStatus as PartnershipStatus,
     verificationStatus: company.verificationStatus as CompanyVerificationStatus,
-    canAccessInternshipFeatures: blockingReasons.length === 0,
+    canAccessInternshipFeatures,
     blockingReasons,
     nextRequiredStep,
   };
+}
+
+/**
+ * Retrieves the authenticated Company Representative's own company profile (#352).
+ */
+export async function getMyCompanyProfile(
+  user: AuthenticatedUser
+): Promise<CompanyProfileDetail> {
+  if (!user.companyId) {
+    throw new AppError(
+      'Your account is not associated with a partner company.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  const [company, repUser] = await Promise.all([
+    prisma.company.findUnique({ where: { id: user.companyId } }),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        status: true,
+        companyRepProfile: {
+          select: {
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            jobTitle: true,
+            department: true,
+            invitedAt: true,
+            activatedAt: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  if (!company) {
+    throw new AppError('Associated partner company not found.', 404, 'NOT_FOUND');
+  }
+
+  return mapCompanyToProfileDetail(company, repUser);
+}
+
+/**
+ * Retrieves a company profile by ID with strict tenant isolation (#352, #355).
+ * Department Head may view any company; Company Rep may only view their own company.
+ */
+export async function getCompanyProfileById(
+  companyId: string,
+  user: AuthenticatedUser
+): Promise<CompanyProfileDetail> {
+  if (user.role === ROLES.COMPANY_REP && user.companyId !== companyId) {
+    throw new AppError(
+      "You do not have permission to access another company's profile.",
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+  });
+
+  if (!company) {
+    throw new AppError('Partner company not found.', 404, 'NOT_FOUND');
+  }
+
+  return mapCompanyToProfileDetail(company);
+}
+
+/**
+ * Completes the company profile for the first time (#351).
+ * Distinguishes profile completion from verification (never auto-verifies).
+ */
+export async function completeMyCompanyProfile(
+  user: AuthenticatedUser,
+  dto: CompleteCompanyProfileDTO
+): Promise<CompanyProfileDetail> {
+  const companyId = assertRepUserHasActiveCompanyMembership(user);
+
+  const existing = await prisma.company.findUnique({
+    where: { id: companyId },
+  });
+
+  if (!existing) {
+    throw new AppError('Associated partner company not found.', 404, 'NOT_FOUND');
+  }
+
+  if (existing.isProfileCompleted) {
+    throw new AppError(
+      'Company profile has already been completed. Use the profile update endpoint to edit details.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  await assertUniqueCompanyIdentity(companyId, dto.name, dto.tinNumber);
+
+  const completedAt = new Date();
+  const nextVerificationStatus: CompanyVerificationStatus =
+    existing.verificationStatus === 'VERIFIED'
+      ? 'VERIFIED'
+      : 'PENDING_VERIFICATION';
+
+  const result = await prisma.$transaction(async (tx: TxClient) => {
+    const updatedCompany = await tx.company.update({
+      where: { id: companyId },
+      data: {
+        name: dto.name,
+        tinNumber: dto.tinNumber,
+        industrySector: dto.industrySector,
+        city: dto.city,
+        region: dto.region,
+        address: dto.address,
+        website: dto.website,
+        contactEmail: dto.contactEmail,
+        contactPhone: dto.contactPhone,
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.companySize !== undefined ? { companySize: dto.companySize } : {}),
+        isProfileCompleted: true,
+        profileCompletedAt: completedAt,
+        verificationStatus: nextVerificationStatus,
+      },
+    });
+
+    if (dto.repPhoneNumber !== undefined) {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { phoneNumber: dto.repPhoneNumber },
+      });
+    }
+
+    const existingRepProfile = await tx.companyRepProfile.findUnique({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+
+    if (existingRepProfile) {
+      await tx.companyRepProfile.update({
+        where: { id: existingRepProfile.id },
+        data: {
+          ...(dto.repJobTitle !== undefined ? { jobTitle: dto.repJobTitle } : {}),
+          ...(dto.repDepartment !== undefined
+            ? { department: dto.repDepartment }
+            : {}),
+        },
+      });
+    }
+
+    await tx.companyAuditLog.create({
+      data: {
+        companyId,
+        actorId: user.id,
+        action: 'PROFILE_COMPLETED',
+        changedFields: [
+          'name',
+          'tinNumber',
+          'industrySector',
+          'city',
+          'region',
+          'address',
+          'website',
+          'contactEmail',
+          'contactPhone',
+          'isProfileCompleted',
+          'verificationStatus',
+        ],
+        previousValues: {
+          name: existing.name,
+          tinNumber: existing.tinNumber,
+          isProfileCompleted: existing.isProfileCompleted,
+          verificationStatus: existing.verificationStatus,
+        },
+        newValues: {
+          name: updatedCompany.name,
+          tinNumber: updatedCompany.tinNumber,
+          industrySector: updatedCompany.industrySector,
+          city: updatedCompany.city,
+          region: updatedCompany.region,
+          address: updatedCompany.address,
+          website: updatedCompany.website,
+          contactEmail: updatedCompany.contactEmail,
+          contactPhone: updatedCompany.contactPhone,
+          isProfileCompleted: true,
+          verificationStatus: updatedCompany.verificationStatus,
+          profileCompletedAt: completedAt.toISOString(),
+        },
+        note: 'Company profile completed by Company Representative and queued for verification.',
+      },
+    });
+
+    const updatedRepUser = await tx.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        status: true,
+        companyRepProfile: {
+          select: {
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            jobTitle: true,
+            department: true,
+            invitedAt: true,
+            activatedAt: true,
+          },
+        },
+      },
+    });
+
+    return { updatedCompany, updatedRepUser };
+  });
+
+  return mapCompanyToProfileDetail(result.updatedCompany, result.updatedRepUser);
+}
+
+const SENSITIVE_COMPANY_FIELDS = ['name', 'tinNumber', 'industrySector'] as const;
+
+/**
+ * Updates permitted company profile fields (#353).
+ * Enforces ownership, audit logging, and re-verification when core legal fields change.
+ */
+export async function updateMyCompanyProfile(
+  user: AuthenticatedUser,
+  dto: UpdateCompanyProfileDTO
+): Promise<CompanyProfileDetail> {
+  const companyId = assertRepUserHasActiveCompanyMembership(user);
+
+  const [existing, existingRep] = await Promise.all([
+    prisma.company.findUnique({ where: { id: companyId } }),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        phoneNumber: true,
+        companyRepProfile: {
+          select: { id: true, jobTitle: true, department: true },
+        },
+      },
+    }),
+  ]);
+
+  if (!existing) {
+    throw new AppError('Associated partner company not found.', 404, 'NOT_FOUND');
+  }
+
+  if (!existing.isProfileCompleted) {
+    throw new AppError(
+      'Please complete your company profile before making updates.',
+      400,
+      'BAD_REQUEST'
+    );
+  }
+
+  await assertUniqueCompanyIdentity(companyId, dto.name, dto.tinNumber);
+
+  const companyFieldUpdates: Prisma.CompanyUpdateInput = {};
+  const changedFields: string[] = [];
+  const previousValues: Record<string, string | null> = {};
+  const newValues: Record<string, string | null> = {};
+
+  const trackCompanyChange = <K extends keyof typeof existing>(
+    field: K,
+    nextVal: string | undefined
+  ): void => {
+    if (nextVal !== undefined && existing[field] !== nextVal) {
+      changedFields.push(String(field));
+      previousValues[String(field)] = (existing[field] as string | null) ?? null;
+      newValues[String(field)] = nextVal;
+      (companyFieldUpdates as Record<string, unknown>)[String(field)] = nextVal;
+    }
+  };
+
+  trackCompanyChange('name', dto.name);
+  trackCompanyChange('tinNumber', dto.tinNumber);
+  trackCompanyChange('industrySector', dto.industrySector);
+  trackCompanyChange('city', dto.city);
+  trackCompanyChange('region', dto.region);
+  trackCompanyChange('address', dto.address);
+  trackCompanyChange('website', dto.website);
+  trackCompanyChange('contactEmail', dto.contactEmail);
+  trackCompanyChange('contactPhone', dto.contactPhone);
+  trackCompanyChange('description', dto.description);
+  trackCompanyChange('companySize', dto.companySize);
+
+  if (
+    dto.repPhoneNumber !== undefined &&
+    existingRep?.phoneNumber !== dto.repPhoneNumber
+  ) {
+    changedFields.push('repPhoneNumber');
+    previousValues.repPhoneNumber = existingRep?.phoneNumber ?? null;
+    newValues.repPhoneNumber = dto.repPhoneNumber;
+  }
+
+  if (
+    dto.repJobTitle !== undefined &&
+    existingRep?.companyRepProfile?.jobTitle !== dto.repJobTitle
+  ) {
+    changedFields.push('repJobTitle');
+    previousValues.repJobTitle = existingRep?.companyRepProfile?.jobTitle ?? null;
+    newValues.repJobTitle = dto.repJobTitle;
+  }
+
+  if (
+    dto.repDepartment !== undefined &&
+    existingRep?.companyRepProfile?.department !== dto.repDepartment
+  ) {
+    changedFields.push('repDepartment');
+    previousValues.repDepartment = existingRep?.companyRepProfile?.department ?? null;
+    newValues.repDepartment = dto.repDepartment;
+  }
+
+  const sensitiveChanged = SENSITIVE_COMPANY_FIELDS.some((field) =>
+    changedFields.includes(field)
+  );
+  const requiresReverification =
+    sensitiveChanged && existing.verificationStatus === 'VERIFIED';
+
+  if (requiresReverification) {
+    companyFieldUpdates.verificationStatus = 'PENDING_VERIFICATION';
+    companyFieldUpdates.verifiedAt = null;
+    companyFieldUpdates.verifiedBy = { disconnect: true };
+    companyFieldUpdates.verificationNote =
+      'Re-verification required after update to core company details.';
+  }
+
+  const result = await prisma.$transaction(async (tx: TxClient) => {
+    const updatedCompany =
+      Object.keys(companyFieldUpdates).length > 0
+        ? await tx.company.update({
+            where: { id: companyId },
+            data: companyFieldUpdates,
+          })
+        : existing;
+
+    if (
+      dto.repPhoneNumber !== undefined &&
+      existingRep?.phoneNumber !== dto.repPhoneNumber
+    ) {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { phoneNumber: dto.repPhoneNumber },
+      });
+    }
+
+    if (
+      existingRep?.companyRepProfile &&
+      (dto.repJobTitle !== undefined || dto.repDepartment !== undefined)
+    ) {
+      await tx.companyRepProfile.update({
+        where: { id: existingRep.companyRepProfile.id },
+        data: {
+          ...(dto.repJobTitle !== undefined ? { jobTitle: dto.repJobTitle } : {}),
+          ...(dto.repDepartment !== undefined
+            ? { department: dto.repDepartment }
+            : {}),
+        },
+      });
+    }
+
+    if (changedFields.length > 0) {
+      await tx.companyAuditLog.create({
+        data: {
+          companyId,
+          actorId: user.id,
+          action: 'PROFILE_UPDATED',
+          changedFields,
+          previousValues,
+          newValues,
+          note: 'Company profile updated by Company Representative.',
+        },
+      });
+    }
+
+    if (requiresReverification) {
+      await tx.companyAuditLog.create({
+        data: {
+          companyId,
+          actorId: user.id,
+          action: 'VERIFICATION_STATUS_CHANGED',
+          changedFields: ['verificationStatus', 'verificationNote'],
+          previousValues: { verificationStatus: existing.verificationStatus },
+          newValues: {
+            verificationStatus: 'PENDING_VERIFICATION',
+            verificationNote:
+              'Re-verification required after update to core company details.',
+          },
+          note: 'Verification reset to PENDING_VERIFICATION due to changes in core company identity fields.',
+        },
+      });
+    }
+
+    const updatedRepUser = await tx.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
+        status: true,
+        companyRepProfile: {
+          select: {
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            jobTitle: true,
+            department: true,
+            invitedAt: true,
+            activatedAt: true,
+          },
+        },
+      },
+    });
+
+    return { updatedCompany, updatedRepUser };
+  });
+
+  return mapCompanyToProfileDetail(result.updatedCompany, result.updatedRepUser);
+}
+
+/**
+ * Retrieves detailed verification & partnership status + recent audit trail (#354).
+ */
+export async function getMyCompanyVerificationStatus(
+  user: AuthenticatedUser
+): Promise<CompanyVerificationStatusDetail> {
+  if (!user.companyId) {
+    throw new AppError(
+      'Your account is not associated with a partner company.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  const [company, auditLogs] = await Promise.all([
+    prisma.company.findUnique({
+      where: { id: user.companyId },
+      select: {
+        id: true,
+        name: true,
+        isProfileCompleted: true,
+        profileCompletedAt: true,
+        verificationStatus: true,
+        verifiedAt: true,
+        verificationNote: true,
+        partnershipStatus: true,
+        mouReferenceNumber: true,
+        mouStartDate: true,
+        mouEndDate: true,
+      },
+    }),
+    prisma.companyAuditLog.findMany({
+      where: { companyId: user.companyId },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        action: true,
+        changedFields: true,
+        note: true,
+        actorId: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  if (!company) {
+    throw new AppError('Associated partner company not found.', 404, 'NOT_FOUND');
+  }
+
+  const { partnershipValidation, blockingReasons, canAccessInternshipFeatures } =
+    evaluateCompanyAccessEligibility(user.status, company);
+
+  return {
+    companyId: company.id,
+    companyName: company.name,
+    isProfileCompleted: company.isProfileCompleted,
+    profileCompletedAt: company.profileCompletedAt?.toISOString() ?? null,
+    verificationStatus: company.verificationStatus as CompanyVerificationStatus,
+    verifiedAt: company.verifiedAt?.toISOString() ?? null,
+    verificationNote: company.verificationNote,
+    partnershipStatus: company.partnershipStatus as PartnershipStatus,
+    mouReferenceNumber: company.mouReferenceNumber,
+    mouStartDate: company.mouStartDate?.toISOString() ?? null,
+    mouEndDate: company.mouEndDate?.toISOString() ?? null,
+    isMouExpired: partnershipValidation.isMouExpired,
+    isMouNotStarted: partnershipValidation.isMouNotStarted,
+    canAccessInternshipFeatures,
+    blockingReasons,
+    recentAuditLogs: auditLogs.map((log) => ({
+      id: log.id,
+      action: log.action,
+      changedFields: log.changedFields,
+      note: log.note,
+      actorId: log.actorId,
+      createdAt: log.createdAt.toISOString(),
+    })),
+  };
+}
+
+/**
+ * Backend access gate used by `requireVerifiedCompanyAccess` middleware (#355).
+ * Throws 403 FORBIDDEN if any activation, completion, partnership, or verification condition fails.
+ */
+export async function assertCompanyInternshipAccess(
+  user: AuthenticatedUser
+): Promise<{ companyId: string; companyName: string }> {
+  if (!user.companyId) {
+    throw new AppError(
+      'Your account is not associated with a partner company.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  const company = await prisma.company.findUnique({
+    where: { id: user.companyId },
+    select: {
+      id: true,
+      name: true,
+      isProfileCompleted: true,
+      partnershipStatus: true,
+      verificationStatus: true,
+      mouStartDate: true,
+      mouEndDate: true,
+    },
+  });
+
+  if (!company) {
+    throw new AppError('Associated partner company not found.', 404, 'NOT_FOUND');
+  }
+
+  const { canAccessInternshipFeatures, blockingReasons } =
+    evaluateCompanyAccessEligibility(user.status, company);
+
+  if (!canAccessInternshipFeatures) {
+    throw new AppError(
+      `Internship management access is restricted: ${blockingReasons.join(' ')}`,
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  return { companyId: company.id, companyName: company.name };
 }
