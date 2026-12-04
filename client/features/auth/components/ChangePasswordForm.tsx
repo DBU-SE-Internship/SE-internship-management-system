@@ -75,7 +75,7 @@ export function ChangePasswordForm() {
 
   useEffect(() => {
     if (!isPending && !session?.user) {
-      router.replace('/login');
+      router.replace('/');
     }
   }, [isPending, session, router]);
 

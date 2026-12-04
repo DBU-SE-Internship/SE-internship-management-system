@@ -102,7 +102,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
           active = false;
         };
       }
-      router.replace('/login');
+      const isOutsiderRoute =
+        pathname.startsWith('/company-rep') || pathname.startsWith('/supervisor');
+      router.replace(isOutsiderRoute ? '/partner/login' : '/insider/login');
       return;
     }
 
