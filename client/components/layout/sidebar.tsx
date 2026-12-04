@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
 import { signOut } from '@/lib/auth-client';
 
@@ -151,7 +151,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Appeals',              href: '/department-head/appeals',    icon: Icons.alert },
     { label: 'Reports',              href: '/department-head/reports',    icon: Icons.chart },
   ],
-  STUDENT: [
+ STUDENT: [
     { label: 'Dashboard',     href: '/student',               icon: Icons.home },
     { label: 'Companies',     href: '/student/companies',     icon: Icons.building },
     { label: 'My Placement',  href: '/student/placement',     icon: Icons.clipboard },
@@ -235,13 +235,12 @@ export function Sidebar({
   setMobileOpen,
 }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const items = NAV_ITEMS[role] ?? [];
   const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {
     await signOut();
-    router.push(PORTAL_REDIRECT[portalType ?? 'INSIDER'] ?? '/insider/login');
+    window.location.assign(PORTAL_REDIRECT[portalType ?? 'INSIDER'] ?? '/insider/login');
   }
 
   return (
