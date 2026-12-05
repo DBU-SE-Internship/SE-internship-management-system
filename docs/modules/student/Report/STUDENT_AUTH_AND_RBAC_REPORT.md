@@ -22,7 +22,7 @@ This report documents the implementation and verification of **Student Authentic
 | **#21** | Enforce `PENDING_PASSWORD_CHANGE` Redirect & Protected Route Restriction | Implemented & Verified |
 | **#22** | Student Logout & Session Invalidation Across Authenticated Screens | Implemented & Verified |
 | **#23** | Enforce `INACTIVE` Student Account Denial (Sign-In & Protected APIs) | Implemented & Verified |
-| **#24** | End-to-End Integration Tests for Student Auth, Status Restrictions & RBAC | Verified (`student-auth.integration.test.ts`) |
+| **#24** | End-to-End Integration Tests for Student Auth, Status Restrictions & RBAC | Verified (`test/student-auth.integration.test.ts`) |
 
 ---
 
@@ -46,7 +46,7 @@ This report documents the implementation and verification of **Student Authentic
     4. `requireRole([ROLES.STUDENT])`
 - **Database Student Profile Resolution (`server/src/modules/student/services/student-store.ts` & `server/src/modules/student/services/company-application.service.ts`):**
   - `ensureStudentProfile` queries PostgreSQL (`prisma.studentProfile.findUnique` and `prisma.user.findUnique`) for authenticated students provisioned by the Department Head so `evaluateStudentEligibility` and placement handlers read persisted student academic and enrollment records rather than relying only on mock seed entries.
-- **Integration Test Suite (`server/src/modules/student/student-auth.integration.test.ts`):**
+- **Integration Test Suite (`server/src/modules/student/test/student-auth.integration.test.ts`):**
   - Tests active student login via `/api/portal-auth/insider/login`, invalid credential rejection, blocking `/api/portal-auth/partner/login`, `INACTIVE` account denial at login and with stale cookies, `PENDING_PASSWORD_CHANGE` blocking until password update completes, logout invalidation (`401` afterward), and cross-role/cross-portal `403` RBAC enforcement against `DEPARTMENT_HEAD`, `MENTOR`, `DEFENSE_COMMITTEE`, `COMPANY_REP`, and `SUPERVISOR`.
 
 ### Frontend (`client/`)

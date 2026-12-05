@@ -24,7 +24,7 @@ This report documents the **Student Company Browsing and Internship Applications
 | **#30** | Submit Application (`PlacementApplication`) with Priority, Skills, Resume & Optional Experience/Certificate | Implemented & Verified |
 | **#31** | Prevent Duplicate Capacity Applications, Duplicate Priorities & Active-Placement Submissions | Implemented & Verified |
 | **#32** | Track Submitted Applications (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`) & Withdraw `PENDING` Requests | Implemented & Verified |
-| **#33** | HTTP Integration Tests for Company Browsing, File Uploads, Business Rules & Withdrawal | Verified (`student.integration.test.ts`) |
+| **#33** | HTTP Integration Tests for Company Browsing, File Uploads, Business Rules & Withdrawal | Verified (`test/student.integration.test.ts`) |
 
 ---
 
@@ -39,7 +39,7 @@ This report documents the **Student Company Browsing and Internship Applications
 - **`services/student-store.ts`:** Resolves authenticated student profiles from Prisma (`studentProfile` + `user`), holds seeded/test company capacities and in-memory application/document collections (`COMPANY_CAPACITIES`, `PLACEMENT_APPLICATIONS`, `PLACEMENTS`, `UPLOADED_RESUMES`) for local verification and tests.
 - **`types/student.types.ts` & `types/index.ts`:** Strict TypeScript DTOs and domain records (`AvailableCompanyCapacityDTO`, `CompanyFilterOptionsDTO`, `StudentEligibilityDTO`, `StudentApplicationDTO`, `UploadedResumeDTO`).
 - **`index.ts`:** Public module barrel exporting `studentRoutes`, service functions, test helpers, and DTO types for cross-module integration.
-- **`student.integration.test.ts`:** Full HTTP integration tests covering company visibility, search/filter/pagination, eligibility blocking, resume & certificate upload validation (`415`, `413`, `403` cross-student access), duplicate priority (`409`), duplicate capacity, active placement blocking, and pending/non-pending withdrawal rules.
+- **`test/student.integration.test.ts`:** Full HTTP integration tests covering company visibility, search/filter/pagination, eligibility blocking, resume & certificate upload validation (`415`, `413`, `403` cross-student access), duplicate priority (`409`), duplicate capacity, active placement blocking, and pending/non-pending withdrawal rules.
 
 ### Frontend (`client/`)
 - **Route (`client/app/(dashboard)/student/companies/page.tsx`):** Renders `AvailableCompaniesView` at `/student/companies`.
@@ -176,6 +176,6 @@ The remaining functional requirements in [`FUNCTIONAL_REQUIREMENTS.md`](../FUNCT
 
 - `server`: `npm run type-check` (`tsc --noEmit`) — **Passed (exit code 0)**
 - `server`: `npm test` — **15 / 15 tests passing** (`0` failed, `0` skipped)
-- `server`: `npm run test:student` — **9 / 9 tests passing across `student-auth.integration.test.ts` and `student.integration.test.ts`** (`0` failed, `0` skipped)
+- `server`: `npm run test:student` — **9 / 9 tests passing across `student-auth.integration.test.ts` and `test/student.integration.test.ts`** (`0` failed, `0` skipped)
 - `client`: `npx tsc --noEmit` — **Passed (exit code 0)**
 - `client`: `npm run lint` (`eslint`) — **Passed (exit code 0, 0 errors)**
