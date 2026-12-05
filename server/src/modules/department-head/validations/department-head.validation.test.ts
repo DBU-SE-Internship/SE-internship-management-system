@@ -6,6 +6,7 @@ import {
   mentorListQuerySchema,
   mentorParamsSchema,
   mentorWorkloadQuerySchema,
+  updateMentorCapacitySchema,
   updateCapacityStatusSchema,
   updateCompanyProfileSchema,
 } from './department-head.validation';
@@ -111,6 +112,34 @@ describe('mentorWorkloadQuerySchema', () => {
       mentorWorkloadQuerySchema.safeParse({ accountStatus: 'SUSPENDED' }).success,
       false
     );
+  });
+});
+
+describe('updateMentorCapacitySchema', () => {
+  it('accepts disabled capacity by default and a positive enabled capacity', () => {
+    assert.equal(
+      updateMentorCapacitySchema.safeParse({ capacityEnabled: false }).success,
+      true
+    );
+    assert.equal(
+      updateMentorCapacitySchema.safeParse({
+        capacityEnabled: true,
+        maximumStudents: 5,
+      }).success,
+      true
+    );
+  });
+
+  it('rejects non-positive, fractional, and non-numeric maximums', () => {
+    for (const maximumStudents of [0, -1, 1.5, 2_147_483_648, '5']) {
+      assert.equal(
+        updateMentorCapacitySchema.safeParse({
+          capacityEnabled: true,
+          maximumStudents,
+        }).success,
+        false
+      );
+    }
   });
 });
 

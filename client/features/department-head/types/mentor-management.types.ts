@@ -65,6 +65,19 @@ export interface MentorWorkloadFilters {
   accountStatus?: MentorAccountStatus;
 }
 
+export type MentorAvailabilityStatus =
+  | 'NO_LIMIT'
+  | 'AVAILABLE'
+  | 'AT_CAPACITY'
+  | 'OVER_CAPACITY';
+
+export interface MentorAvailability {
+  capacityEnabled: boolean;
+  maximumStudents: number | null;
+  status: MentorAvailabilityStatus;
+  canAcceptAdditionalStudents: boolean;
+}
+
 export interface MentorWorkload {
   mentorId: string;
   staffId: string;
@@ -72,11 +85,18 @@ export interface MentorWorkload {
   title: MentorAcademicTitle;
   status: MentorAccountStatus;
   currentlyAssignedStudents: number;
-  availability: {
-    status: 'NOT_CONFIGURED';
-    maximumStudents: null;
-    canAcceptAdditionalStudents: null;
-  };
+  availability: MentorAvailability;
+}
+
+export interface MentorCapacityUpdateRequest {
+  capacityEnabled: boolean;
+  maximumStudents?: number;
+}
+
+export interface MentorCapacityUpdateResult {
+  mentorId: string;
+  currentlyAssignedStudents: number;
+  availability: MentorAvailability;
 }
 
 export interface MentorAssignedStudentsFilters {

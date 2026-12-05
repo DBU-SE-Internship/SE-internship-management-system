@@ -218,15 +218,17 @@ model StudentProfile {
 }
 
 model MentorProfile {
-  id         String        @id @default(cuid())
-  userId     String        @unique
-  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title      AcademicTitle
-  firstName  String
-  middleName String?
-  lastName   String
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  id              String        @id @default(cuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           AcademicTitle
+  firstName       String
+  middleName      String?
+  lastName        String
+  capacityEnabled Boolean       @default(false)
+  maximumStudents Int?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@map("mentor_profiles")
 }

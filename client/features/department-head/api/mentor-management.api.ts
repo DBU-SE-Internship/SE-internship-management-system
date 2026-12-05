@@ -3,6 +3,8 @@ import type { ApiResponse, PaginatedResponse } from '@/types/api.types';
 import type {
   MentorAssignedStudent,
   MentorAssignedStudentsFilters,
+  MentorCapacityUpdateRequest,
+  MentorCapacityUpdateResult,
   MentorDetails,
   MentorListFilters,
   MentorListItem,
@@ -65,6 +67,20 @@ export async function fetchMentorWorkloads(
     })}`
   );
   return { items: response.data, pagination: response.pagination };
+}
+
+export async function updateMentorCapacity(
+  mentorId: string,
+  input: MentorCapacityUpdateRequest
+): Promise<MentorCapacityUpdateResult> {
+  const response = await apiClient<MentorCapacityUpdateResult>(
+    `/department-head/mentors/${encodeURIComponent(mentorId)}/capacity`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+  return response.data;
 }
 
 export async function fetchMentorAssignedStudents(

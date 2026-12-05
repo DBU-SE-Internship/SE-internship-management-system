@@ -15,6 +15,7 @@ import {
   getMentorAssignedStudentsHandler,
   listAcademicMentorsHandler,
   listMentorWorkloadsHandler,
+  updateMentorCapacityHandler,
 } from '../controllers/mentors.controller';
 import {
   companyListQuerySchema,
@@ -23,6 +24,7 @@ import {
   mentorListQuerySchema,
   mentorParamsSchema,
   mentorWorkloadQuerySchema,
+  updateMentorCapacitySchema,
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
 } from '../validations/department-head.validation';
@@ -47,6 +49,11 @@ departmentHeadRoutes.get(
   '/mentors/workload',
   validate({ query: mentorWorkloadQuerySchema }),
   listMentorWorkloadsHandler
+);
+departmentHeadRoutes.patch(
+  '/mentors/:mentorId/capacity',
+  validate({ params: mentorParamsSchema, body: updateMentorCapacitySchema }),
+  updateMentorCapacityHandler
 );
 departmentHeadRoutes.get(
   '/mentors/:mentorId',

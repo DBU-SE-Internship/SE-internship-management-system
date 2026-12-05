@@ -1,11 +1,15 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { PORTAL_TYPES, ROLES } from '../../../shared/constants/roles';
+import { AppError } from '../../../shared/utils/AppError';
 import type {
+  MentorAvailabilityDTO,
+  MentorCapacityUpdateResultDTO,
   MentorManagementOverviewDTO,
   MentorWorkloadDTO,
   MentorWorkloadQueryDTO,
   MentorWorkloadResultDTO,
+  UpdateMentorCapacityDTO,
 } from '../types/department-head.types';
 
 const mentorWorkloadSelect = {
@@ -14,6 +18,8 @@ const mentorWorkloadSelect = {
   firstName: true,
   middleName: true,
   lastName: true,
+  capacityEnabled: true,
+  maximumStudents: true,
   user: {
     select: {
       id: true,
@@ -41,12 +47,163 @@ function toMentorWorkload(
     title: mentor.title,
     status: mentor.user.status,
     currentlyAssignedStudents,
-    availability: {
-      status: 'NOT_CONFIGURED',
-      maximumStudents: null,
-      canAcceptAdditionalStudents: null,
-    },
+    availability: toMentorAvailability(
+      mentor.capacityEnabled,
+      mentor.maximumStudents,
+      currentlyAssignedStudents
+    ),
   };
+}
+
+function toMentorAvailability(
+  capacityEnabled: boolean,
+  maximumStudents: number | null,
+  currentlyAssignedStudents: number
+): MentorAvailabilityDTO {
+  if (!capacityEnabled) {
+    return {
+      capacityEnabled: false,
+      maximumStudents,
+      status: 'NO_LIMIT',
+      canAcceptAdditionalStudents: true,
+    };
+  }
+
+  if (maximumStudents === null) {
+    throw new AppError(
+      'Mentor capacity is enabled without a maximum student count.',
+      500,
+      'INTERNAL_SERVER_ERROR'
+    );
+  }
+
+  if (currentlyAssignedStudents > maximumStudents) {
+    return {
+      capacityEnabled: true,
+      maximumStudents,
+      status: 'OVER_CAPACITY',
+      canAcceptAdditionalStudents: false,
+    };
+  }
+
+  if (currentlyAssignedStudents === maximumStudents) {
+    return {
+      capacityEnabled: true,
+      maximumStudents,
+      status: 'AT_CAPACITY',
+      canAcceptAdditionalStudents: false,
+    };
+  }
+
+  return {
+    capacityEnabled: true,
+    maximumStudents,
+    status: 'AVAILABLE',
+    canAcceptAdditionalStudents: true,
+  };
+}
+
+async function countCurrentAssignedStudents(
+  mentorId: string,
+  transaction: Prisma.TransactionClient
+): Promise<number> {
+  const assignments = await transaction.placement.findMany({
+    where: {
+      mentorId,
+      status: { in: ['ASSIGNED', 'ACTIVE'] },
+      student: {
+        is: {
+          role: ROLES.STUDENT,
+          portalType: PORTAL_TYPES.INSIDER,
+          studentProfile: { isNot: null },
+        },
+      },
+    },
+    select: { studentId: true },
+    distinct: ['studentId'],
+  });
+  return assignments.length;
+}
+
+export async function updateMentorCapacity(
+  mentorId: string,
+  input: UpdateMentorCapacityDTO
+): Promise<MentorCapacityUpdateResultDTO> {
+  return prisma.$transaction(
+    async (transaction) => {
+      const mentor = await transaction.mentorProfile.findFirst({
+        where: {
+          userId: mentorId,
+          user: {
+            is: {
+              role: ROLES.MENTOR,
+              portalType: PORTAL_TYPES.INSIDER,
+            },
+          },
+        },
+        select: {
+          id: true,
+          capacityEnabled: true,
+          maximumStudents: true,
+        },
+      });
+
+      if (!mentor) {
+        throw new AppError('Academic mentor not found.', 404, 'NOT_FOUND');
+      }
+
+      const maximumStudents =
+        input.maximumStudents ?? mentor.maximumStudents;
+      if (input.capacityEnabled && maximumStudents === null) {
+        throw new AppError(
+          'Set a positive maximum student count before enabling capacity.',
+          422,
+          'VALIDATION_ERROR'
+        );
+      }
+
+      const currentlyAssignedStudents = await countCurrentAssignedStudents(
+        mentorId,
+        transaction
+      );
+      if (
+        input.capacityEnabled &&
+        maximumStudents !== null &&
+        maximumStudents < currentlyAssignedStudents
+      ) {
+        throw new AppError(
+          `Maximum capacity cannot be less than the current workload of ${currentlyAssignedStudents} students.`,
+          409,
+          'CONFLICT'
+        );
+      }
+
+      const updatedMentor = await transaction.mentorProfile.update({
+        where: { id: mentor.id },
+        data: {
+          capacityEnabled: input.capacityEnabled,
+          ...(input.maximumStudents !== undefined
+            ? { maximumStudents: input.maximumStudents }
+            : {}),
+        },
+        select: {
+          capacityEnabled: true,
+          maximumStudents: true,
+        },
+      });
+
+      return {
+        mentorId,
+        currentlyAssignedStudents,
+        availability: toMentorAvailability(
+          updatedMentor.capacityEnabled,
+          updatedMentor.maximumStudents,
+          currentlyAssignedStudents
+        ),
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  );
 }
 
 export async function listMentorWorkloads(

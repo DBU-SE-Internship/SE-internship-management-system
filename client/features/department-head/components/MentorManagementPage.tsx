@@ -10,7 +10,10 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useMentors } from '../hooks/useMentorManagement';
-import type { MentorAccountStatus } from '../types/mentor-management.types';
+import type {
+  MentorAccountStatus,
+  MentorWorkload,
+} from '../types/mentor-management.types';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
 
 const PAGE_SIZE = 10;
@@ -31,6 +34,20 @@ function statusVariant(status: MentorAccountStatus) {
   if (status === 'ACTIVE') return 'success';
   if (status === 'INACTIVE') return 'warning';
   return 'outline';
+}
+
+function workloadAvailabilityLabel(workload: MentorWorkload | undefined): string {
+  if (!workload) return 'Availability unavailable';
+  const { availability } = workload;
+  if (availability.status === 'NO_LIMIT') return 'No limit';
+  if (availability.maximumStudents === null) return 'Capacity unavailable';
+  return `${workload.currentlyAssignedStudents}/${availability.maximumStudents} · ${
+    availability.status === 'AVAILABLE'
+      ? 'Available'
+      : availability.status === 'AT_CAPACITY'
+        ? 'At capacity'
+        : 'Over capacity'
+  }`;
 }
 
 export function MentorManagementPage() {
@@ -161,7 +178,7 @@ export function MentorManagementPage() {
                           {workload?.currentlyAssignedStudents ?? '—'}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Capacity policy not configured
+                          {workloadAvailabilityLabel(workload)}
                         </p>
                       </td>
                       <td className="px-4 py-4">

@@ -341,7 +341,7 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(body.error.code, 'NOT_FOUND');
   });
 
-  it('calculates current unique active workloads from placements without a capacity policy', async () => {
+  it('calculates workload and capacity availability from current placements', async () => {
     const workloadUrl = `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({
       search: `${testPrefix}-mentor`,
     })}`;
@@ -354,9 +354,10 @@ describe('Department Head mentor assignment overview API', () => {
           mentorId: string;
           currentlyAssignedStudents: number;
           availability: {
+            capacityEnabled: boolean;
             status: string;
             maximumStudents: number | null;
-            canAcceptAdditionalStudents: boolean | null;
+            canAcceptAdditionalStudents: boolean;
           };
         }>;
         pagination: { totalItems: number };
@@ -382,9 +383,10 @@ describe('Department Head mentor assignment overview API', () => {
       const initialWorkload = await readWorkload();
       assert.equal(initialWorkload.currentlyAssignedStudents, 1);
       assert.deepEqual(initialWorkload.availability, {
-        status: 'NOT_CONFIGURED',
+        capacityEnabled: false,
+        status: 'NO_LIMIT',
         maximumStudents: null,
-        canAcceptAdditionalStudents: null,
+        canAcceptAdditionalStudents: true,
       });
 
       await prisma.placement.updateMany({
@@ -393,6 +395,76 @@ describe('Department Head mentor assignment overview API', () => {
       });
       const updatedWorkload = await readWorkload();
       assert.equal(updatedWorkload.currentlyAssignedStudents, 2);
+
+      const updateCapacity = async (capacityEnabled: boolean, maximumStudents?: number) =>
+        fetch(`${baseUrl}/api/department-head/mentors/${mentorId}/capacity`, {
+          method: 'PATCH',
+          headers: {
+            Cookie: departmentHeadCookie,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            capacityEnabled,
+            ...(maximumStudents !== undefined ? { maximumStudents } : {}),
+          }),
+        });
+
+      const availableResponse = await updateCapacity(true, 3);
+      const availableBody = (await availableResponse.json()) as {
+        data: { availability: { status: string; canAcceptAdditionalStudents: boolean } };
+      };
+      assert.equal(availableResponse.status, 200);
+      assert.deepEqual(availableBody.data.availability, {
+        capacityEnabled: true,
+        maximumStudents: 3,
+        status: 'AVAILABLE',
+        canAcceptAdditionalStudents: true,
+      });
+
+      const belowWorkloadResponse = await updateCapacity(true, 1);
+      const belowWorkloadBody = (await belowWorkloadResponse.json()) as {
+        success: boolean;
+        error: { code: string };
+      };
+      assert.equal(belowWorkloadResponse.status, 409);
+      assert.equal(belowWorkloadBody.success, false);
+      assert.equal(belowWorkloadBody.error.code, 'CONFLICT');
+
+      const atCapacityResponse = await updateCapacity(true, 2);
+      const atCapacityBody = (await atCapacityResponse.json()) as {
+        data: { availability: { status: string; canAcceptAdditionalStudents: boolean } };
+      };
+      assert.equal(atCapacityResponse.status, 200);
+      assert.deepEqual(atCapacityBody.data.availability, {
+        capacityEnabled: true,
+        maximumStudents: 2,
+        status: 'AT_CAPACITY',
+        canAcceptAdditionalStudents: false,
+      });
+
+      await prisma.mentorProfile.update({
+        where: { userId: mentorId },
+        data: { maximumStudents: 1 },
+      });
+      const overCapacityWorkload = await readWorkload();
+      assert.equal(overCapacityWorkload.currentlyAssignedStudents, 2);
+      assert.equal(overCapacityWorkload.availability.status, 'OVER_CAPACITY');
+      assert.equal(
+        overCapacityWorkload.availability.canAcceptAdditionalStudents,
+        false
+      );
+
+      const noLimitResponse = await updateCapacity(false);
+      const noLimitBody = (await noLimitResponse.json()) as {
+        data: { availability: { capacityEnabled: boolean; maximumStudents: number | null; status: string } };
+      };
+      assert.equal(noLimitResponse.status, 200);
+      assert.deepEqual(noLimitBody.data.availability, {
+        capacityEnabled: false,
+        maximumStudents: 1,
+        status: 'NO_LIMIT',
+        canAcceptAdditionalStudents: true,
+      });
 
       const inactiveFilterResponse = await fetch(
         `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({

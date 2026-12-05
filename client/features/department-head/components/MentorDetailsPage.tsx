@@ -9,17 +9,20 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { updateMentorCapacity } from '../api/mentor-management.api';
 import {
   useMentorAssignedStudents,
   useMentorDetails,
 } from '../hooks/useMentorManagement';
 import type {
   MentorAccountStatus,
+  MentorAvailabilityStatus,
   MentorAssignmentStatus,
 } from '../types/mentor-management.types';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
 
 const PAGE_SIZE = 10;
+const MAX_MENTOR_CAPACITY = 2_147_483_647;
 
 const ASSIGNMENT_STATUS_OPTIONS = [
   { value: 'CURRENT', label: 'Current assignments' },
@@ -48,6 +51,25 @@ function assignmentStatusVariant(status: MentorAssignmentStatus) {
   return 'outline';
 }
 
+function availabilityLabel(status: MentorAvailabilityStatus): string {
+  switch (status) {
+    case 'NO_LIMIT':
+      return 'No limit';
+    case 'AVAILABLE':
+      return 'Available';
+    case 'AT_CAPACITY':
+      return 'At capacity';
+    case 'OVER_CAPACITY':
+      return 'Over capacity';
+  }
+}
+
+function availabilityVariant(status: MentorAvailabilityStatus) {
+  if (status === 'AVAILABLE' || status === 'NO_LIMIT') return 'success';
+  if (status === 'OVER_CAPACITY') return 'destructive';
+  return 'warning';
+}
+
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString();
 }
@@ -65,6 +87,17 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
     'CURRENT' | 'ALL' | MentorAssignmentStatus
   >('CURRENT');
   const [page, setPage] = useState(1);
+  const [capacityEnabledOverride, setCapacityEnabledOverride] = useState<
+    boolean | null
+  >(null);
+  const [maximumStudentsOverride, setMaximumStudentsOverride] = useState<
+    string | null
+  >(null);
+  const [capacitySaving, setCapacitySaving] = useState(false);
+  const [capacityFeedback, setCapacityFeedback] = useState<{
+    variant: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const {
     mentor,
     workload,
@@ -89,6 +122,60 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
         ? {}
         : { status: assignmentStatusFilter }),
   });
+  const capacityEnabled =
+    capacityEnabledOverride ?? workload?.availability.capacityEnabled ?? false;
+  const maximumStudentsInput =
+    maximumStudentsOverride ??
+    (workload?.availability.maximumStudents === null ||
+    workload?.availability.maximumStudents === undefined
+      ? ''
+      : String(workload.availability.maximumStudents));
+  const maximumStudentsValue = Number(maximumStudentsInput);
+  const capacityValidationError =
+    capacityEnabled &&
+    (!Number.isSafeInteger(maximumStudentsValue) ||
+      maximumStudentsValue < 1 ||
+      maximumStudentsValue > MAX_MENTOR_CAPACITY)
+      ? `Enter a whole-number capacity from 1 to ${MAX_MENTOR_CAPACITY}.`
+      : undefined;
+
+  async function saveMentorCapacity() {
+    if (!workload) return;
+    if (capacityValidationError) {
+      setCapacityFeedback({ variant: 'error', message: capacityValidationError });
+      return;
+    }
+
+    setCapacitySaving(true);
+    setCapacityFeedback(null);
+    try {
+      const result = await updateMentorCapacity(mentorId, {
+        capacityEnabled,
+        ...(capacityEnabled ? { maximumStudents: maximumStudentsValue } : {}),
+      });
+      setCapacityEnabledOverride(result.availability.capacityEnabled);
+      setMaximumStudentsOverride(
+        result.availability.maximumStudents === null
+          ? ''
+          : String(result.availability.maximumStudents)
+      );
+      setCapacityFeedback({
+        variant: 'success',
+        message: 'Mentor capacity settings were updated.',
+      });
+      refreshMentor();
+    } catch (error: unknown) {
+      setCapacityFeedback({
+        variant: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Unable to update mentor capacity settings.',
+      });
+    } finally {
+      setCapacitySaving(false);
+    }
+  }
 
   function applyStudentFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,11 +314,14 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
                   Currently assigned students
                 </p>
                 <div className="mt-5 border-t border-border pt-4">
-                  <p className="text-sm font-medium text-foreground">
-                    Capacity policy not configured
-                  </p>
+                  <Badge variant={availabilityVariant(workload.availability.status)}>
+                    {availabilityLabel(workload.availability.status)}
+                  </Badge>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    No maximum is set, so availability cannot be assessed.
+                    {workload.availability.capacityEnabled &&
+                    workload.availability.maximumStudents !== null
+                      ? `${workload.currentlyAssignedStudents} of ${workload.availability.maximumStudents} students`
+                      : 'No maximum student count is enforced.'}
                   </p>
                 </div>
               </>
@@ -242,6 +332,92 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
             ) : (
               <LoadingSpinner label="Loading mentor workload" />
             )}
+          </CardContent>
+        </Card>
+      </section>
+
+      <section>
+        <Card>
+          <CardHeader>
+            <CardTitle>Mentor Capacity</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <label
+              htmlFor="mentor-capacity-enabled"
+              className="flex items-start gap-3"
+            >
+              <input
+                id="mentor-capacity-enabled"
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-primary"
+                checked={capacityEnabled}
+                disabled={!workload || capacitySaving}
+                onChange={(event) => {
+                  setCapacityEnabledOverride(event.target.checked);
+                  setCapacityFeedback(null);
+                  if (!event.target.checked) {
+                    setMaximumStudentsOverride(
+                      workload?.availability.maximumStudents === null ||
+                      workload?.availability.maximumStudents === undefined
+                        ? ''
+                        : String(workload.availability.maximumStudents)
+                    );
+                  }
+                }}
+              />
+              <span>
+                <span className="block text-sm font-medium text-foreground">
+                  Enable maximum student capacity
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  Off means no limit. The saved maximum is retained while disabled.
+                </span>
+              </span>
+            </label>
+
+            <div className="max-w-xs">
+              <Input
+                label="Maximum students"
+                type="number"
+                min={1}
+                max={MAX_MENTOR_CAPACITY}
+                step={1}
+                value={maximumStudentsInput}
+                disabled={!capacityEnabled || !workload || capacitySaving}
+                onChange={(event) => {
+                  setMaximumStudentsOverride(event.target.value);
+                  setCapacityFeedback(null);
+                }}
+                error={capacityValidationError}
+                hint={
+                  capacityEnabled && workload
+                    ? `Current workload: ${workload.currentlyAssignedStudents}. The maximum cannot be lower than this.`
+                    : 'Enable capacity to set a maximum; the remembered value will be used.'
+                }
+              />
+            </div>
+
+            {capacityFeedback && (
+              <Alert
+                variant={capacityFeedback.variant}
+                title={
+                  capacityFeedback.variant === 'success'
+                    ? 'Capacity updated'
+                    : 'Capacity update failed'
+                }
+              >
+                {capacityFeedback.message}
+              </Alert>
+            )}
+
+            <Button
+              type="button"
+              isLoading={capacitySaving}
+              disabled={!workload || Boolean(capacityValidationError)}
+              onClick={() => void saveMentorCapacity()}
+            >
+              Save capacity settings
+            </Button>
           </CardContent>
         </Card>
       </section>

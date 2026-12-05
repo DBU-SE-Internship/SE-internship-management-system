@@ -121,6 +121,30 @@ export interface MentorManagementOverviewDTO {
   totalAssignedStudents: number;
 }
 
+export type MentorAvailabilityStatus =
+  | 'NO_LIMIT'
+  | 'AVAILABLE'
+  | 'AT_CAPACITY'
+  | 'OVER_CAPACITY';
+
+export interface MentorAvailabilityDTO {
+  capacityEnabled: boolean;
+  maximumStudents: number | null;
+  status: MentorAvailabilityStatus;
+  canAcceptAdditionalStudents: boolean;
+}
+
+export interface UpdateMentorCapacityDTO {
+  capacityEnabled: boolean;
+  maximumStudents?: number;
+}
+
+export interface MentorCapacityUpdateResultDTO {
+  mentorId: string;
+  currentlyAssignedStudents: number;
+  availability: MentorAvailabilityDTO;
+}
+
 export interface MentorWorkloadDTO {
   mentorId: string;
   staffId: string;
@@ -128,11 +152,7 @@ export interface MentorWorkloadDTO {
   title: AcademicTitle;
   status: UserStatus;
   currentlyAssignedStudents: number;
-  availability: {
-    status: 'NOT_CONFIGURED';
-    maximumStudents: null;
-    canAcceptAdditionalStudents: null;
-  };
+  availability: MentorAvailabilityDTO;
 }
 
 export interface MentorWorkloadResultDTO {

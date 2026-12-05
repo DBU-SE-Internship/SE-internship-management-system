@@ -277,6 +277,125 @@ describe('Department Head academic mentor API', () => {
     assert.doesNotMatch(JSON.stringify(body.data), /password|accounts|sessions|accessToken/i);
   });
 
+  it('lets the Department Head configure and disable a mentor capacity without losing its value', async () => {
+    const mentorId = mentorUserIds.get('active-a');
+    assert.ok(mentorId);
+
+    const workloadUrl = `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({
+      search: `${testPrefix}-active-a`,
+    })}`;
+    const initialWorkloadResponse = await fetch(workloadUrl, {
+      headers: { Cookie: departmentHeadCookie },
+    });
+    const initialWorkloadBody = (await initialWorkloadResponse.json()) as {
+      data: Array<{
+        availability: {
+          capacityEnabled: boolean;
+          maximumStudents: number | null;
+          status: string;
+          canAcceptAdditionalStudents: boolean;
+        };
+      }>;
+    };
+
+    assert.equal(initialWorkloadResponse.status, 200);
+    assert.deepEqual(initialWorkloadBody.data[0].availability, {
+      capacityEnabled: false,
+      maximumStudents: null,
+      status: 'NO_LIMIT',
+      canAcceptAdditionalStudents: true,
+    });
+
+    const missingMaximumResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${mentorId}/capacity`,
+      {
+        method: 'PATCH',
+        headers: {
+          Cookie: departmentHeadCookie,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ capacityEnabled: true }),
+      }
+    );
+    const missingMaximumBody = (await missingMaximumResponse.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    assert.equal(missingMaximumResponse.status, 422);
+    assert.equal(missingMaximumBody.success, false);
+    assert.equal(missingMaximumBody.error.code, 'VALIDATION_ERROR');
+
+    const enableResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${mentorId}/capacity`,
+      {
+        method: 'PATCH',
+        headers: {
+          Cookie: departmentHeadCookie,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ capacityEnabled: true, maximumStudents: 3 }),
+      }
+    );
+    const enabledBody = (await enableResponse.json()) as {
+      success: boolean;
+      data: {
+        availability: {
+          capacityEnabled: boolean;
+          maximumStudents: number | null;
+          status: string;
+          canAcceptAdditionalStudents: boolean;
+        };
+      };
+    };
+    assert.equal(enableResponse.status, 200);
+    assert.equal(enabledBody.success, true);
+    assert.deepEqual(enabledBody.data.availability, {
+      capacityEnabled: true,
+      maximumStudents: 3,
+      status: 'AVAILABLE',
+      canAcceptAdditionalStudents: true,
+    });
+
+    const disableResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${mentorId}/capacity`,
+      {
+        method: 'PATCH',
+        headers: {
+          Cookie: departmentHeadCookie,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ capacityEnabled: false }),
+      }
+    );
+    const disabledBody = (await disableResponse.json()) as {
+      data: {
+        availability: {
+          capacityEnabled: boolean;
+          maximumStudents: number | null;
+          status: string;
+          canAcceptAdditionalStudents: boolean;
+        };
+      };
+    };
+    assert.equal(disableResponse.status, 200);
+    assert.deepEqual(disabledBody.data.availability, {
+      capacityEnabled: false,
+      maximumStudents: 3,
+      status: 'NO_LIMIT',
+      canAcceptAdditionalStudents: true,
+    });
+
+    const unauthenticatedResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${mentorId}/capacity`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capacityEnabled: true, maximumStudents: 4 }),
+      }
+    );
+    assert.equal(unauthenticatedResponse.status, 401);
+  });
+
   it('returns 404 for missing mentors and users with non-mentor roles', async () => {
     const ids = [
       'missing-mentor-id',

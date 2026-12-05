@@ -5,6 +5,7 @@ import {
   mentorListQuerySchema,
   mentorParamsSchema,
   mentorWorkloadQuerySchema,
+  updateMentorCapacitySchema,
 } from '../validations/department-head.validation';
 import {
   getAcademicMentor,
@@ -14,6 +15,7 @@ import { listMentorAssignedStudents } from '../services/mentor-assigned-students
 import {
   getMentorManagementOverview,
   listMentorWorkloads,
+  updateMentorCapacity,
 } from '../services/mentor-workload.service';
 
 export async function listAcademicMentorsHandler(
@@ -39,6 +41,21 @@ export async function listMentorWorkloadsHandler(
     const query = mentorWorkloadQuerySchema.parse(req.query);
     const result = await listMentorWorkloads(query);
     ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateMentorCapacityHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { mentorId } = mentorParamsSchema.parse(req.params);
+    const input = updateMentorCapacitySchema.parse(req.body);
+    const result = await updateMentorCapacity(mentorId, input);
+    ApiResponse.success(res, result);
   } catch (error) {
     next(error);
   }
