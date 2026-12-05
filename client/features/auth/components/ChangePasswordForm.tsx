@@ -114,8 +114,7 @@ export function ChangePasswordForm() {
       const fallbackRedirect = sessionUser?.role
         ? ROLE_DASHBOARD_HOME[sessionUser.role]
         : '/';
-      router.push(response.data.redirectTo || fallbackRedirect);
-      router.refresh();
+      window.location.assign(response.data.redirectTo || fallbackRedirect);
     } catch (error) {
       const message =
         error instanceof Error
@@ -131,7 +130,7 @@ export function ChangePasswordForm() {
     await signOut();
     const target =
       sessionUser?.portalType === 'OUTSIDER' ? '/partner/login' : '/insider/login';
-    router.push(target);
+    window.location.assign(target);
   }
 
   return (
