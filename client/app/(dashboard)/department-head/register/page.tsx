@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { StakeholderRegistrationForm } from '@/features/department-head/components/StakeholderRegistrationForm';
+import { DepartmentHeadBackLink } from '@/features/department-head/components/DepartmentHeadBackLink';
 import { Spinner } from '@/components/feedback/spinner';
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function RegisterStakeholderPage() {
 
       {/* ── Page header ── */}
       <div className="mb-6">
+        <DepartmentHeadBackLink href="/department-head" label="dashboard" />
         <h1 className="text-2xl font-bold text-foreground">Register Stakeholder</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Provision new accounts for students, academic mentors, or partner companies.

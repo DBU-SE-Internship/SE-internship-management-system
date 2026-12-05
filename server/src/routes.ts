@@ -3,13 +3,16 @@ import { studentRoutes } from './modules/student';
 import { authRoutes } from './modules/auth';
 import { mentorRoutes } from './modules/mentor';
 import { userRoutes } from './modules/users';
+import departmentHeadRoutes from './modules/department-head/routes/department-head.routes';
+import companyCapacityRoutes from './modules/department-head/routes/company-capacities.routes';
 
 const router = Router();
 
 // Module routers
 router.use('/portal-auth', authRoutes);
 router.use('/users', userRoutes);
-// router.use('/companies', companyRoutes);
+router.use('/department-head', departmentHeadRoutes);
+router.use('/companies', companyCapacityRoutes);
 // router.use('/placements', placementRoutes);
 // router.use('/reports', reportRoutes);
 // router.use('/tasks', taskRoutes);
