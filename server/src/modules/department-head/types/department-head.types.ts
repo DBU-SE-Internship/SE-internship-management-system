@@ -71,6 +71,7 @@ export interface MentorAssignedStudentsQueryDTO {
   search?: string;
   academicYear?: string;
   status?: PlacementStatus;
+  currentOnly?: boolean;
 }
 
 export interface MentorAssignedStudentDTO {
@@ -112,6 +113,12 @@ export interface MentorWorkloadQueryDTO {
   page: number;
   limit: number;
   search?: string;
+  accountStatus?: UserStatus;
+}
+
+export interface MentorManagementOverviewDTO {
+  totalMentors: number;
+  totalAssignedStudents: number;
 }
 
 export interface MentorWorkloadDTO {

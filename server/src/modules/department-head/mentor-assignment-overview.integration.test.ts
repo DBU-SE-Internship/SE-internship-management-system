@@ -309,6 +309,21 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(secondBody.pagination.totalItems, 1);
     assert.equal(secondBody.data[0].student.studentId, `${testPrefix}-DBU-B`);
     assert.equal(secondBody.data[0].assignment.status, 'COMPLETED');
+
+    const currentResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${mentorId}/assigned-students?${new URLSearchParams({
+        search: testPrefix,
+        currentOnly: 'true',
+      })}`,
+      { headers: { Cookie: departmentHeadCookie } }
+    );
+    const currentBody = (await currentResponse.json()) as {
+      data: Array<{ assignment: { status: string } }>;
+      pagination: { totalItems: number };
+    };
+    assert.equal(currentResponse.status, 200);
+    assert.equal(currentBody.pagination.totalItems, 1);
+    assert.equal(currentBody.data[0].assignment.status, 'ASSIGNED');
   });
 
   it('returns 404 when the requested mentor does not exist or is not a mentor', async () => {
@@ -378,6 +393,21 @@ describe('Department Head mentor assignment overview API', () => {
       });
       const updatedWorkload = await readWorkload();
       assert.equal(updatedWorkload.currentlyAssignedStudents, 2);
+
+      const inactiveFilterResponse = await fetch(
+        `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({
+          search: `${testPrefix}-mentor`,
+          accountStatus: 'INACTIVE',
+        })}`,
+        { headers: { Cookie: departmentHeadCookie } }
+      );
+      const inactiveFilterBody = (await inactiveFilterResponse.json()) as {
+        data: unknown[];
+        pagination: { totalItems: number };
+      };
+      assert.equal(inactiveFilterResponse.status, 200);
+      assert.equal(inactiveFilterBody.data.length, 0);
+      assert.equal(inactiveFilterBody.pagination.totalItems, 0);
     } finally {
       await prisma.placement.updateMany({
         where: { mentorId, studentId: secondStudentId },
@@ -387,5 +417,44 @@ describe('Department Head mentor assignment overview API', () => {
         where: { id: duplicatePlacementId },
       });
     }
+  });
+
+  it('returns dashboard totals derived from persisted mentors and active assignments', async () => {
+    const [response, expectedMentors, assignedStudents] = await Promise.all([
+      fetch(`${baseUrl}/api/department-head/mentors/overview`, {
+        headers: { Cookie: departmentHeadCookie },
+      }),
+      prisma.mentorProfile.count({
+        where: {
+          user: {
+            is: { role: ROLES.MENTOR, portalType: PORTAL_TYPES.INSIDER },
+          },
+        },
+      }),
+      prisma.placement.findMany({
+        where: {
+          mentorId: { not: null },
+          status: { in: ['ASSIGNED', 'ACTIVE'] },
+          student: {
+            is: {
+              role: ROLES.STUDENT,
+              portalType: PORTAL_TYPES.INSIDER,
+              studentProfile: { isNot: null },
+            },
+          },
+        },
+        select: { studentId: true },
+        distinct: ['studentId'],
+      }),
+    ]);
+    const body = (await response.json()) as {
+      success: boolean;
+      data: { totalMentors: number; totalAssignedStudents: number };
+    };
+
+    assert.equal(response.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(body.data.totalMentors, expectedMentors);
+    assert.equal(body.data.totalAssignedStudents, assignedStudents.length);
   });
 });

@@ -112,7 +112,11 @@ export async function listMentorAssignedStudents(
   const search = query.search?.trim();
   const where: Prisma.PlacementWhereInput = {
     mentorId,
-    ...(query.status ? { status: query.status } : {}),
+    ...(query.status
+      ? { status: query.status }
+      : query.currentOnly
+        ? { status: { in: ['ASSIGNED', 'ACTIVE'] } }
+        : {}),
     ...(query.academicYear ? { academicYear: query.academicYear } : {}),
     student: {
       is: {

@@ -11,7 +11,10 @@ import {
   listAcademicMentors,
 } from '../services/mentors.service';
 import { listMentorAssignedStudents } from '../services/mentor-assigned-students.service';
-import { listMentorWorkloads } from '../services/mentor-workload.service';
+import {
+  getMentorManagementOverview,
+  listMentorWorkloads,
+} from '../services/mentor-workload.service';
 
 export async function listAcademicMentorsHandler(
   req: Request,
@@ -36,6 +39,19 @@ export async function listMentorWorkloadsHandler(
     const query = mentorWorkloadQuerySchema.parse(req.query);
     const result = await listMentorWorkloads(query);
     ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMentorManagementOverviewHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const overview = await getMentorManagementOverview();
+    ApiResponse.success(res, overview);
   } catch (error) {
     next(error);
   }

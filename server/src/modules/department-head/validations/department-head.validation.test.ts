@@ -64,6 +64,7 @@ describe('mentorAssignedStudentsQuerySchema', () => {
         search: 'DBU-123',
         academicYear: '2026/27',
         status: 'ACTIVE',
+        currentOnly: 'true',
         page: '2',
         limit: '20',
       }).success,
@@ -92,6 +93,7 @@ describe('mentorWorkloadQuerySchema', () => {
     assert.equal(
       mentorWorkloadQuerySchema.safeParse({
         search: 'STAFF-MENTOR',
+        accountStatus: 'INACTIVE',
         page: '2',
         limit: '25',
       }).success,
@@ -103,6 +105,10 @@ describe('mentorWorkloadQuerySchema', () => {
     assert.equal(mentorWorkloadQuerySchema.safeParse({ page: 0 }).success, false);
     assert.equal(
       mentorWorkloadQuerySchema.safeParse({ search: 'x'.repeat(101) }).success,
+      false
+    );
+    assert.equal(
+      mentorWorkloadQuerySchema.safeParse({ accountStatus: 'SUSPENDED' }).success,
       false
     );
   });

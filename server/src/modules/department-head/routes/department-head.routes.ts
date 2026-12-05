@@ -10,6 +10,7 @@ import {
   updateManagedCompanyStatusHandler,
 } from '../controllers/companies.controller';
 import {
+  getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
   listAcademicMentorsHandler,
@@ -37,6 +38,10 @@ departmentHeadRoutes.get(
   '/mentors',
   validate({ query: mentorListQuerySchema }),
   listAcademicMentorsHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/overview',
+  getMentorManagementOverviewHandler
 );
 departmentHeadRoutes.get(
   '/mentors/workload',
