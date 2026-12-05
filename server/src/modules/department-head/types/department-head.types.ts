@@ -1,4 +1,7 @@
-import type { AcademicTitle } from '@prisma/client';
+import type {
+  AcademicTitle,
+  PlacementStatus as PrismaPlacementStatus,
+} from '@prisma/client';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { UserStatus } from '../../../shared/constants/roles';
 
@@ -9,6 +12,7 @@ export type CapacityStatus =
   | 'APPROVED'
   | 'REVISION_REQUESTED'
   | 'CLOSED';
+export type PlacementStatus = PrismaPlacementStatus;
 export type CapacityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
 
 export interface MentorListQueryDTO {
@@ -58,6 +62,49 @@ export interface MentorDetailsDTO extends MentorListItemDTO {
 
 export interface MentorListResultDTO {
   items: MentorListItemDTO[];
+  pagination: PaginationMeta;
+}
+
+export interface MentorAssignedStudentsQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+  academicYear?: string;
+  status?: PlacementStatus;
+}
+
+export interface MentorAssignedStudentDTO {
+  placementId: string;
+  student: {
+    id: string;
+    name: string;
+    studentId: string;
+    department: string;
+    program: string;
+    batch: string;
+    cgpa: number | null;
+  };
+  assignment: {
+    academicYear: string;
+    status: PlacementStatus;
+    startDate: string;
+    endDate: string;
+    assignmentLetterUrl: string | null;
+    createdAt: string;
+    updatedAt: string;
+    assignedBy: {
+      id: string;
+      name: string;
+    };
+  };
+  company: {
+    id: string;
+    name: string;
+  };
+}
+
+export interface MentorAssignedStudentsResultDTO {
+  items: MentorAssignedStudentDTO[];
   pagination: PaginationMeta;
 }
 

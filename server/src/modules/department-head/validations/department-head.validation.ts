@@ -21,6 +21,14 @@ export const mentorListQuerySchema = z.object({
   status: z.enum(['ACTIVE', 'INACTIVE', 'PENDING_PASSWORD_CHANGE']).optional(),
 });
 
+export const mentorAssignedStudentsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(100).optional(),
+  academicYear: z.string().trim().min(1).max(32).optional(),
+  status: z.enum(['ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED']).optional(),
+});
+
 export const companyListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(10),

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createCompanyCapacitySchema,
+  mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
   updateCapacityStatusSchema,
@@ -48,6 +49,36 @@ describe('mentorParamsSchema', () => {
   it('requires a non-empty mentor identifier', () => {
     assert.equal(mentorParamsSchema.safeParse({ mentorId: 'mentor-user-id' }).success, true);
     assert.equal(mentorParamsSchema.safeParse({ mentorId: '  ' }).success, false);
+  });
+});
+
+describe('mentorAssignedStudentsQuerySchema', () => {
+  it('defaults pagination and accepts assignment filters', () => {
+    assert.deepEqual(mentorAssignedStudentsQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+    });
+    assert.equal(
+      mentorAssignedStudentsQuerySchema.safeParse({
+        search: 'DBU-123',
+        academicYear: '2026/27',
+        status: 'ACTIVE',
+        page: '2',
+        limit: '20',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects unsupported assignment statuses and invalid pagination', () => {
+    assert.equal(
+      mentorAssignedStudentsQuerySchema.safeParse({ status: 'SUBMITTED' }).success,
+      false
+    );
+    assert.equal(
+      mentorAssignedStudentsQuerySchema.safeParse({ page: 0 }).success,
+      false
+    );
   });
 });
 

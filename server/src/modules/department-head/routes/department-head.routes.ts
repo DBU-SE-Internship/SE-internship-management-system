@@ -11,11 +11,13 @@ import {
 } from '../controllers/companies.controller';
 import {
   getAcademicMentorHandler,
+  getMentorAssignedStudentsHandler,
   listAcademicMentorsHandler,
 } from '../controllers/mentors.controller';
 import {
   companyListQuerySchema,
   companyParamsSchema,
+  mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
   updateCompanyProfileSchema,
@@ -38,6 +40,14 @@ departmentHeadRoutes.get(
   '/mentors/:mentorId',
   validate({ params: mentorParamsSchema }),
   getAcademicMentorHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/:mentorId/assigned-students',
+  validate({
+    params: mentorParamsSchema,
+    query: mentorAssignedStudentsQuerySchema,
+  }),
+  getMentorAssignedStudentsHandler
 );
 departmentHeadRoutes.get(
   '/companies',
