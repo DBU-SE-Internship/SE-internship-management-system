@@ -4,7 +4,12 @@ import type { PaginationParams } from '@/types/common.types';
 export type DepartmentCode = 'SE' | 'CS' | 'DS' | 'IS' | 'IT';
 export type ProgramType = 'REGULAR' | 'EXTENSION';
 export type GenderType = 'MALE' | 'FEMALE';
-export type EnrollmentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED';
+export type EnrollmentStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'GRADUATED'
+  | 'SUSPENDED'
+  | 'WITHDRAWN';
 export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 export type CapacityStatus = 'PUBLISHED' | 'APPROVED' | 'CLOSED';
 export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';

@@ -14,9 +14,9 @@ import {
 import {
   applicationFilterQuerySchema,
   companySearchQuerySchema,
+  submitApplicationSchema,
   type ApplicationIdParamDTO,
   type CapacityIdParamDTO,
-  type SubmitApplicationDTO,
 } from '../validations/company-application.validation';
 
 function requireAuthenticatedUser(req: Request) {
@@ -70,14 +70,14 @@ export function getAvailableCompanyByIdHandler(
   }
 }
 
-export function getStudentEligibilityHandler(
+export async function getStudentEligibilityHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
-    const eligibility = evaluateStudentEligibility(user);
+    const eligibility = await evaluateStudentEligibility(user);
     ApiResponse.success(res, eligibility);
   } catch (error) {
     next(error);
@@ -114,15 +114,15 @@ export function getStudentApplicationByIdHandler(
   }
 }
 
-export function submitApplicationHandler(
+export async function submitApplicationHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
-    const payload = req.body as SubmitApplicationDTO;
-    const application = submitStudentApplication(user, payload);
+    const payload = submitApplicationSchema.parse(req.body);
+    const application = await submitStudentApplication(user, payload);
     ApiResponse.created(
       res,
       application,

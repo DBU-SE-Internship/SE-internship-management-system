@@ -1,9 +1,14 @@
+import { prisma } from '../../../config/prisma';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import type {
   CompanyCapacityRecord,
   CompanyRecord,
+  DepartmentCode,
+  EnrollmentStatus,
+  GenderType,
   PlacementApplicationRecord,
   PlacementRecord,
+  ProgramType,
   StudentProfileRecord,
 } from '../types';
 
@@ -243,12 +248,41 @@ function splitFullName(fullName: string): {
   };
 }
 
-export function getOrCreateStudentProfile(
+export async function getOrCreateStudentProfile(
   user: AuthenticatedUser
-): StudentProfileRecord {
+): Promise<StudentProfileRecord> {
   const existing = STUDENT_PROFILES.get(user.id);
   if (existing) {
     return existing;
+  }
+
+  const dbProfile = await prisma.studentProfile.findUnique({
+    where: { userId: user.id },
+  });
+
+  if (dbProfile) {
+    return {
+      id: dbProfile.id,
+      userId: dbProfile.userId,
+      studentId: dbProfile.studentId,
+      firstName: dbProfile.firstName,
+      middleName: dbProfile.middleName,
+      lastName: dbProfile.lastName,
+      gender: dbProfile.gender as GenderType | null,
+      email: user.email,
+      phoneNumber: user.phoneNumber ?? null,
+      department: dbProfile.department as DepartmentCode,
+      program: dbProfile.program as ProgramType,
+      batch: dbProfile.batch,
+      enrollmentStatus: dbProfile.enrollmentStatus as EnrollmentStatus,
+      academicYear: '2026/27',
+      cgpa: 3.25,
+      skills: ['TypeScript', 'React', 'Node.js', 'SQL'],
+      resumeUrl: null,
+      isEligible: dbProfile.enrollmentStatus === 'ACTIVE',
+      createdAt: dbProfile.createdAt.toISOString(),
+      updatedAt: dbProfile.updatedAt.toISOString(),
+    };
   }
 
   const parsedName = splitFullName(user.name);

@@ -4,7 +4,12 @@ export type ProgramType = 'REGULAR' | 'EXTENSION';
 
 export type GenderType = 'MALE' | 'FEMALE';
 
-export type EnrollmentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED';
+export type EnrollmentStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'GRADUATED'
+  | 'SUSPENDED'
+  | 'WITHDRAWN';
 
 export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 

@@ -107,10 +107,10 @@ function mapApplicationToDTO(
   };
 }
 
-export function evaluateStudentEligibility(
+export async function evaluateStudentEligibility(
   user: AuthenticatedUser
-): StudentEligibilityDTO {
-  const profile = getOrCreateStudentProfile(user);
+): Promise<StudentEligibilityDTO> {
+  const profile = await getOrCreateStudentProfile(user);
   const hasActivePlacement = PLACEMENTS.some(
     (placement) =>
       placement.studentId === user.id &&
@@ -298,11 +298,11 @@ export function getAvailableCompanyCapacityById(
   return mapCapacityToDTO(capacity, company, existingApplication);
 }
 
-export function submitStudentApplication(
+export async function submitStudentApplication(
   user: AuthenticatedUser,
   payload: SubmitApplicationDTO
-): StudentApplicationDTO {
-  const eligibility = evaluateStudentEligibility(user);
+): Promise<StudentApplicationDTO> {
+  const eligibility = await evaluateStudentEligibility(user);
 
   if (eligibility.accountStatus === USER_STATUSES.PENDING_PASSWORD_CHANGE) {
     throw new AppError(
