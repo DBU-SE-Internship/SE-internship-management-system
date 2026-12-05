@@ -13,6 +13,7 @@ import {
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
   listAcademicMentorsHandler,
+  listMentorWorkloadsHandler,
 } from '../controllers/mentors.controller';
 import {
   companyListQuerySchema,
@@ -20,6 +21,7 @@ import {
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
+  mentorWorkloadQuerySchema,
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
 } from '../validations/department-head.validation';
@@ -35,6 +37,11 @@ departmentHeadRoutes.get(
   '/mentors',
   validate({ query: mentorListQuerySchema }),
   listAcademicMentorsHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/workload',
+  validate({ query: mentorWorkloadQuerySchema }),
+  listMentorWorkloadsHandler
 );
 departmentHeadRoutes.get(
   '/mentors/:mentorId',

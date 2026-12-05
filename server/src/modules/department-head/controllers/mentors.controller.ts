@@ -4,12 +4,14 @@ import {
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
+  mentorWorkloadQuerySchema,
 } from '../validations/department-head.validation';
 import {
   getAcademicMentor,
   listAcademicMentors,
 } from '../services/mentors.service';
 import { listMentorAssignedStudents } from '../services/mentor-assigned-students.service';
+import { listMentorWorkloads } from '../services/mentor-workload.service';
 
 export async function listAcademicMentorsHandler(
   req: Request,
@@ -19,6 +21,20 @@ export async function listAcademicMentorsHandler(
   try {
     const query = mentorListQuerySchema.parse(req.query);
     const result = await listAcademicMentors(query);
+    ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listMentorWorkloadsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = mentorWorkloadQuerySchema.parse(req.query);
+    const result = await listMentorWorkloads(query);
     ApiResponse.paginated(res, result.items, result.pagination);
   } catch (error) {
     next(error);

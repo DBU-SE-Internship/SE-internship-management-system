@@ -1,0 +1,150 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../../../config/prisma';
+import { PORTAL_TYPES, ROLES } from '../../../shared/constants/roles';
+import type {
+  MentorWorkloadDTO,
+  MentorWorkloadQueryDTO,
+  MentorWorkloadResultDTO,
+} from '../types/department-head.types';
+
+const mentorWorkloadSelect = {
+  id: true,
+  title: true,
+  firstName: true,
+  middleName: true,
+  lastName: true,
+  user: {
+    select: {
+      id: true,
+      name: true,
+      identifier: true,
+      status: true,
+    },
+  },
+} satisfies Prisma.MentorProfileSelect;
+
+type MentorWorkloadRecord = Prisma.MentorProfileGetPayload<{
+  select: typeof mentorWorkloadSelect;
+}>;
+
+function toMentorWorkload(
+  mentor: MentorWorkloadRecord,
+  currentlyAssignedStudents: number
+): MentorWorkloadDTO {
+  return {
+    mentorId: mentor.user.id,
+    staffId: mentor.user.identifier,
+    name: [mentor.firstName, mentor.middleName, mentor.lastName]
+      .filter((name): name is string => Boolean(name))
+      .join(' '),
+    title: mentor.title,
+    status: mentor.user.status,
+    currentlyAssignedStudents,
+    availability: {
+      status: 'NOT_CONFIGURED',
+      maximumStudents: null,
+      canAcceptAdditionalStudents: null,
+    },
+  };
+}
+
+export async function listMentorWorkloads(
+  query: MentorWorkloadQueryDTO
+): Promise<MentorWorkloadResultDTO> {
+  const search = query.search?.trim();
+  const mentorWhere: Prisma.MentorProfileWhereInput = {
+    user: {
+      is: {
+        role: ROLES.MENTOR,
+        portalType: PORTAL_TYPES.INSIDER,
+      },
+    },
+    ...(search
+      ? {
+          OR: [
+            { firstName: { contains: search, mode: 'insensitive' } },
+            { middleName: { contains: search, mode: 'insensitive' } },
+            { lastName: { contains: search, mode: 'insensitive' } },
+            {
+              user: {
+                is: {
+                  name: { contains: search, mode: 'insensitive' },
+                },
+              },
+            },
+            {
+              user: {
+                is: {
+                  identifier: { contains: search, mode: 'insensitive' },
+                },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
+
+  return prisma.$transaction(
+    async (transaction) => {
+      const [mentors, totalItems] = await Promise.all([
+        transaction.mentorProfile.findMany({
+          where: mentorWhere,
+          select: mentorWorkloadSelect,
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          skip: (query.page - 1) * query.limit,
+          take: query.limit,
+        }),
+        transaction.mentorProfile.count({ where: mentorWhere }),
+      ]);
+
+      const mentorIds = mentors.map((mentor) => mentor.user.id);
+      const assignmentPairs =
+        mentorIds.length === 0
+          ? []
+          : await transaction.placement.findMany({
+              where: {
+                mentorId: { in: mentorIds },
+                status: { in: ['ASSIGNED', 'ACTIVE'] },
+                student: {
+                  is: {
+                    role: ROLES.STUDENT,
+                    portalType: PORTAL_TYPES.INSIDER,
+                    studentProfile: { isNot: null },
+                  },
+                },
+              },
+              select: { mentorId: true, studentId: true },
+              distinct: ['mentorId', 'studentId'],
+            });
+
+      const workloadByMentor = new Map<string, number>();
+      for (const assignment of assignmentPairs) {
+        if (assignment.mentorId) {
+          workloadByMentor.set(
+            assignment.mentorId,
+            (workloadByMentor.get(assignment.mentorId) ?? 0) + 1
+          );
+        }
+      }
+
+      const totalPages = Math.max(1, Math.ceil(totalItems / query.limit));
+      return {
+        items: mentors.map((mentor) =>
+          toMentorWorkload(
+            mentor,
+            workloadByMentor.get(mentor.user.id) ?? 0
+          )
+        ),
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          totalItems,
+          totalPages,
+          hasNextPage: query.page < totalPages,
+          hasPrevPage: query.page > 1,
+        },
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
+  );
+}

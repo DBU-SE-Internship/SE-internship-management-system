@@ -14,6 +14,7 @@ let mentorId = '';
 let companyId = '';
 const testPrefix = `dh-assignment-overview-${process.pid}-${Date.now()}`;
 const fixtureUserIds: string[] = [];
+const fixtureUserIdsByKey = new Map<string, string>();
 
 function extractSessionCookie(setCookieHeaders: string[]): string {
   const tokenCookie = setCookieHeaders.find((cookie) =>
@@ -33,6 +34,7 @@ async function cleanupFixtures(): Promise<void> {
   if (fixtureUserIds.length > 0) {
     await prisma.user.deleteMany({ where: { id: { in: fixtureUserIds } } });
     fixtureUserIds.length = 0;
+    fixtureUserIdsByKey.clear();
   }
   mentorId = '';
   companyId = '';
@@ -86,6 +88,7 @@ async function createFixtureUser(input: {
     select: { id: true },
   });
   fixtureUserIds.push(user.id);
+  fixtureUserIdsByKey.set(input.key, user.id);
   return user.id;
 }
 
@@ -93,8 +96,8 @@ async function createPlacement(input: {
   studentId: string;
   academicYear: string;
   status: 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
-}): Promise<void> {
-  await prisma.placement.create({
+}): Promise<string> {
+  const placement = await prisma.placement.create({
     data: {
       studentId: input.studentId,
       companyId,
@@ -105,7 +108,9 @@ async function createPlacement(input: {
       status: input.status,
       assignedById: departmentHeadId,
     },
+    select: { id: true },
   });
+  return placement.id;
 }
 
 describe('Department Head mentor assignment overview API', () => {
@@ -319,5 +324,68 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(response.status, 404);
     assert.equal(body.success, false);
     assert.equal(body.error.code, 'NOT_FOUND');
+  });
+
+  it('calculates current unique active workloads from placements without a capacity policy', async () => {
+    const workloadUrl = `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({
+      search: `${testPrefix}-mentor`,
+    })}`;
+    const readWorkload = async () => {
+      const response = await fetch(workloadUrl, {
+        headers: { Cookie: departmentHeadCookie },
+      });
+      const body = (await response.json()) as {
+        data: Array<{
+          mentorId: string;
+          currentlyAssignedStudents: number;
+          availability: {
+            status: string;
+            maximumStudents: number | null;
+            canAcceptAdditionalStudents: boolean | null;
+          };
+        }>;
+        pagination: { totalItems: number };
+      };
+      assert.equal(response.status, 200);
+      assert.equal(body.pagination.totalItems, 1);
+      assert.equal(body.data[0].mentorId, mentorId);
+      return body.data[0];
+    };
+
+    const firstStudentId = fixtureUserIdsByKey.get('student-a');
+    const secondStudentId = fixtureUserIdsByKey.get('student-b');
+    assert.ok(firstStudentId);
+    assert.ok(secondStudentId);
+
+    const duplicatePlacementId = await createPlacement({
+      studentId: firstStudentId,
+      academicYear: '2026/27',
+      status: 'ACTIVE',
+    });
+
+    try {
+      const initialWorkload = await readWorkload();
+      assert.equal(initialWorkload.currentlyAssignedStudents, 1);
+      assert.deepEqual(initialWorkload.availability, {
+        status: 'NOT_CONFIGURED',
+        maximumStudents: null,
+        canAcceptAdditionalStudents: null,
+      });
+
+      await prisma.placement.updateMany({
+        where: { mentorId, studentId: secondStudentId },
+        data: { status: 'ACTIVE' },
+      });
+      const updatedWorkload = await readWorkload();
+      assert.equal(updatedWorkload.currentlyAssignedStudents, 2);
+    } finally {
+      await prisma.placement.updateMany({
+        where: { mentorId, studentId: secondStudentId },
+        data: { status: 'COMPLETED' },
+      });
+      await prisma.placement.deleteMany({
+        where: { id: duplicatePlacementId },
+      });
+    }
   });
 });

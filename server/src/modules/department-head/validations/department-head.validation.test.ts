@@ -5,6 +5,7 @@ import {
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
+  mentorWorkloadQuerySchema,
   updateCapacityStatusSchema,
   updateCompanyProfileSchema,
 } from './department-head.validation';
@@ -77,6 +78,31 @@ describe('mentorAssignedStudentsQuerySchema', () => {
     );
     assert.equal(
       mentorAssignedStudentsQuerySchema.safeParse({ page: 0 }).success,
+      false
+    );
+  });
+});
+
+describe('mentorWorkloadQuerySchema', () => {
+  it('defaults pagination and accepts a name or staff-ID search', () => {
+    assert.deepEqual(mentorWorkloadQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+    });
+    assert.equal(
+      mentorWorkloadQuerySchema.safeParse({
+        search: 'STAFF-MENTOR',
+        page: '2',
+        limit: '25',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects invalid pagination and oversized search values', () => {
+    assert.equal(mentorWorkloadQuerySchema.safeParse({ page: 0 }).success, false);
+    assert.equal(
+      mentorWorkloadQuerySchema.safeParse({ search: 'x'.repeat(101) }).success,
       false
     );
   });

@@ -108,6 +108,31 @@ export interface MentorAssignedStudentsResultDTO {
   pagination: PaginationMeta;
 }
 
+export interface MentorWorkloadQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+}
+
+export interface MentorWorkloadDTO {
+  mentorId: string;
+  staffId: string;
+  name: string;
+  title: AcademicTitle;
+  status: UserStatus;
+  currentlyAssignedStudents: number;
+  availability: {
+    status: 'NOT_CONFIGURED';
+    maximumStudents: null;
+    canAcceptAdditionalStudents: null;
+  };
+}
+
+export interface MentorWorkloadResultDTO {
+  items: MentorWorkloadDTO[];
+  pagination: PaginationMeta;
+}
+
 export interface CompanyListQueryDTO {
   page: number;
   limit: number;
