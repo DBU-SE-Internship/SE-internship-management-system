@@ -1,17 +1,22 @@
+import { prisma } from '../../../config/prisma';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import type {
   CompanyCapacityRecord,
   CompanyRecord,
+  DepartmentCode,
+  EnrollmentStatus,
+  GenderType,
   PlacementApplicationRecord,
   PlacementRecord,
+  ProgramType,
   StudentProfileRecord,
+  UploadedResumeRecord,
 } from '../types';
 
 /**
  * Temporary in-memory records aligned with docs/DATABASE_SCHEMA_PLAN.md
- * and the updated Student entity attributes. Will be replaced by Prisma
- * queries once StudentProfile, Company, CompanyCapacity, PlacementApplication,
- * and Placement models are added to prisma/schema.prisma.
+ * and the updated Student entity attributes. StudentProfile reads directly
+ * from PostgreSQL `public.student_profiles` when present.
  */
 export const COMPANIES: CompanyRecord[] = [
   {
@@ -108,7 +113,20 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     totalSlots: 10,
     remainingSlots: 6,
     criteria:
-      'Minimum CGPA 2.75; familiarity with TypeScript, React, REST APIs, and relational databases.',
+      'Minimum CGPA 2.75; Software Engineering or CS students with TypeScript, React, REST APIs, and relational database skills.',
+    availablePositions: [
+      'Full-Stack Software Intern',
+      'Cloud Infrastructure & DevOps Intern',
+      'Enterprise API Integration Intern',
+    ],
+    benefits: [
+      'Monthly internship stipend',
+      'Mentorship from senior cloud architects',
+      'Exposure to national telecom production systems',
+    ],
+    duration: '3 months (extendable)',
+    applicationDeadline: '2027-01-15T23:59:59.000Z',
+    isPaid: true,
     status: 'APPROVED',
     approvedAt: '2026-10-05T09:00:00.000Z',
     createdAt: '2026-10-01T08:00:00.000Z',
@@ -122,6 +140,19 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     remainingSlots: 4,
     criteria:
       'Minimum CGPA 3.00; strong foundation in Java/Spring Boot or Node.js, SQL, and Git workflows.',
+    availablePositions: [
+      'Core Banking Backend Intern',
+      'Digital Channels QA & Automation Intern',
+      'Data & Reporting Analyst Intern',
+    ],
+    benefits: [
+      'Paid monthly allowance',
+      'Hands-on FinTech security & compliance training',
+      'Potential graduate trainee pipeline',
+    ],
+    duration: '4 months',
+    applicationDeadline: '2027-01-20T23:59:59.000Z',
+    isPaid: true,
     status: 'APPROVED',
     approvedAt: '2026-10-08T10:30:00.000Z',
     createdAt: '2026-10-03T11:00:00.000Z',
@@ -135,6 +166,18 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     remainingSlots: 3,
     criteria:
       'Minimum CGPA 3.00; interest in secure coding, Linux administration, and backend microservices.',
+    availablePositions: [
+      'Application Security Intern',
+      'Systems & Microservices Developer Intern',
+    ],
+    benefits: [
+      'Security engineering mentorship',
+      'Real-world vulnerability assessment labs',
+      'Official performance certificate',
+    ],
+    duration: '3 months',
+    applicationDeadline: '2027-01-10T23:59:59.000Z',
+    isPaid: false,
     status: 'APPROVED',
     approvedAt: '2026-10-12T14:00:00.000Z',
     createdAt: '2026-10-06T09:30:00.000Z',
@@ -147,7 +190,20 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     totalSlots: 5,
     remainingSlots: 2,
     criteria:
-      'Minimum CGPA 2.80; hands-on experience with API integration, Next.js or Laravel, and unit testing.',
+      'Minimum CGPA 2.80; hands-on experience with payment API integration, Next.js or Laravel, and automated testing.',
+    availablePositions: [
+      'Payment Gateway SDK Intern',
+      'Frontend Dashboard Intern',
+      'Developer Relations & Support Intern',
+    ],
+    benefits: [
+      'Paid internship experience',
+      'Fast-paced FinTech startup mentorship',
+      'Full-time conversion opportunity based on performance',
+    ],
+    duration: '3 months (extendable)',
+    applicationDeadline: '2026-12-28T23:59:59.000Z',
+    isPaid: true,
     status: 'APPROVED',
     approvedAt: '2026-10-15T11:15:00.000Z',
     createdAt: '2026-10-10T10:00:00.000Z',
@@ -161,6 +217,19 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     remainingSlots: 4,
     criteria:
       'UI/UX prototyping with Figma, React/Next.js frontend skills, and collaborative agile teamwork.',
+    availablePositions: [
+      'Product & UI/UX Engineering Intern',
+      'Frontend React/Next.js Intern',
+      'Project Support & Agile Coordinator Intern',
+    ],
+    benefits: [
+      'Startup ecosystem networking',
+      'Practical exposure to product discovery',
+      'Flexible hybrid collaboration',
+    ],
+    duration: '3 months',
+    applicationDeadline: '2027-01-25T23:59:59.000Z',
+    isPaid: false,
     status: 'APPROVED',
     approvedAt: '2026-10-18T13:00:00.000Z',
     createdAt: '2026-10-12T12:00:00.000Z',
@@ -174,6 +243,19 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     remainingSlots: 9,
     criteria:
       'Open to eligible SE students; full-stack web development (TypeScript, PostgreSQL, Prisma).',
+    availablePositions: [
+      'Academic Portal Full-Stack Intern',
+      'Database & Systems Support Intern',
+      'IT Infrastructure & Helpdesk Intern',
+    ],
+    benefits: [
+      'On-campus placement convenience',
+      'Direct mentorship from DBU ICT engineers',
+      'Production university software portfolio',
+    ],
+    duration: '4 months',
+    applicationDeadline: '2027-02-01T23:59:59.000Z',
+    isPaid: false,
     status: 'APPROVED',
     approvedAt: '2026-10-20T08:45:00.000Z',
     createdAt: '2026-10-14T08:00:00.000Z',
@@ -186,6 +268,11 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     totalSlots: 5,
     remainingSlots: 5,
     criteria: 'Pending Department Head approval.',
+    availablePositions: ['Software Intern'],
+    benefits: ['Mentorship'],
+    duration: '3 months',
+    applicationDeadline: '2027-01-15T23:59:59.000Z',
+    isPaid: false,
     status: 'PUBLISHED',
     approvedAt: null,
     createdAt: '2026-10-22T09:00:00.000Z',
@@ -198,6 +285,11 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     totalSlots: 3,
     remainingSlots: 0,
     criteria: 'Prior academic cycle full capacity.',
+    availablePositions: ['Backend Intern'],
+    benefits: ['Stipend'],
+    duration: '3 months',
+    applicationDeadline: '2025-12-15T23:59:59.000Z',
+    isPaid: true,
     status: 'APPROVED',
     approvedAt: '2025-10-01T09:00:00.000Z',
     createdAt: '2025-09-25T09:00:00.000Z',
@@ -210,6 +302,11 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
     totalSlots: 4,
     remainingSlots: 4,
     criteria: 'Company partnership is currently suspended.',
+    availablePositions: ['Systems Intern'],
+    benefits: ['Certificate'],
+    duration: '3 months',
+    applicationDeadline: '2027-01-15T23:59:59.000Z',
+    isPaid: false,
     status: 'APPROVED',
     approvedAt: '2026-10-01T09:00:00.000Z',
     createdAt: '2026-09-28T09:00:00.000Z',
@@ -220,6 +317,7 @@ export const COMPANY_CAPACITIES: CompanyCapacityRecord[] = [
 export const STUDENT_PROFILES = new Map<string, StudentProfileRecord>();
 export const PLACEMENT_APPLICATIONS: PlacementApplicationRecord[] = [];
 export const PLACEMENTS: PlacementRecord[] = [];
+export const UPLOADED_RESUMES = new Map<string, UploadedResumeRecord>();
 
 function splitFullName(fullName: string): {
   firstName: string;
@@ -243,12 +341,41 @@ function splitFullName(fullName: string): {
   };
 }
 
-export function getOrCreateStudentProfile(
+export async function getOrCreateStudentProfile(
   user: AuthenticatedUser
-): StudentProfileRecord {
+): Promise<StudentProfileRecord> {
   const existing = STUDENT_PROFILES.get(user.id);
   if (existing) {
     return existing;
+  }
+
+  const dbProfile = await prisma.studentProfile.findUnique({
+    where: { userId: user.id },
+  });
+
+  if (dbProfile) {
+    return {
+      id: dbProfile.id,
+      userId: dbProfile.userId,
+      studentId: dbProfile.studentId,
+      firstName: dbProfile.firstName,
+      middleName: dbProfile.middleName,
+      lastName: dbProfile.lastName,
+      gender: dbProfile.gender as GenderType | null,
+      email: user.email,
+      phoneNumber: user.phoneNumber ?? null,
+      department: dbProfile.department as DepartmentCode,
+      program: dbProfile.program as ProgramType,
+      batch: dbProfile.batch,
+      enrollmentStatus: dbProfile.enrollmentStatus as EnrollmentStatus,
+      academicYear: '2026/27',
+      cgpa: 3.25,
+      skills: ['TypeScript', 'React', 'Node.js', 'SQL'],
+      resumeUrl: null,
+      isEligible: dbProfile.enrollmentStatus === 'ACTIVE',
+      createdAt: dbProfile.createdAt.toISOString(),
+      updatedAt: dbProfile.updatedAt.toISOString(),
+    };
   }
 
   const parsedName = splitFullName(user.name);
@@ -284,6 +411,7 @@ export function resetStudentStoreForTests(): void {
   STUDENT_PROFILES.clear();
   PLACEMENT_APPLICATIONS.length = 0;
   PLACEMENTS.length = 0;
+  UPLOADED_RESUMES.clear();
 }
 
 export function seedStudentTestState(input: {

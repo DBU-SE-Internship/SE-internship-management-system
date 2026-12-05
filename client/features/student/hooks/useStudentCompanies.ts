@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PaginationMeta } from '@/types/api.types';
 import {
   fetchAvailableCompanies,
@@ -8,6 +8,8 @@ import {
   fetchStudentApplications,
   fetchStudentEligibility,
   submitInternshipApplication,
+  uploadStudentCertificate,
+  uploadStudentResume,
   withdrawInternshipApplication,
 } from '../api/student.api';
 import type {
@@ -18,6 +20,7 @@ import type {
   StudentApplicationItem,
   StudentEligibility,
   SubmitApplicationPayload,
+  UploadedResumeResult,
 } from '../types/student.types';
 
 const DEFAULT_FILTERS: CompanySearchFilters = {
@@ -48,7 +51,7 @@ export function useStudentCompanies() {
     academicYears: [],
   });
   const [eligibility, setEligibility] = useState<StudentEligibility | null>(null);
-  const [applications, setApplications] = useState<StudentApplicationItem[]>([]);
+  const [allApplications, setAllApplications] = useState<StudentApplicationItem[]>([]);
   const [applicationStatusFilter, setApplicationStatusFilter] = useState<
     ApplicationStatus | undefined
   >(undefined);
@@ -123,9 +126,9 @@ export function useStudentCompanies() {
 
     async function loadApplications() {
       try {
-        const result = await fetchStudentApplications(applicationStatusFilter);
+        const result = await fetchStudentApplications();
         if (!active) return;
-        setApplications(result);
+        setAllApplications(result);
         setApplicationsError(null);
       } catch (error) {
         if (!active) return;
@@ -145,7 +148,20 @@ export function useStudentCompanies() {
     return () => {
       active = false;
     };
-  }, [applicationStatusFilter, refreshCounter]);
+  }, [refreshCounter]);
+
+  const applications = useMemo(() => {
+    if (!applicationStatusFilter) return allApplications;
+    return allApplications.filter((app) => app.status === applicationStatusFilter);
+  }, [allApplications, applicationStatusFilter]);
+
+  const usedPriorities = useMemo(
+    () =>
+      allApplications
+        .filter((app) => app.status === 'PENDING' || app.status === 'APPROVED')
+        .map((app) => app.priority),
+    [allApplications]
+  );
 
   const updateFilters = useCallback((patch: Partial<CompanySearchFilters>) => {
     setIsLoading(true);
@@ -165,8 +181,6 @@ export function useStudentCompanies() {
 
   const changeApplicationStatusFilter = useCallback(
     (status?: ApplicationStatus) => {
-      setIsApplicationsLoading(true);
-      setApplicationsError(null);
       setApplicationStatusFilter(status);
     },
     []
@@ -179,6 +193,20 @@ export function useStudentCompanies() {
     setApplicationsError(null);
     setRefreshCounter((prev) => prev + 1);
   }, []);
+
+  const uploadResume = useCallback(
+    async (file: File): Promise<UploadedResumeResult> => {
+      return uploadStudentResume(file);
+    },
+    []
+  );
+
+  const uploadCertificate = useCallback(
+    async (file: File): Promise<UploadedResumeResult> => {
+      return uploadStudentCertificate(file);
+    },
+    []
+  );
 
   const submitApplication = useCallback(
     async (payload: SubmitApplicationPayload): Promise<StudentApplicationItem> => {
@@ -219,6 +247,8 @@ export function useStudentCompanies() {
     filterOptions,
     eligibility,
     applications,
+    totalApplicationsCount: allApplications.length,
+    usedPriorities,
     applicationStatusFilter,
     isLoading,
     isApplicationsLoading,
@@ -229,6 +259,8 @@ export function useStudentCompanies() {
     updateFilters,
     resetFilters,
     changeApplicationStatusFilter,
+    uploadResume,
+    uploadCertificate,
     submitApplication,
     withdrawApplication,
     refresh,

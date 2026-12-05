@@ -9,6 +9,7 @@ import type {
   StudentApplicationItem,
   StudentEligibility,
   SubmitApplicationPayload,
+  UploadedResumeResult,
 } from '../types/student.types';
 
 function buildQueryString(filters: CompanySearchFilters): string {
@@ -61,6 +62,33 @@ export async function fetchStudentApplications(
     `/student/applications${query}`
   );
   return response.data;
+}
+
+async function uploadStudentAttachment(
+  endpoint: '/student/resumes' | '/student/documents',
+  file: File
+): Promise<UploadedResumeResult> {
+  const response = await apiClient<UploadedResumeResult>(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+  return response.data;
+}
+
+export async function uploadStudentResume(
+  file: File
+): Promise<UploadedResumeResult> {
+  return uploadStudentAttachment('/student/resumes', file);
+}
+
+export async function uploadStudentCertificate(
+  file: File
+): Promise<UploadedResumeResult> {
+  return uploadStudentAttachment('/student/documents', file);
 }
 
 export async function submitInternshipApplication(

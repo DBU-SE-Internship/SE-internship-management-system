@@ -6,7 +6,10 @@ import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useStudentCompanies } from '../hooks/useStudentCompanies';
-import type { AvailableCompanyCapacityItem } from '../types/student.types';
+import type {
+  AvailableCompanyCapacityItem,
+  SubmitApplicationPayload,
+} from '../types/student.types';
 import { ApplicationSubmitModal } from './ApplicationSubmitModal';
 import { CompanyCapacityCard } from './CompanyCapacityCard';
 import { CompanyFiltersBar } from './CompanyFiltersBar';
@@ -23,6 +26,8 @@ export function AvailableCompaniesView() {
     filterOptions,
     eligibility,
     applications,
+    totalApplicationsCount,
+    usedPriorities,
     applicationStatusFilter,
     isLoading,
     isApplicationsLoading,
@@ -33,6 +38,8 @@ export function AvailableCompaniesView() {
     updateFilters,
     resetFilters,
     changeApplicationStatusFilter,
+    uploadResume,
+    uploadCertificate,
     submitApplication,
     withdrawApplication,
     refresh,
@@ -43,14 +50,11 @@ export function AvailableCompaniesView() {
     useState<AvailableCompanyCapacityItem | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
-  const handleApplicationSubmit = async (
-    capacityId: string,
-    coverNote?: string
-  ) => {
-    const created = await submitApplication({ capacityId, coverNote });
+  const handleApplicationSubmit = async (payload: SubmitApplicationPayload) => {
+    const created = await submitApplication(payload);
     setSelectedCompany(null);
     setSuccessBanner(
-      `Your internship application to ${created.companyName} (${created.academicYear}) has been submitted with status PENDING.`
+      `Your priority #${created.priority} application to ${created.companyName} (${created.academicYear}) has been submitted for Department Head matching.`
     );
   };
 
@@ -66,10 +70,10 @@ export function AvailableCompaniesView() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Internship Companies & Applications
+            Internship Companies &amp; Applications
           </h1>
           <p className="text-sm text-muted-foreground">
-            Browse Department Head-approved industry partners, submit placement applications, and track or withdraw pending requests.
+            Browse Department Head-approved industry partners, rank your placement preferences with skills &amp; optional CV, and track or withdraw pending requests.
           </p>
         </div>
 
@@ -90,7 +94,7 @@ export function AvailableCompaniesView() {
             <Badge
               variant={activeTab === 'applications' ? 'secondary' : 'outline'}
             >
-              {applications.length}
+              {totalApplicationsCount}
             </Badge>
           </Button>
         </div>
@@ -153,7 +157,7 @@ export function AvailableCompaniesView() {
               description="No approved partner companies with available slots match your current search or filters."
               action={
                 <Button variant="outline" onClick={resetFilters}>
-                  Reset Search & Filters
+                  Reset Search &amp; Filters
                 </Button>
               }
             />
@@ -201,11 +205,15 @@ export function AvailableCompaniesView() {
         </>
       )}
 
-      {selectedCompany && (
+      {selectedCompany && eligibility && (
         <ApplicationSubmitModal
           company={selectedCompany}
+          eligibility={eligibility}
+          usedPriorities={usedPriorities}
           isSubmitting={isSubmitting}
           onClose={() => setSelectedCompany(null)}
+          onUploadResume={uploadResume}
+          onUploadCertificate={uploadCertificate}
           onSubmit={handleApplicationSubmit}
         />
       )}

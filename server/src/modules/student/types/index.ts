@@ -16,4 +16,6 @@ export type {
   StudentApplicationDTO,
   StudentEligibilityDTO,
   StudentProfileRecord,
+  UploadedResumeDTO,
+  UploadedResumeRecord,
 } from './student.types';

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { USER_STATUSES } from '../../../shared/constants/roles';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { AuthenticatedUser } from '../../../shared/types/express';
@@ -10,6 +11,8 @@ import type {
   PlacementApplicationRecord,
   StudentApplicationDTO,
   StudentEligibilityDTO,
+  UploadedResumeDTO,
+  UploadedResumeRecord,
 } from '../types';
 import type {
   ApplicationFilterQueryDTO,
@@ -21,8 +24,17 @@ import {
   COMPANY_CAPACITIES,
   PLACEMENT_APPLICATIONS,
   PLACEMENTS,
+  UPLOADED_RESUMES,
   getOrCreateStudentProfile,
 } from './student-store';
+
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+const ALLOWED_RESUME_EXTENSIONS = new Set(['.pdf', '.docx']);
+const ALLOWED_RESUME_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/octet-stream',
+]);
 
 function getCompanyMap(): Map<string, CompanyRecord> {
   return new Map(COMPANIES.map((company) => [company.id, company]));
@@ -74,6 +86,11 @@ function mapCapacityToDTO(
     totalSlots: capacity.totalSlots,
     remainingSlots: capacity.remainingSlots,
     criteria: capacity.criteria,
+    availablePositions: capacity.availablePositions,
+    benefits: capacity.benefits,
+    duration: capacity.duration,
+    applicationDeadline: capacity.applicationDeadline,
+    isPaid: capacity.isPaid,
     status: capacity.status,
     approvedAt: capacity.approvedAt,
     createdAt: capacity.createdAt,
@@ -98,6 +115,16 @@ function mapApplicationToDTO(
     industrySector: company?.industrySector ?? 'Unknown',
     address: company?.address ?? '',
     academicYear: capacity?.academicYear ?? '',
+    priority: application.priority,
+    preferredPosition: application.preferredPosition,
+    preferredLocation: application.preferredLocation,
+    skills: application.skills,
+    cgpaSnapshot: application.cgpaSnapshot,
+    resumeUrl: application.resumeUrl,
+    resumeFileName: application.resumeFileName,
+    previousExperience: application.previousExperience,
+    certificateUrl: application.certificateUrl,
+    certificateFileName: application.certificateFileName,
     coverNote: application.coverNote,
     status: application.status,
     reviewNote: application.reviewNote,
@@ -107,10 +134,10 @@ function mapApplicationToDTO(
   };
 }
 
-export function evaluateStudentEligibility(
+export async function evaluateStudentEligibility(
   user: AuthenticatedUser
-): StudentEligibilityDTO {
-  const profile = getOrCreateStudentProfile(user);
+): Promise<StudentEligibilityDTO> {
+  const profile = await getOrCreateStudentProfile(user);
   const hasActivePlacement = PLACEMENTS.some(
     (placement) =>
       placement.studentId === user.id &&
@@ -157,6 +184,7 @@ export function evaluateStudentEligibility(
     enrollmentStatus: profile.enrollmentStatus,
     academicYear: profile.academicYear,
     cgpa: profile.cgpa,
+    skills: profile.skills,
     isEligible: profile.isEligible,
     accountStatus: user.status,
     hasActivePlacement,
@@ -221,6 +249,7 @@ export function listAvailableCompanyCapacities(
         company.address,
         capacity.criteria,
         capacity.academicYear,
+        ...capacity.availablePositions,
       ]
         .join(' ')
         .toLowerCase();
@@ -298,11 +327,131 @@ export function getAvailableCompanyCapacityById(
   return mapCapacityToDTO(capacity, company, existingApplication);
 }
 
-export function submitStudentApplication(
+export function saveStudentDocument(
+  studentId: string,
+  rawFileName: string,
+  mimeType: string,
+  content: Buffer,
+  urlPrefix: '/api/student/resumes/' | '/api/student/documents/' = '/api/student/documents/'
+): UploadedResumeDTO {
+  if (!Buffer.isBuffer(content) || content.length === 0) {
+    throw new AppError(
+      'Uploaded document file cannot be empty.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  if (content.length > MAX_RESUME_BYTES) {
+    throw new AppError(
+      'Uploaded file exceeds the 5MB maximum size limit.',
+      413,
+      'FILE_TOO_LARGE'
+    );
+  }
+
+  const safeName = path.basename(rawFileName || 'document.pdf').replace(/[^\w.\-() ]+/g, '_');
+  const extension = path.extname(safeName).toLowerCase();
+  const normalizedMime = mimeType.split(';')[0].trim().toLowerCase();
+
+  if (
+    !ALLOWED_RESUME_EXTENSIONS.has(extension) ||
+    (normalizedMime && !ALLOWED_RESUME_MIME_TYPES.has(normalizedMime))
+  ) {
+    throw new AppError(
+      'Only PDF (.pdf) and Word (.docx) files are allowed.',
+      400,
+      'INVALID_FILE_TYPE'
+    );
+  }
+
+  const resolvedMime =
+    extension === '.pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const fileUrl = `${urlPrefix}${id}`;
+
+  const record: UploadedResumeRecord = {
+    id,
+    studentId,
+    fileUrl,
+    originalName: safeName,
+    mimeType: resolvedMime,
+    sizeBytes: content.length,
+    content,
+    uploadedAt: new Date().toISOString(),
+  };
+
+  UPLOADED_RESUMES.set(id, record);
+
+  return {
+    fileUrl: record.fileUrl,
+    originalName: record.originalName,
+    mimeType: record.mimeType,
+    sizeBytes: record.sizeBytes,
+  };
+}
+
+export function saveStudentResume(
+  studentId: string,
+  rawFileName: string,
+  mimeType: string,
+  content: Buffer
+): UploadedResumeDTO {
+  return saveStudentDocument(
+    studentId,
+    rawFileName,
+    mimeType,
+    content,
+    '/api/student/resumes/'
+  );
+}
+
+export function getStudentResumeById(
+  studentId: string,
+  documentId: string
+): UploadedResumeRecord {
+  const record = UPLOADED_RESUMES.get(documentId);
+  if (!record) {
+    throw new AppError('Document file not found.', 404, 'NOT_FOUND');
+  }
+  if (record.studentId !== studentId) {
+    throw new AppError(
+      'You are not authorized to access another student’s document.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+  return record;
+}
+
+function resolveOwnedDocumentAttachment(
+  studentId: string,
+  fileUrl: string | undefined,
+  fallbackName: string | undefined
+): { url: string | null; name: string | null } {
+  if (!fileUrl) {
+    return { url: null, name: null };
+  }
+
+  const prefixes = ['/api/student/resumes/', '/api/student/documents/'];
+  const matchedPrefix = prefixes.find((prefix) => fileUrl.startsWith(prefix));
+  if (matchedPrefix) {
+    const docId = fileUrl.slice(matchedPrefix.length);
+    const stored = getStudentResumeById(studentId, docId);
+    return { url: stored.fileUrl, name: stored.originalName };
+  }
+
+  return { url: fileUrl, name: fallbackName ?? 'Attachment' };
+}
+
+export async function submitStudentApplication(
   user: AuthenticatedUser,
   payload: SubmitApplicationDTO
-): StudentApplicationDTO {
-  const eligibility = evaluateStudentEligibility(user);
+): Promise<StudentApplicationDTO> {
+  const eligibility = await evaluateStudentEligibility(user);
 
   if (eligibility.accountStatus === USER_STATUSES.PENDING_PASSWORD_CHANGE) {
     throw new AppError(
@@ -346,6 +495,14 @@ export function submitStudentApplication(
     );
   }
 
+  if (new Date(capacity.applicationDeadline).getTime() < Date.now()) {
+    throw new AppError(
+      'The application deadline for this internship opportunity has passed.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
   if (capacity.remainingSlots <= 0) {
     throw new AppError(
       'This company capacity currently has no remaining internship slots.',
@@ -368,9 +525,50 @@ export function submitStudentApplication(
     );
   }
 
+  const conflictingPriority = PLACEMENT_APPLICATIONS.find(
+    (application) =>
+      application.studentId === user.id &&
+      application.capacityId !== payload.capacityId &&
+      (application.status === 'PENDING' || application.status === 'APPROVED') &&
+      application.priority === payload.priority
+  );
+
+  if (conflictingPriority) {
+    throw new AppError(
+      `You already have an active application with priority #${payload.priority}. Please select a different priority rank.`,
+      409,
+      'CONFLICT'
+    );
+  }
+
+  const resumeAttachment = resolveOwnedDocumentAttachment(
+    user.id,
+    payload.resumeUrl,
+    payload.resumeFileName
+  );
+  const certificateAttachment = resolveOwnedDocumentAttachment(
+    user.id,
+    payload.certificateUrl,
+    payload.certificateFileName
+  );
+
+  const normalizedSkills = Array.from(
+    new Set(payload.skills.map((skill) => skill.trim()).filter(Boolean))
+  );
+
   const now = new Date().toISOString();
 
   if (existingRecord && existingRecord.status === 'WITHDRAWN') {
+    existingRecord.priority = payload.priority;
+    existingRecord.preferredPosition = payload.preferredPosition ?? null;
+    existingRecord.preferredLocation = payload.preferredLocation;
+    existingRecord.skills = normalizedSkills;
+    existingRecord.cgpaSnapshot = eligibility.cgpa;
+    existingRecord.resumeUrl = resumeAttachment.url;
+    existingRecord.resumeFileName = resumeAttachment.name;
+    existingRecord.previousExperience = payload.previousExperience ?? null;
+    existingRecord.certificateUrl = certificateAttachment.url;
+    existingRecord.certificateFileName = certificateAttachment.name;
     existingRecord.coverNote = payload.coverNote ?? null;
     existingRecord.status = 'PENDING';
     existingRecord.reviewedById = null;
@@ -385,6 +583,16 @@ export function submitStudentApplication(
     id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     studentId: user.id,
     capacityId: capacity.id,
+    priority: payload.priority,
+    preferredPosition: payload.preferredPosition ?? null,
+    preferredLocation: payload.preferredLocation,
+    skills: normalizedSkills,
+    cgpaSnapshot: eligibility.cgpa,
+    resumeUrl: resumeAttachment.url,
+    resumeFileName: resumeAttachment.name,
+    previousExperience: payload.previousExperience ?? null,
+    certificateUrl: certificateAttachment.url,
+    certificateFileName: certificateAttachment.name,
     coverNote: payload.coverNote ?? null,
     status: 'PENDING',
     reviewedById: null,
@@ -411,10 +619,7 @@ export function listStudentApplications(
     if (filter.status && app.status !== filter.status) return false;
     return true;
   })
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    )
+    .sort((a, b) => a.priority - b.priority || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map((app) => {
       const capacity = capacityMap.get(app.capacityId);
       const company = capacity ? companyMap.get(capacity.companyId) : undefined;

@@ -4,8 +4,11 @@ export {
   getAvailableCompanyCapacityById,
   getAvailableCompanyFilters,
   getStudentApplicationById,
+  getStudentResumeById,
   listAvailableCompanyCapacities,
   listStudentApplications,
+  saveStudentDocument,
+  saveStudentResume,
   submitStudentApplication,
   withdrawStudentApplication,
 } from './services/company-application.service';
@@ -18,4 +21,5 @@ export type {
   CompanyFilterOptionsDTO,
   StudentApplicationDTO,
   StudentEligibilityDTO,
+  UploadedResumeDTO,
 } from './types';

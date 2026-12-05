@@ -47,6 +47,17 @@ const STATUS_BADGE_VARIANTS: Record<ApplicationStatus, BadgeVariant> = {
   WITHDRAWN: 'default',
 };
 
+const API_ORIGIN = (
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
+).replace(/\/api$/, '');
+
+function formatPriorityLabel(priority: number): string {
+  if (priority === 1) return '1st Choice';
+  if (priority === 2) return '2nd Choice';
+  if (priority === 3) return '3rd Choice';
+  return `${priority}th Choice`;
+}
+
 export function MyApplicationsPanel({
   applications,
   statusFilter,
@@ -156,7 +167,14 @@ export function MyApplicationsPanel({
                 <div>
                   <CardHeader className="space-y-2 pb-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge variant="primary">{application.industrySector}</Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="primary">
+                          {application.industrySector}
+                        </Badge>
+                        <Badge variant="secondary">
+                          {formatPriorityLabel(application.priority)}
+                        </Badge>
+                      </div>
                       <Badge variant={STATUS_BADGE_VARIANTS[application.status]}>
                         {formatEnum(application.status)}
                       </Badge>
@@ -170,12 +188,95 @@ export function MyApplicationsPanel({
                   </CardHeader>
 
                   <CardContent className="space-y-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
-                      <span className="text-muted-foreground">Submitted on</span>
-                      <span className="font-medium text-foreground">
-                        {formatDate(application.createdAt)}
-                      </span>
+                    <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/60 px-3 py-2">
+                      <div>
+                        <p className="text-muted-foreground">Preferred Position</p>
+                        <p className="font-medium text-foreground">
+                          {application.preferredPosition ?? 'Any open role'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Preferred Location</p>
+                        <p className="font-medium text-foreground">
+                          {application.preferredLocation}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Submitted on</p>
+                        <p className="font-medium text-foreground">
+                          {formatDate(application.createdAt)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Profile CGPA</p>
+                        <p className="font-medium text-foreground">
+                          {application.cgpaSnapshot !== null
+                            ? application.cgpaSnapshot.toFixed(2)
+                            : 'N/A'}
+                        </p>
+                      </div>
                     </div>
+
+                    {application.skills.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="font-medium uppercase tracking-wide text-muted-foreground">
+                          Submitted Skills
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {application.skills.map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-full bg-primary-light px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {application.resumeUrl && (
+                      <div className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
+                        <span className="truncate font-medium text-foreground">
+                          Resume: {application.resumeFileName ?? 'Attachment'}
+                        </span>
+                        <a
+                          href={`${API_ORIGIN}${application.resumeUrl}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 font-medium text-primary hover:underline"
+                        >
+                          View / Download
+                        </a>
+                      </div>
+                    )}
+
+                    {application.previousExperience && (
+                      <div className="space-y-1">
+                        <p className="font-medium uppercase tracking-wide text-muted-foreground">
+                          Previous Experience
+                        </p>
+                        <p className="rounded-md bg-background p-2 text-foreground">
+                          {application.previousExperience}
+                        </p>
+                      </div>
+                    )}
+
+                    {application.certificateUrl && (
+                      <div className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
+                        <span className="truncate font-medium text-foreground">
+                          Certificate: {application.certificateFileName ?? 'Attachment'}
+                        </span>
+                        <a
+                          href={`${API_ORIGIN}${application.certificateUrl}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 font-medium text-primary hover:underline"
+                        >
+                          View / Download
+                        </a>
+                      </div>
+                    )}
 
                     {application.coverNote && (
                       <div className="space-y-1">
