@@ -38,6 +38,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/mentor/notifications':       'Notifications',
   // Company Rep
   '/company-rep':                'Overview',
+  '/company-rep/profile':        'Company Profile',
   '/company-rep/register':       'Register Supervisor',
   '/company-rep/supervisors':    'Supervisors',
   '/company-rep/students':       'Assigned Students',

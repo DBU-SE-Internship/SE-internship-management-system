@@ -173,6 +173,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
   ],
   COMPANY_REP: [
     { label: 'Dashboard',           href: '/company-rep',               icon: Icons.home },
+    { label: 'Company Profile',     href: '/company-rep/profile',       icon: Icons.building },
     { label: 'Register Supervisor', href: '/company-rep/register',      icon: Icons.plus },
     { label: 'Supervisors',         href: '/company-rep/supervisors',   icon: Icons.users },
     { label: 'Assigned Students',   href: '/company-rep/students',      icon: Icons.users },
