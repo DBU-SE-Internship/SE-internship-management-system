@@ -68,6 +68,14 @@ enum EnrollmentStatus {
   WITHDRAWN
 }
 
+enum CapacityStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+  CLOSED
+}
+
 enum AcademicTitle {
   Dr
   Prof
@@ -110,6 +118,9 @@ model User {
   studentProfile      StudentProfile?
   mentorProfile       MentorProfile?
   registeredCompanies Company[]       @relation("CompanyRegistrar")
+  createdCapacities   CompanyCapacity[] @relation("CapacityCreator")
+  publishedCapacities CompanyCapacity[] @relation("CapacityPublisher")
+  approvedCapacities  CompanyCapacity[] @relation("CapacityApprover")
 
   // Better Auth Core Relations
   sessions      Session[]
@@ -225,10 +236,42 @@ model Company {
   registeredById String?
   registeredBy   User?   @relation("CompanyRegistrar", fields: [registeredById], references: [id])
   members        User[]  @relation("CompanyMembers")
+  capacities     CompanyCapacity[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([partnershipStatus])
   @@map("companies")
+}
+
+model CompanyCapacity {
+  id                  String         @id @default(cuid())
+  companyId           String
+  company             Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  title               String
+  description         String         @db.Text
+  specialization      String
+  academicYear        String
+  totalSlots          Int
+  remainingSlots      Int
+  criteria            String         @db.Text
+  applicationDeadline DateTime
+  duration            String
+  location            String
+  status              CapacityStatus @default(DRAFT)
+  createdById         String
+  createdBy           User           @relation("CapacityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedById       String?
+  publishedBy         User?          @relation("CapacityPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  approvedById        String?
+  approvedBy          User?          @relation("CapacityApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt          DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([companyId, academicYear])
+  @@index([status, academicYear])
+  @@index([createdById])
+  @@map("company_capacities")
 }
