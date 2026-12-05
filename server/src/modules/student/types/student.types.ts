@@ -62,16 +62,49 @@ export interface CompanyCapacityRecord {
   totalSlots: number;
   remainingSlots: number;
   criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
   status: CapacityStatus;
   approvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface UploadedResumeRecord {
+  id: string;
+  studentId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  content: Buffer;
+  uploadedAt: string;
+}
+
+export interface UploadedResumeDTO {
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface PlacementApplicationRecord {
   id: string;
   studentId: string;
   capacityId: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
   coverNote: string | null;
   status: ApplicationStatus;
   reviewedById: string | null;
@@ -108,6 +141,11 @@ export interface AvailableCompanyCapacityDTO {
   totalSlots: number;
   remainingSlots: number;
   criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
   status: CapacityStatus;
   approvedAt: string | null;
   createdAt: string;
@@ -136,6 +174,7 @@ export interface StudentEligibilityDTO {
   enrollmentStatus: EnrollmentStatus;
   academicYear: string;
   cgpa: number | null;
+  skills: string[];
   isEligible: boolean;
   accountStatus: string;
   hasActivePlacement: boolean;
@@ -152,6 +191,16 @@ export interface StudentApplicationDTO {
   industrySector: string;
   address: string;
   academicYear: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
   coverNote: string | null;
   status: ApplicationStatus;
   reviewNote: string | null;
