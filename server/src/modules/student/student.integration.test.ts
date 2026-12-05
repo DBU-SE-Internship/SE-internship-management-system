@@ -242,11 +242,12 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     const pendingEligibility = await fetch(`${baseUrl}/api/student/eligibility`, {
       headers: { Cookie: COOKIES.studentPending },
     });
-    assert.equal(pendingEligibility.status, 200);
-    const eligBody = (await pendingEligibility.json()) as {
-      data: { canApply: boolean };
-    };
-    assert.equal(eligBody.data.canApply, false);
+    assert.equal(pendingEligibility.status, 403);
+
+    const pendingCompanies = await fetch(`${baseUrl}/api/student/companies`, {
+      headers: { Cookie: COOKIES.studentPending },
+    });
+    assert.equal(pendingCompanies.status, 403);
 
     const pendingSubmit = await fetch(`${baseUrl}/api/student/applications`, {
       method: 'POST',
