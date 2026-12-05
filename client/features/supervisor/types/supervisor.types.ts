@@ -43,6 +43,7 @@ export interface SupervisorDashboardSummary {
   lastUpdatedAt: string;
 }
 
+export type StudentSex = 'MALE' | 'FEMALE';
 export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
 export type StudentEvaluationStatus = 'DRAFT' | 'SUBMITTED';
 export type StudentFinalReportStatus = 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
@@ -68,6 +69,7 @@ export interface AssignedStudentListItem {
   studentIdentifier: string;
   studentEmail: string;
   studentPhoneNumber: string | null;
+  studentSex: StudentSex | null;
   studentUniversity: string;
   studentDepartment: string;
   placementId: string;
@@ -104,6 +106,7 @@ export interface StudentDetails {
     identifier: string;
     email: string;
     phoneNumber: string | null;
+    sex: StudentSex | null;
     university: string;
     department: string;
     academicYear: string;

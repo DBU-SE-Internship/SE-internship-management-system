@@ -62,7 +62,6 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function StudentDetailsView({ details }: StudentDetailsViewProps) {
   const {
     student,
-    company,
     placement,
     academicAdvisor,
     tasksSummary,
@@ -90,7 +89,7 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
             )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {student.identifier} &bull; {student.university} &bull; {company.name} ({company.sector})
+            {student.identifier} &bull; {student.university}
           </p>
         </div>
 
@@ -114,13 +113,17 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Student & Placement Information</CardTitle>
+            <CardTitle>Student Information</CardTitle>
             <CardDescription>
-              Permitted academic profile and assigned workplace placement details.
+              Permitted student profile, academic details, and internship period.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <DetailRow label="Student ID" value={student.identifier} />
+            <DetailRow
+              label="Sex"
+              value={student.sex ? formatEnum(student.sex) : 'Not provided'}
+            />
             <DetailRow label="University" value={student.university} />
             <DetailRow label="Department" value={student.department} />
             <DetailRow label="Email" value={student.email} />
@@ -132,8 +135,6 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
               label="Academic Year / Batch"
               value={`${student.academicYear} (${student.batch})`}
             />
-            <DetailRow label="Host Company" value={company.name} />
-            <DetailRow label="Work Location" value={company.address} />
             <DetailRow
               label="Internship Period"
               value={`${formatDate(placement.startDate)} – ${formatDate(placement.endDate)}`}
