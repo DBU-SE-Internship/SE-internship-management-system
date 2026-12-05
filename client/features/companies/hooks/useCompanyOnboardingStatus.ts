@@ -34,8 +34,36 @@ export function useCompanyOnboardingStatus(): UseCompanyOnboardingStatusResult {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+
+    async function loadInitial(): Promise<void> {
+      try {
+        const data = await getMyCompanyOnboardingStatus();
+        if (!cancelled) {
+          setStatus(data);
+          setError(null);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Unable to load company onboarding status.';
+          setError(message);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadInitial();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return { status, isLoading, error, refresh };
 }
