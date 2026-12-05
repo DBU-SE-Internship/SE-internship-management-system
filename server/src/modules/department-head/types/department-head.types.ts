@@ -1,4 +1,6 @@
+import type { AcademicTitle } from '@prisma/client';
 import type { PaginationMeta } from '../../../shared/types/common.types';
+import type { UserStatus } from '../../../shared/constants/roles';
 
 export type CompanyStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 export type CapacityStatus =
@@ -8,6 +10,56 @@ export type CapacityStatus =
   | 'REVISION_REQUESTED'
   | 'CLOSED';
 export type CapacityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
+
+export interface MentorListQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: UserStatus;
+}
+
+export interface MentorListItemDTO {
+  id: string;
+  profileId: string;
+  staffId: string;
+  name: string;
+  title: AcademicTitle;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  email: string;
+  phoneNumber: string | null;
+  status: UserStatus;
+  createdAt: string;
+}
+
+export interface MentorDetailsDTO extends MentorListItemDTO {
+  account: {
+    role: 'MENTOR';
+    portalType: 'INSIDER';
+    createdAt: string;
+    updatedAt: string;
+    provisionedBy: {
+      id: string;
+      name: string;
+      email: string;
+    } | null;
+  };
+  profile: {
+    id: string;
+    title: AcademicTitle;
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+}
+
+export interface MentorListResultDTO {
+  items: MentorListItemDTO[];
+  pagination: PaginationMeta;
+}
 
 export interface CompanyListQueryDTO {
   page: number;

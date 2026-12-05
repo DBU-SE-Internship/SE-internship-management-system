@@ -10,8 +10,14 @@ import {
   updateManagedCompanyStatusHandler,
 } from '../controllers/companies.controller';
 import {
+  getAcademicMentorHandler,
+  listAcademicMentorsHandler,
+} from '../controllers/mentors.controller';
+import {
   companyListQuerySchema,
   companyParamsSchema,
+  mentorListQuerySchema,
+  mentorParamsSchema,
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
 } from '../validations/department-head.validation';
@@ -23,6 +29,16 @@ departmentHeadRoutes.use(
   requireRole([ROLES.DEPARTMENT_HEAD])
 );
 
+departmentHeadRoutes.get(
+  '/mentors',
+  validate({ query: mentorListQuerySchema }),
+  listAcademicMentorsHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/:mentorId',
+  validate({ params: mentorParamsSchema }),
+  getAcademicMentorHandler
+);
 departmentHeadRoutes.get(
   '/companies',
   validate({ query: companyListQuerySchema }),

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createCompanyCapacitySchema,
+  mentorListQuerySchema,
+  mentorParamsSchema,
   updateCapacityStatusSchema,
   updateCompanyProfileSchema,
 } from './department-head.validation';
@@ -17,6 +19,37 @@ const validCapacity = {
   location: 'Debre Birhan',
   action: 'SAVE_DRAFT',
 };
+
+describe('mentorListQuerySchema', () => {
+  it('defaults pagination and accepts each supported account status', () => {
+    assert.deepEqual(mentorListQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+    });
+    assert.equal(
+      mentorListQuerySchema.safeParse({
+        search: 'STAFF-TEST-1',
+        status: 'PENDING_PASSWORD_CHANGE',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects invalid statuses and out-of-range pagination', () => {
+    assert.equal(
+      mentorListQuerySchema.safeParse({ status: 'SUSPENDED' }).success,
+      false
+    );
+    assert.equal(mentorListQuerySchema.safeParse({ limit: 101 }).success, false);
+  });
+});
+
+describe('mentorParamsSchema', () => {
+  it('requires a non-empty mentor identifier', () => {
+    assert.equal(mentorParamsSchema.safeParse({ mentorId: 'mentor-user-id' }).success, true);
+    assert.equal(mentorParamsSchema.safeParse({ mentorId: '  ' }).success, false);
+  });
+});
 
 describe('createCompanyCapacitySchema', () => {
   it('accepts a complete opportunity with a positive capacity and ISO date', () => {
