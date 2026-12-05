@@ -78,11 +78,8 @@ async function createProvisionedUser(input: {
   return created.user.id;
 }
 
-async function signInAndGetCookie(
-  portalPath: '/api/portal-auth/insider/login' | '/api/portal-auth/partner/login',
-  email: string
-): Promise<string> {
-  const response = await fetch(`${baseUrl}${portalPath}`, {
+async function signInAndGetCookie(email: string): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/portal-auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: TEST_PASSWORD }),
@@ -176,26 +173,11 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       });
     });
 
-    COOKIES.studentA = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.studentA
-    );
-    COOKIES.studentB = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.studentB
-    );
-    COOKIES.studentPending = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.studentPending
-    );
-    COOKIES.deptHead = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.deptHead
-    );
-    COOKIES.companyRep = await signInAndGetCookie(
-      '/api/portal-auth/partner/login',
-      EMAILS.companyRep
-    );
+    COOKIES.studentA = await signInAndGetCookie(EMAILS.studentA);
+    COOKIES.studentB = await signInAndGetCookie(EMAILS.studentB);
+    COOKIES.studentPending = await signInAndGetCookie(EMAILS.studentPending);
+    COOKIES.deptHead = await signInAndGetCookie(EMAILS.deptHead);
+    COOKIES.companyRep = await signInAndGetCookie(EMAILS.companyRep);
 
     // Create an active session then deactivate user to verify runtime status enforcement
     COOKIES.studentInactive = await createDirectBetterAuthCookie(EMAILS.studentInactive);

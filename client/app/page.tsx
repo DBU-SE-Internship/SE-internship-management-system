@@ -30,88 +30,57 @@ export default function Home() {
             </div>
           </div>
 
-          <span className="hidden text-xs font-medium tracking-wide uppercase sm:inline">
-            SEIMS Portal
-          </span>
+          <Link
+            href="/login"
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          >
+            Sign In
+          </Link>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex flex-1 items-center justify-center bg-muted/40 px-6 py-12">
-        <div className="w-full max-w-4xl space-y-8">
+        <div className="w-full max-w-2xl space-y-8">
           <div className="space-y-3 text-center">
             <Badge variant="primary">Official Internship Portal</Badge>
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-4xl">
               Software Engineering Internship Management System
             </h1>
             <p className="mx-auto max-w-xl text-sm text-muted-foreground sm:text-base">
-              Sign in through your designated portal to manage internship
-              placements, weekly reports, supervision, and defense evaluations.
+              A centralized platform for managing internship placements,
+              weekly reports, workplace supervision, and defense evaluations.
             </p>
           </div>
 
-          <div className="grid gap-6 md:grid-cols-2">
-            {/* University Portal (Insiders) */}
-            <Card className="flex flex-col justify-between border-t-4 border-t-primary">
-              <CardHeader>
-                <div className="mb-1">
-                  <Badge variant="primary">University Members</Badge>
-                </div>
-                <CardTitle>University Portal</CardTitle>
-                <CardDescription>
-                  For Debre Birhan University Students, Academic Mentors,
-                  Department Head, and Defense Committee members.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">
-                  Accounts are provisioned by the Department Head.
-                </p>
-              </CardContent>
-              <CardFooter>
-                <Link
-                  href="/insider/login"
-                  className={buttonVariants({
-                    variant: 'primary',
-                    className: 'w-full',
-                  })}
-                >
-                  University Login
-                </Link>
-              </CardFooter>
-            </Card>
-
-            {/* Industry Partner Portal (Outsiders) */}
-            <Card className="flex flex-col justify-between border-t-4 border-t-secondary">
-              <CardHeader>
-                <div className="mb-1">
-                  <Badge variant="secondary">Industry Partners</Badge>
-                </div>
-                <CardTitle>Industry Partner Portal</CardTitle>
-                <CardDescription>
-                  For hosting Company Representatives and Workplace Supervisors
-                  collaborating with the department.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">
-                  Accounts are provisioned by the Department Head or Company
-                  Representative.
-                </p>
-              </CardContent>
-              <CardFooter>
-                <Link
-                  href="/partner/login"
-                  className={buttonVariants({
-                    variant: 'secondary',
-                    className: 'w-full',
-                  })}
-                >
-                  Partner Login
-                </Link>
-              </CardFooter>
-            </Card>
-          </div>
+          <Card className="border-t-4 border-t-primary">
+            <CardHeader className="text-center">
+              <CardTitle>Access Your Workspace</CardTitle>
+              <CardDescription>
+                For Debre Birhan University Students, Academic Mentors,
+                Department Head, Defense Committee, and Industry Partner
+                Representatives &amp; Supervisors.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-center text-xs text-muted-foreground">
+                Accounts are provisioned by the Department Head or Company
+                Representative.
+              </p>
+            </CardContent>
+            <CardFooter>
+              <Link
+                href="/login"
+                className={buttonVariants({
+                  variant: 'primary',
+                  size: 'lg',
+                  className: 'w-full',
+                })}
+              >
+                Sign In to SEIMS
+              </Link>
+            </CardFooter>
+          </Card>
         </div>
       </main>
 

@@ -75,7 +75,7 @@ export function ChangePasswordForm() {
 
   useEffect(() => {
     if (!isPending && !session?.user) {
-      router.replace('/');
+      router.replace('/login');
     }
   }, [isPending, session, router]);
 
@@ -128,9 +128,7 @@ export function ChangePasswordForm() {
 
   async function handleSignOut() {
     await signOut();
-    const target =
-      sessionUser?.portalType === 'OUTSIDER' ? '/partner/login' : '/insider/login';
-    window.location.assign(target);
+    window.location.assign('/login');
   }
 
   return (

@@ -1,25 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const INSIDER_PREFIXES = [
+const PROTECTED_PREFIXES = [
   '/department-head',
   '/student',
   '/mentor',
+  '/company-rep',
+  '/supervisor',
   '/defense-committee',
 ];
-
-const OUTSIDER_PREFIXES = ['/company-rep', '/supervisor'];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const isInsiderRoute = INSIDER_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix)
-  );
-  const isOutsiderRoute = OUTSIDER_PREFIXES.some((prefix) =>
+  const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)
   );
 
-  if (!isInsiderRoute && !isOutsiderRoute) {
+  if (!isProtected) {
     return NextResponse.next();
   }
 
@@ -28,8 +25,7 @@ export function proxy(request: NextRequest) {
     request.cookies.get('__Secure-better-auth.session_token');
 
   if (!sessionCookie) {
-    const targetPortal = isOutsiderRoute ? '/partner/login' : '/insider/login';
-    const loginUrl = new URL(targetPortal, request.url);
+    const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('callbackUrl', pathname);
     return NextResponse.redirect(loginUrl);
   }

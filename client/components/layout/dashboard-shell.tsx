@@ -102,9 +102,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           active = false;
         };
       }
-      const isOutsiderRoute =
-        pathname.startsWith('/company-rep') || pathname.startsWith('/supervisor');
-      router.replace(isOutsiderRoute ? '/partner/login' : '/insider/login');
+      router.replace('/login');
       return;
     }
 
@@ -115,9 +113,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
     if (sessionUser.status === 'INACTIVE') {
       void signOut().finally(() => {
-        const target =
-          sessionUser.portalType === 'OUTSIDER' ? '/partner/login' : '/insider/login';
-        window.location.assign(target);
+        window.location.assign('/login');
       });
       return;
     }
