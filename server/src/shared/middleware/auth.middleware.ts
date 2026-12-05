@@ -63,3 +63,44 @@ export async function authenticateSession(
     next(error);
   }
 }
+
+/**
+ * Ensures the authenticated user's account status is ACTIVE (blocks both INACTIVE
+ * and PENDING_PASSWORD_CHANGE users from accessing protected domain resources).
+ * Must be mounted after `authenticateSession`.
+ */
+export function requireActiveAccount(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void {
+  if (!req.user) {
+    return next(new AppError('Authentication required.', 401, 'UNAUTHENTICATED'));
+  }
+
+  if (req.user.status === USER_STATUSES.INACTIVE) {
+    return next(
+      new AppError(
+        'Your account is inactive. Please contact the Department Head or Company Representative.',
+        403,
+        'FORBIDDEN'
+      )
+    );
+  }
+
+  if (req.user.status === USER_STATUSES.PENDING_PASSWORD_CHANGE) {
+    return next(
+      new AppError(
+        'You must complete your initial password setup before accessing protected resources.',
+        403,
+        'FORBIDDEN'
+      )
+    );
+  }
+
+  if (req.user.status !== USER_STATUSES.ACTIVE) {
+    return next(new AppError('Your account is not active.', 403, 'FORBIDDEN'));
+  }
+
+  next();
+}
