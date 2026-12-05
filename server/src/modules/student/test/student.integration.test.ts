@@ -2,11 +2,11 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { after, before, describe, it } from 'node:test';
-import app from '../../app';
-import { prisma } from '../../config/prisma';
-import { auth } from '../../lib/auth';
-import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
-import { resetStudentStoreForTests, seedStudentTestState } from './services/student-store';
+import app from '../../../app';
+import { prisma } from '../../../config/prisma';
+import { auth } from '../../../lib/auth';
+import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../../shared/constants/roles';
+import { resetStudentStoreForTests, seedStudentTestState } from '../services/student-store';
 
 let server: Server;
 let baseUrl = '';

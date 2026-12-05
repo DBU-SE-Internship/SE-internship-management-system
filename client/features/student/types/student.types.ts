@@ -127,3 +127,45 @@ export interface CompanyListResult {
   items: AvailableCompanyCapacityItem[];
   pagination: PaginationMeta;
 }
+
+export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+
+export interface PlacementCompanySummary {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  website: string | null;
+}
+
+export interface AssignedSupervisor {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentor {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface StudentPlacementDetails {
+  id: string;
+  studentId: string;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  assignmentLetterUrl: string;
+  company: PlacementCompanySummary;
+  supervisor: AssignedSupervisor | null;
+  mentor: AssignedMentor | null;
+  createdAt: string;
+  updatedAt: string;
+}

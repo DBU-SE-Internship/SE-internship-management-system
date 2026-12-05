@@ -13,13 +13,23 @@ export {
   withdrawStudentApplication,
 } from './services/company-application.service';
 export {
+  getAssignmentLetterForStudent,
+  getMyPlacement,
+  getStudentPlacementById,
+} from './services/placement.service';
+export {
   resetStudentStoreForTests,
   seedStudentTestState,
 } from './services/student-store';
 export type {
+  AssignedMentorDTO,
+  AssignedSupervisorDTO,
   AvailableCompanyCapacityDTO,
   CompanyFilterOptionsDTO,
+  PlacementCompanySummaryDTO,
+  PlacementStatus,
   StudentApplicationDTO,
   StudentEligibilityDTO,
+  StudentPlacementDTO,
   UploadedResumeDTO,
 } from './types';

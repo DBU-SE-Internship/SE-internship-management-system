@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { formatDate, formatEnum } from '@/lib/utils';
+import { STUDENT_API_ORIGIN } from '../api/student.api';
 import type {
   ApplicationStatus,
   StudentApplicationItem,
@@ -46,10 +47,6 @@ const STATUS_BADGE_VARIANTS: Record<ApplicationStatus, BadgeVariant> = {
   REJECTED: 'destructive',
   WITHDRAWN: 'default',
 };
-
-const API_ORIGIN = (
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
-).replace(/\/api$/, '');
 
 function formatPriorityLabel(priority: number): string {
   if (priority === 1) return '1st Choice';
@@ -241,7 +238,7 @@ export function MyApplicationsPanel({
                           Resume: {application.resumeFileName ?? 'Attachment'}
                         </span>
                         <a
-                          href={`${API_ORIGIN}${application.resumeUrl}`}
+                          href={`${STUDENT_API_ORIGIN}${application.resumeUrl}`}
                           target="_blank"
                           rel="noreferrer"
                           className="shrink-0 font-medium text-primary hover:underline"
@@ -268,7 +265,7 @@ export function MyApplicationsPanel({
                           Certificate: {application.certificateFileName ?? 'Attachment'}
                         </span>
                         <a
-                          href={`${API_ORIGIN}${application.certificateUrl}`}
+                          href={`${STUDENT_API_ORIGIN}${application.certificateUrl}`}
                           target="_blank"
                           rel="noreferrer"
                           className="shrink-0 font-medium text-primary hover:underline"

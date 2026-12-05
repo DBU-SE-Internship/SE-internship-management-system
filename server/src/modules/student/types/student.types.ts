@@ -124,6 +124,62 @@ export interface PlacementRecord {
   startDate: string;
   endDate: string;
   status: PlacementStatus;
+  assignmentLetterUrl?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssignedSupervisorRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentorRecord {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface PlacementCompanySummaryDTO {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  website: string | null;
+}
+
+export interface AssignedSupervisorDTO {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentorDTO {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface StudentPlacementDTO {
+  id: string;
+  studentId: string;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  assignmentLetterUrl: string;
+  company: PlacementCompanySummaryDTO;
+  supervisor: AssignedSupervisorDTO | null;
+  mentor: AssignedMentorDTO | null;
   createdAt: string;
   updatedAt: string;
 }
