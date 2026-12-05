@@ -5,6 +5,7 @@ import { mentorRoutes } from './modules/mentor';
 import { userRoutes } from './modules/users';
 import departmentHeadRoutes from './modules/department-head/routes/department-head.routes';
 import companyCapacityRoutes from './modules/department-head/routes/company-capacities.routes';
+import { supervisorRoutes } from './modules/supervisor';
 
 const router = Router();
 
@@ -21,6 +22,7 @@ router.use('/companies', companyCapacityRoutes);
 // router.use('/appeals', appealRoutes);
 // router.use('/notifications', notificationRoutes);
 router.use('/mentor', mentorRoutes);
+router.use('/supervisor', supervisorRoutes);
 
 router.use('/student', studentRoutes);
 
