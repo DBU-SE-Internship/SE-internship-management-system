@@ -1,6 +1,8 @@
 import { prisma } from '../../../config/prisma';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import type {
+  AssignedMentorRecord,
+  AssignedSupervisorRecord,
   CompanyCapacityRecord,
   CompanyRecord,
   DepartmentCode,
@@ -318,6 +320,9 @@ export const STUDENT_PROFILES = new Map<string, StudentProfileRecord>();
 export const PLACEMENT_APPLICATIONS: PlacementApplicationRecord[] = [];
 export const PLACEMENTS: PlacementRecord[] = [];
 export const UPLOADED_RESUMES = new Map<string, UploadedResumeRecord>();
+export const ASSIGNED_MENTORS = new Map<string, AssignedMentorRecord>();
+export const ASSIGNED_SUPERVISORS = new Map<string, AssignedSupervisorRecord>();
+export const ASSIGNMENT_LETTERS = new Map<string, Buffer>();
 
 function splitFullName(fullName: string): {
   firstName: string;
@@ -412,20 +417,35 @@ export function resetStudentStoreForTests(): void {
   PLACEMENT_APPLICATIONS.length = 0;
   PLACEMENTS.length = 0;
   UPLOADED_RESUMES.clear();
+  ASSIGNED_MENTORS.clear();
+  ASSIGNED_SUPERVISORS.clear();
+  ASSIGNMENT_LETTERS.clear();
 }
 
 export function seedStudentTestState(input: {
   profile?: StudentProfileRecord;
   placement?: PlacementRecord;
   application?: PlacementApplicationRecord;
+  mentor?: AssignedMentorRecord;
+  supervisor?: AssignedSupervisorRecord;
+  assignmentLetterPdf?: Buffer;
 }): void {
   if (input.profile) {
     STUDENT_PROFILES.set(input.profile.userId, input.profile);
   }
   if (input.placement) {
     PLACEMENTS.push(input.placement);
+    if (input.assignmentLetterPdf) {
+      ASSIGNMENT_LETTERS.set(input.placement.id, input.assignmentLetterPdf);
+    }
   }
   if (input.application) {
     PLACEMENT_APPLICATIONS.push(input.application);
+  }
+  if (input.mentor) {
+    ASSIGNED_MENTORS.set(input.mentor.id, input.mentor);
+  }
+  if (input.supervisor) {
+    ASSIGNED_SUPERVISORS.set(input.supervisor.id, input.supervisor);
   }
 }
