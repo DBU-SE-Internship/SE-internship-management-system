@@ -259,5 +259,60 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
     };
     assert.equal(pendingLogin.status, 200);
     assert.equal(pendingBody.data.redirectTo, '/change-password');
+
+    // Change password from PENDING_PASSWORD_CHANGE -> ACTIVE
+    const pendingCookie = extractSessionCookie(pendingLogin.headers.getSetCookie());
+    const newPassword = 'NewPartner@9999';
+
+    const badChange = await fetch(`${baseUrl}/api/portal-auth/change-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: pendingCookie,
+      },
+      body: JSON.stringify({
+        currentPassword: 'WrongPassword@1',
+        newPassword,
+        confirmPassword: newPassword,
+      }),
+    });
+    assert.equal(badChange.status, 400);
+
+    const goodChange = await fetch(`${baseUrl}/api/portal-auth/change-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: pendingCookie,
+      },
+      body: JSON.stringify({
+        currentPassword: TEMP_PARTNER_PASSWORD,
+        newPassword,
+        confirmPassword: newPassword,
+      }),
+    });
+    const goodChangeBody = (await goodChange.json()) as {
+      success: boolean;
+      data: { redirectTo: string };
+    };
+    assert.equal(goodChange.status, 200);
+    assert.equal(goodChangeBody.success, true);
+    assert.equal(goodChangeBody.data.redirectTo, '/company-rep');
+
+    const updatedUser = await prisma.user.findUnique({
+      where: { email: TEMP_PARTNER_EMAIL },
+      select: { status: true },
+    });
+    assert.equal(updatedUser?.status, USER_STATUSES.ACTIVE);
+
+    // Verify login works with the new password
+    const newLogin = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: TEMP_PARTNER_EMAIL,
+        password: newPassword,
+      }),
+    });
+    assert.equal(newLogin.status, 200);
   });
 });

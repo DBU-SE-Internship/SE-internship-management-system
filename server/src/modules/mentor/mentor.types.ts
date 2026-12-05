@@ -51,6 +51,7 @@ export interface MentorDashboardSummaryDTO {
   assignedStudentsCount: number;
   activePlacementsCount: number;
   pendingWeeklyReportsCount: number;
+  upcomingVisitsCount: number;
   nextVisit: NextSupervisionVisitDTO | null;
   lastUpdatedAt: string;
 }

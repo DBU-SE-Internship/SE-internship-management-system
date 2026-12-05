@@ -35,31 +35,92 @@ enum UserStatus {
   PENDING_PASSWORD_CHANGE
 }
 
+enum PartnershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum Department {
+  SE  // Software Engineering
+  CS  // Computer Science
+  DS  // Data Science
+  IS  // Information Systems
+  IT  // Information Technology
+}
+
+enum Program {
+  REGULAR
+  EXTENSION
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+  SUSPENDED
+  WITHDRAWN
+}
+
+enum CapacityStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+  CLOSED
+}
+
+enum AcademicTitle {
+  Dr
+  Prof
+  Mr
+  Ms
+  Mrs
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
 
 model User {
   id            String     @id @default(cuid())
-  name          String
+  name          String     // Required by Better Auth — display name used in sessions
   email         String     @unique
   emailVerified Boolean    @default(false)
   image         String?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
+  // Required by Better Auth as an additionalField — used as the login-time unique identifier
+  // For students: studentId (DBU1601321), for mentors & others: staff/corporate ID
+  identifier    String     @unique
+
   // Custom SEIMS Domain Fields
-  identifier    String     @unique // Student ID (e.g. UGR/1234/14), Staff ID, or Corporate ID
   role          Role       @default(STUDENT)
   portalType    PortalType @default(INSIDER)
   status        UserStatus @default(PENDING_PASSWORD_CHANGE)
   phoneNumber   String?
   companyId     String?
+  company       Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
 
-  // Closed Onboarding Audit Trail (Who registered/provisioned this account)
+  // Closed Onboarding Audit Trail
   createdById      String?
   creator          User?      @relation("UserProvisioner", fields: [createdById], references: [id])
   provisionedUsers User[]     @relation("UserProvisioner")
+
+  // Domain Profile Relations
+  studentProfile      StudentProfile?
+  mentorProfile       MentorProfile?
+  registeredCompanies Company[]       @relation("CompanyRegistrar")
+  createdCapacities   CompanyCapacity[] @relation("CapacityCreator")
+  publishedCapacities CompanyCapacity[] @relation("CapacityPublisher")
+  approvedCapacities  CompanyCapacity[] @relation("CapacityApprover")
 
   // Better Auth Core Relations
   sessions      Session[]
@@ -117,4 +178,100 @@ model Verification {
 
   @@index([identifier])
   @@map("verifications")
+}
+
+// -----------------------------------------------------------------------------
+// STAKEHOLDER PROFILES & COMPANIES
+// -----------------------------------------------------------------------------
+
+model StudentProfile {
+  id               String           @id @default(cuid())
+  userId           String           @unique
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId        String           @unique // e.g. DBU1601321
+  firstName        String
+  middleName       String?
+  lastName         String
+  gender           Gender?
+  department       Department
+  program          Program
+  batch            String           // e.g. 2015, 2016
+  enrollmentStatus EnrollmentStatus @default(ACTIVE)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([studentId])
+  @@index([department])
+  @@index([enrollmentStatus])
+  @@map("student_profiles")
+}
+
+model MentorProfile {
+  id         String        @id @default(cuid())
+  userId     String        @unique
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      AcademicTitle
+  firstName  String
+  middleName String?
+  lastName   String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@map("mentor_profiles")
+}
+
+model Company {
+  id                String            @id @default(cuid())
+  name              String            @unique
+  industrySector    String
+  address           String
+  tinNumber         String?           @unique
+  city              String?
+  region            String?
+  website           String?
+  contactEmail      String?
+  contactPhone      String?
+  partnershipStatus PartnershipStatus @default(ACTIVE)
+
+  registeredById String?
+  registeredBy   User?   @relation("CompanyRegistrar", fields: [registeredById], references: [id])
+  members        User[]  @relation("CompanyMembers")
+  capacities     CompanyCapacity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([partnershipStatus])
+  @@map("companies")
+}
+
+model CompanyCapacity {
+  id                  String         @id @default(cuid())
+  companyId           String
+  company             Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  title               String
+  description         String         @db.Text
+  specialization      String
+  academicYear        String
+  totalSlots          Int
+  remainingSlots      Int
+  criteria            String         @db.Text
+  applicationDeadline DateTime
+  duration            String
+  location            String
+  status              CapacityStatus @default(DRAFT)
+  createdById         String
+  createdBy           User           @relation("CapacityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedById       String?
+  publishedBy         User?          @relation("CapacityPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  approvedById        String?
+  approvedBy          User?          @relation("CapacityApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt          DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([companyId, academicYear])
+  @@index([status, academicYear])
+  @@index([createdById])
+  @@map("company_capacities")
 }

@@ -2,12 +2,13 @@ import { Router } from 'express';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { validate } from '../../shared/middleware/validate';
 import {
+  changePasswordHandler,
   getMeHandler,
   loginInsiderHandler,
   loginPartnerHandler,
   logoutHandler,
 } from './auth.controller';
-import { portalLoginSchema } from './auth.validation';
+import { changePasswordSchema, portalLoginSchema } from './auth.validation';
 
 const router = Router();
 
@@ -25,5 +26,11 @@ router.post(
 
 router.post('/logout', authenticateSession, logoutHandler);
 router.get('/me', authenticateSession, getMeHandler);
+router.post(
+  '/change-password',
+  authenticateSession,
+  validate({ body: changePasswordSchema }),
+  changePasswordHandler
+);
 
 export default router;

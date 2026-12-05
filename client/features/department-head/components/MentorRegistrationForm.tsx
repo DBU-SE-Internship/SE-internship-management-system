@@ -1,35 +1,45 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { RegisterMentorDTO, RegistrationSuccessPayload } from '../types/department-head.types';
+import type { RegisterMentorDTO, RegistrationSuccessPayload, MentorTitle } from '../types/department-head.types';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { provisionMentor } from '../api/department-head.api';
 
 // TODO (Task #57): Replace with react-hook-form + zod resolver once packages are installed.
-// TODO (Task #59): Replace stubSubmit with real API call via useProvisionMentor hook.
+
+const TITLE_OPTIONS = [
+  { value: 'Dr',   label: 'Dr.' },
+  { value: 'Prof', label: 'Prof.' },
+  { value: 'Mr',   label: 'Mr.' },
+  { value: 'Ms',   label: 'Ms.' },
+  { value: 'Mrs',  label: 'Mrs.' },
+];
 
 interface MentorRegistrationFormProps {
   onSuccess: (payload: RegistrationSuccessPayload) => void;
 }
 
 interface FormErrors {
-  name?: string;
+  title?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
-  identifier?: string;
 }
 
 function validateMentorForm(data: Partial<RegisterMentorDTO>): FormErrors {
   const errors: FormErrors = {};
 
-  if (!data.name?.trim()) errors.name = 'Full name is required.';
+  if (!data.title) errors.title = 'Title is required.';
+  if (!data.firstName?.trim()) errors.firstName = 'First name is required.';
+  if (!data.lastName?.trim())  errors.lastName  = 'Last name is required.';
+
   if (!data.email?.trim()) {
     errors.email = 'Email address is required.';
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
     errors.email = 'Enter a valid email address.';
-  }
-  if (!data.identifier?.trim()) {
-    errors.identifier = 'Staff ID is required.';
   }
 
   return errors;
@@ -60,22 +70,8 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
 
     setIsSubmitting(true);
     try {
-      // ── STUB: Replace with real API call in Task #59 ──────────────────────
-      // const result = await provisionMentor(form as RegisterMentorDTO);
-      await new Promise((r) => setTimeout(r, 800));
-      const stubResult = {
-        id: 'stub-id-002',
-        name: form.name!,
-        email: form.email!,
-        identifier: form.identifier!,
-        role: 'MENTOR',
-        status: 'PENDING_PASSWORD_CHANGE',
-        portalType: 'INSIDER',
-        createdAt: new Date().toISOString(),
-      };
-      // ─────────────────────────────────────────────────────────────────────
-
-      onSuccess({ stakeholderType: 'MENTOR', result: stubResult });
+      const result = await provisionMentor(form as RegisterMentorDTO);
+      onSuccess({ stakeholderType: 'MENTOR', result });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setServerError(message);
@@ -89,7 +85,7 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
       <div>
         <h2 className="text-base font-semibold text-foreground">Academic Mentor Registration</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Enter the mentor's information. Fields marked with{' '}
+          Enter the mentor&apos;s information. Fields marked with{' '}
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
@@ -101,13 +97,36 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input
-          label="Full Name"
-          placeholder="e.g. Dr. Girma Alemu"
+        <Select
+          label="Title"
           required
-          value={form.name ?? ''}
-          onChange={(e) => handleChange('name', e.target.value)}
-          error={errors.name}
+          options={TITLE_OPTIONS}
+          placeholder="Select title"
+          value={form.title ?? ''}
+          onChange={(e) => handleChange('title', e.target.value as MentorTitle)}
+          error={errors.title}
+        />
+        <Input
+          label="First Name"
+          placeholder="e.g. Girma"
+          required
+          value={form.firstName ?? ''}
+          onChange={(e) => handleChange('firstName', e.target.value)}
+          error={errors.firstName}
+        />
+        <Input
+          label="Middle Name"
+          placeholder="e.g. Alemu (optional)"
+          value={form.middleName ?? ''}
+          onChange={(e) => handleChange('middleName', e.target.value)}
+        />
+        <Input
+          label="Last Name"
+          placeholder="e.g. Tesfaye"
+          required
+          value={form.lastName ?? ''}
+          onChange={(e) => handleChange('lastName', e.target.value)}
+          error={errors.lastName}
         />
         <Input
           label="Email Address"
@@ -117,15 +136,6 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
           value={form.email ?? ''}
           onChange={(e) => handleChange('email', e.target.value)}
           error={errors.email}
-        />
-        <Input
-          label="Staff ID"
-          placeholder="e.g. DBU-STAFF-0042"
-          required
-          value={form.identifier ?? ''}
-          onChange={(e) => handleChange('identifier', e.target.value)}
-          hint="Unique faculty staff identifier"
-          error={errors.identifier}
         />
         <Input
           label="Phone Number"

@@ -1,0 +1,117 @@
+import type { PaginationMeta } from '../../../shared/types/common.types';
+
+export type CompanyStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
+export type CapacityStatus =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'APPROVED'
+  | 'REVISION_REQUESTED'
+  | 'CLOSED';
+export type CapacityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
+
+export interface CompanyListQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: CompanyStatus;
+}
+
+export interface UpdateCompanyStatusDTO {
+  status: 'ACTIVE' | 'SUSPENDED';
+}
+
+export interface UpdateCompanyProfileDTO {
+  name: string;
+  industrySector: string;
+  tinNumber: string | null;
+  address: string;
+  city: string | null;
+  region: string | null;
+  website: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+}
+
+export interface CreateCompanyCapacityDTO {
+  title: string;
+  description: string;
+  specialization: string;
+  academicYear: string;
+  capacity: number;
+  applicationDeadline: string;
+  duration: string;
+  location: string;
+  action: CapacityCreationAction;
+}
+
+export interface CompanyCapacityListQueryDTO {
+  page: number;
+  limit: number;
+  academicYear?: string;
+  status?: CapacityStatus;
+  search?: string;
+}
+
+export interface UpdateCapacityStatusDTO {
+  status: CapacityStatus;
+}
+
+export interface UpdateCompanyCapacityDTO {
+  title: string;
+  description: string;
+  specialization: string;
+  academicYear: string;
+  capacity: number;
+  applicationDeadline: string;
+  duration: string;
+  location: string;
+}
+
+export interface CompanyListItemDTO {
+  id: string;
+  name: string;
+  industrySector: string;
+  tinNumber: string | null;
+  city: string | null;
+  region: string | null;
+  address: string;
+  website: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  contactPerson: string | null;
+  partnershipStatus: CompanyStatus;
+  opportunityCount: number;
+  createdAt: string;
+}
+
+export interface CompanyListResultDTO {
+  items: CompanyListItemDTO[];
+  pagination: PaginationMeta;
+}
+
+export interface CompanyCapacityDTO {
+  id: string;
+  companyId: string;
+  title: string;
+  description: string;
+  specialization: string;
+  academicYear: string;
+  capacity: number;
+  remainingSlots: number;
+  criteria: string;
+  applicationDeadline: string;
+  duration: string;
+  location: string;
+  status: CapacityStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompanyDetailsDTO extends CompanyListItemDTO {
+  opportunities: CompanyCapacityDTO[];
+}
+
+export interface CompanyCapacityListResultDTO {
+  items: CompanyCapacityDTO[];
+  pagination: PaginationMeta;
+}

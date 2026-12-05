@@ -68,6 +68,26 @@ export const auth = betterAuth({
             'Public self-registration is disabled. Accounts are provisioned by the Department Head or Company Representative.',
         });
       }
+
+      // Enforce INACTIVE account denial even if Better Auth /sign-in/email is called directly (#23)
+      if (
+        ctx.path === '/sign-in/email' &&
+        ctx.body &&
+        typeof (ctx.body as { email?: unknown }).email === 'string'
+      ) {
+        const email = (ctx.body as { email: string }).email.trim().toLowerCase();
+        const existingUser = await prisma.user.findUnique({
+          where: { email },
+          select: { status: true },
+        });
+
+        if (existingUser?.status === USER_STATUSES.INACTIVE) {
+          throw new APIError('FORBIDDEN', {
+            message:
+              'Your account is inactive. Please contact the Department Head or Company Representative.',
+          });
+        }
+      }
     }),
   },
   advanced: {

@@ -1,0 +1,266 @@
+export type DepartmentCode = 'SE' | 'CS' | 'DS' | 'IS' | 'IT';
+
+export type ProgramType = 'REGULAR' | 'EXTENSION';
+
+export type GenderType = 'MALE' | 'FEMALE';
+
+export type EnrollmentStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'GRADUATED'
+  | 'SUSPENDED'
+  | 'WITHDRAWN';
+
+export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
+
+export type CapacityStatus = 'PUBLISHED' | 'APPROVED' | 'CLOSED';
+
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+
+export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+
+export interface StudentProfileRecord {
+  id: string;
+  userId: string;
+  studentId: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  gender: GenderType | null;
+  email: string;
+  phoneNumber: string | null;
+  department: DepartmentCode;
+  program: ProgramType;
+  batch: string;
+  enrollmentStatus: EnrollmentStatus;
+  academicYear: string;
+  cgpa: number | null;
+  skills: string[];
+  resumeUrl: string | null;
+  isEligible: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompanyRecord {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  website: string | null;
+  contactEmail: string;
+  contactPhone: string;
+  partnershipStatus: PartnershipStatus;
+  mouStartDate: string | null;
+  mouEndDate: string | null;
+}
+
+export interface CompanyCapacityRecord {
+  id: string;
+  companyId: string;
+  academicYear: string;
+  totalSlots: number;
+  remainingSlots: number;
+  criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
+  status: CapacityStatus;
+  approvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UploadedResumeRecord {
+  id: string;
+  studentId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  content: Buffer;
+  uploadedAt: string;
+}
+
+export interface UploadedResumeDTO {
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface PlacementApplicationRecord {
+  id: string;
+  studentId: string;
+  capacityId: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
+  coverNote: string | null;
+  status: ApplicationStatus;
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlacementRecord {
+  id: string;
+  studentId: string;
+  companyId: string;
+  mentorId: string | null;
+  supervisorId: string | null;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  assignmentLetterUrl?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssignedSupervisorRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentorRecord {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface PlacementCompanySummaryDTO {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  website: string | null;
+}
+
+export interface AssignedSupervisorDTO {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentorDTO {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface StudentPlacementDTO {
+  id: string;
+  studentId: string;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  assignmentLetterUrl: string;
+  company: PlacementCompanySummaryDTO;
+  supervisor: AssignedSupervisorDTO | null;
+  mentor: AssignedMentorDTO | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AvailableCompanyCapacityDTO {
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  industrySector: string;
+  address: string;
+  website: string | null;
+  contactEmail: string;
+  partnershipStatus: PartnershipStatus;
+  academicYear: string;
+  totalSlots: number;
+  remainingSlots: number;
+  criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
+  status: CapacityStatus;
+  approvedAt: string | null;
+  createdAt: string;
+  hasApplied: boolean;
+  applicationStatus: ApplicationStatus | null;
+}
+
+export interface CompanyFilterOptionsDTO {
+  sectors: string[];
+  academicYears: string[];
+}
+
+export interface StudentEligibilityDTO {
+  userId: string;
+  studentId: string;
+  fullName: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  gender: GenderType | null;
+  email: string;
+  phoneNumber: string | null;
+  department: DepartmentCode;
+  program: ProgramType;
+  batch: string;
+  enrollmentStatus: EnrollmentStatus;
+  academicYear: string;
+  cgpa: number | null;
+  skills: string[];
+  isEligible: boolean;
+  accountStatus: string;
+  hasActivePlacement: boolean;
+  canApply: boolean;
+  reasons: string[];
+}
+
+export interface StudentApplicationDTO {
+  id: string;
+  studentId: string;
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  industrySector: string;
+  address: string;
+  academicYear: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
+  coverNote: string | null;
+  status: ApplicationStatus;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
