@@ -1,6 +1,9 @@
 import type {
   AcademicTitle,
+  EnrollmentStatus,
+  Gender,
   PlacementStatus as PrismaPlacementStatus,
+  StudentMentorAssignmentStatus,
 } from '@prisma/client';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { UserStatus } from '../../../shared/constants/roles';
@@ -15,6 +18,92 @@ export type CapacityStatus =
 export type InternshipType = 'ACADEMIC' | 'PAID';
 export type PlacementStatus = PrismaPlacementStatus;
 export type CapacityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
+
+export type MentorAssignmentStatus = 'ASSIGNED' | 'NOT_ASSIGNED';
+
+export interface StudentListQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+  academicYear?: string;
+  mentorAssignmentStatus: 'ALL' | MentorAssignmentStatus;
+}
+
+export interface DepartmentHeadStudentListItemDTO {
+  id: string;
+  studentId: string;
+  fullName: string;
+  gender: Gender | null;
+  cgpa: number | null;
+  academicYear: string;
+  studentStatus: EnrollmentStatus;
+  accountStatus: UserStatus;
+  mentorAssignmentStatus: MentorAssignmentStatus;
+  assignedMentor: {
+    id: string;
+    name: string;
+  } | null;
+}
+
+export interface DepartmentHeadStudentProfileDTO
+  extends DepartmentHeadStudentListItemDTO {
+  profileId: string;
+  email: string;
+  phoneNumber: string | null;
+  department: string;
+  program: string;
+}
+
+export interface DepartmentHeadStudentListResultDTO {
+  items: DepartmentHeadStudentListItemDTO[];
+  pagination: PaginationMeta;
+}
+
+export interface AvailableMentorQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+}
+
+export interface AvailableMentorDTO {
+  mentorId: string;
+  staffId: string;
+  fullName: string;
+  availabilityStatus: MentorAvailabilityStatus;
+  currentlyAssignedStudents: number;
+  workloadCapacity: number | null;
+  remainingCapacity: number | null;
+}
+
+export interface AvailableMentorResultDTO {
+  items: AvailableMentorDTO[];
+  pagination: PaginationMeta;
+}
+
+export interface CreateStudentMentorAssignmentDTO {
+  mentorId: string;
+}
+
+export interface StudentMentorAssignmentDTO {
+  id: string;
+  student: {
+    userId: string;
+    studentId: string;
+    fullName: string;
+  };
+  mentor: {
+    id: string;
+    staffId: string;
+    fullName: string;
+  };
+  assignedBy: {
+    id: string;
+    name: string;
+  };
+  status: StudentMentorAssignmentStatus;
+  assignedAt: string;
+  currentlyAssignedStudents: number;
+}
 
 export interface MentorListQueryDTO {
   page: number;
@@ -71,12 +160,12 @@ export interface MentorAssignedStudentsQueryDTO {
   limit: number;
   search?: string;
   academicYear?: string;
-  status?: PlacementStatus;
+  status?: StudentMentorAssignmentStatus;
   currentOnly?: boolean;
 }
 
 export interface MentorAssignedStudentDTO {
-  placementId: string;
+  assignmentId: string;
   student: {
     id: string;
     name: string;
@@ -87,21 +176,13 @@ export interface MentorAssignedStudentDTO {
     cgpa: number | null;
   };
   assignment: {
-    academicYear: string;
-    status: PlacementStatus;
-    startDate: string;
-    endDate: string;
-    assignmentLetterUrl: string | null;
-    createdAt: string;
-    updatedAt: string;
+    status: StudentMentorAssignmentStatus;
+    assignedAt: string;
+    endedAt: string | null;
     assignedBy: {
       id: string;
       name: string;
     };
-  };
-  company: {
-    id: string;
-    name: string;
   };
 }
 

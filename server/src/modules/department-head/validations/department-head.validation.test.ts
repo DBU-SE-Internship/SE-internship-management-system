@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createCompanyCapacitySchema,
+  availableMentorListQuerySchema,
+  createStudentMentorAssignmentSchema,
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
   mentorWorkloadQuerySchema,
+  studentListQuerySchema,
+  studentParamsSchema,
   updateMentorCapacitySchema,
   updateCapacityStatusSchema,
   updateCompanyCapacitySchema,
@@ -17,7 +21,7 @@ const validCapacity = {
   description: 'Work with the engineering team on a supervised project.',
   internshipType: 'ACADEMIC',
   availablePositions: ['Frontend Developer', 'Backend Developer'],
-  academicYear: '2026/27',
+  academicYear: '2022',
   capacity: 5,
   maleCapacity: 3,
   femaleCapacity: 2,
@@ -60,6 +64,87 @@ describe('mentorParamsSchema', () => {
   });
 });
 
+describe('studentListQuerySchema', () => {
+  it('defaults pagination and mentor assignment status', () => {
+    assert.deepEqual(studentListQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+      mentorAssignmentStatus: 'ALL',
+    });
+    assert.equal(
+      studentListQuerySchema.safeParse({
+        search: 'DBU1601321',
+        academicYear: '2022',
+        mentorAssignmentStatus: 'NOT_ASSIGNED',
+        page: '2',
+        limit: '20',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects invalid filters and pagination', () => {
+    assert.equal(
+      studentListQuerySchema.safeParse({
+        mentorAssignmentStatus: 'PENDING',
+      }).success,
+      false
+    );
+    assert.equal(studentListQuerySchema.safeParse({ page: 0 }).success, false);
+    assert.equal(studentListQuerySchema.safeParse({ limit: 101 }).success, false);
+  });
+});
+
+describe('studentParamsSchema', () => {
+  it('requires a non-empty student identifier', () => {
+    assert.equal(
+      studentParamsSchema.safeParse({ studentId: 'DBU1601321' }).success,
+      true
+    );
+    assert.equal(studentParamsSchema.safeParse({ studentId: '  ' }).success, false);
+  });
+});
+
+describe('availableMentorListQuerySchema', () => {
+  it('defaults pagination and accepts a name or staff-ID search', () => {
+    assert.deepEqual(availableMentorListQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+    });
+    assert.equal(
+      availableMentorListQuerySchema.safeParse({
+        search: 'STAFF-MENTOR',
+        page: '2',
+        limit: '25',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects invalid pagination and oversized search values', () => {
+    assert.equal(availableMentorListQuerySchema.safeParse({ page: 0 }).success, false);
+    assert.equal(
+      availableMentorListQuerySchema.safeParse({ search: 'x'.repeat(101) }).success,
+      false
+    );
+  });
+});
+
+describe('createStudentMentorAssignmentSchema', () => {
+  it('requires a non-empty mentor identifier', () => {
+    assert.equal(
+      createStudentMentorAssignmentSchema.safeParse({
+        mentorId: 'mentor-user-id',
+      }).success,
+      true
+    );
+    assert.equal(
+      createStudentMentorAssignmentSchema.safeParse({ mentorId: '  ' }).success,
+      false
+    );
+  });
+});
+
 describe('mentorAssignedStudentsQuerySchema', () => {
   it('defaults pagination and accepts assignment filters', () => {
     assert.deepEqual(mentorAssignedStudentsQuerySchema.parse({}), {
@@ -70,7 +155,7 @@ describe('mentorAssignedStudentsQuerySchema', () => {
       mentorAssignedStudentsQuerySchema.safeParse({
         search: 'DBU-123',
         academicYear: '2026/27',
-        status: 'ACTIVE',
+        status: 'ENDED',
         currentOnly: 'true',
         page: '2',
         limit: '20',
@@ -81,7 +166,7 @@ describe('mentorAssignedStudentsQuerySchema', () => {
 
   it('rejects unsupported assignment statuses and invalid pagination', () => {
     assert.equal(
-      mentorAssignedStudentsQuerySchema.safeParse({ status: 'SUBMITTED' }).success,
+      mentorAssignedStudentsQuerySchema.safeParse({ status: 'COMPLETED' }).success,
       false
     );
     assert.equal(

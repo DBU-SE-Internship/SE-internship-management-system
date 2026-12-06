@@ -140,7 +140,7 @@ describe('Department Head academic mentor API', () => {
       });
     });
 
-    const loginResponse = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const loginResponse = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

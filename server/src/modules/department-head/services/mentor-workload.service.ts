@@ -1,8 +1,15 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
-import { PORTAL_TYPES, ROLES } from '../../../shared/constants/roles';
+import {
+  PORTAL_TYPES,
+  ROLES,
+  USER_STATUSES,
+} from '../../../shared/constants/roles';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
+  AvailableMentorDTO,
+  AvailableMentorQueryDTO,
+  AvailableMentorResultDTO,
   MentorAvailabilityDTO,
   MentorCapacityUpdateResultDTO,
   MentorManagementOverviewDTO,
@@ -55,7 +62,7 @@ function toMentorWorkload(
   };
 }
 
-function toMentorAvailability(
+export function toMentorAvailability(
   capacityEnabled: boolean,
   maximumStudents: number | null,
   currentlyAssignedStudents: number
@@ -103,14 +110,14 @@ function toMentorAvailability(
   };
 }
 
-async function countCurrentAssignedStudents(
+export async function countCurrentAssignedStudents(
   mentorId: string,
   transaction: Prisma.TransactionClient
 ): Promise<number> {
-  const assignments = await transaction.placement.findMany({
+  return transaction.studentMentorAssignment.count({
     where: {
       mentorId,
-      status: { in: ['ASSIGNED', 'ACTIVE'] },
+      status: 'ACTIVE',
       student: {
         is: {
           role: ROLES.STUDENT,
@@ -119,10 +126,141 @@ async function countCurrentAssignedStudents(
         },
       },
     },
-    select: { studentId: true },
-    distinct: ['studentId'],
   });
-  return assignments.length;
+}
+
+function buildMentorWhere(
+  search?: string,
+  accountStatus?: MentorWorkloadQueryDTO['accountStatus']
+): Prisma.MentorProfileWhereInput {
+  return {
+    user: {
+      is: {
+        role: ROLES.MENTOR,
+        portalType: PORTAL_TYPES.INSIDER,
+        ...(accountStatus ? { status: accountStatus } : {}),
+      },
+    },
+    ...(search
+      ? {
+          OR: [
+            { firstName: { contains: search, mode: 'insensitive' } },
+            { middleName: { contains: search, mode: 'insensitive' } },
+            { lastName: { contains: search, mode: 'insensitive' } },
+            {
+              user: {
+                is: {
+                  name: { contains: search, mode: 'insensitive' },
+                },
+              },
+            },
+            {
+              user: {
+                is: {
+                  identifier: { contains: search, mode: 'insensitive' },
+                },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
+}
+
+async function getWorkloadCounts(
+  mentorIds: string[],
+  transaction: Prisma.TransactionClient
+): Promise<Map<string, number>> {
+  if (mentorIds.length === 0) return new Map();
+
+  const assignments = await transaction.studentMentorAssignment.groupBy({
+    where: {
+      mentorId: { in: mentorIds },
+      status: 'ACTIVE',
+      student: {
+        is: {
+          role: ROLES.STUDENT,
+          portalType: PORTAL_TYPES.INSIDER,
+          studentProfile: { isNot: null },
+        },
+      },
+    },
+    by: ['mentorId'],
+    _count: { _all: true },
+  });
+  const workloadByMentor = new Map<string, number>();
+  for (const assignment of assignments) {
+    workloadByMentor.set(
+      assignment.mentorId,
+      assignment._count._all
+    );
+  }
+  return workloadByMentor;
+}
+
+export async function listAvailableMentors(
+  query: AvailableMentorQueryDTO
+): Promise<AvailableMentorResultDTO> {
+  const where = buildMentorWhere(query.search?.trim(), USER_STATUSES.ACTIVE);
+
+  return prisma.$transaction(
+    async (transaction) => {
+      const mentors = await transaction.mentorProfile.findMany({
+        where,
+        select: mentorWorkloadSelect,
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+      });
+      const workloadByMentor = await getWorkloadCounts(
+        mentors.map((mentor) => mentor.user.id),
+        transaction
+      );
+      const eligibleMentors: AvailableMentorDTO[] = mentors.flatMap((mentor) => {
+        const currentlyAssignedStudents =
+          workloadByMentor.get(mentor.user.id) ?? 0;
+        const availability = toMentorAvailability(
+          mentor.capacityEnabled,
+          mentor.maximumStudents,
+          currentlyAssignedStudents
+        );
+        if (!availability.canAcceptAdditionalStudents) return [];
+
+        return [
+          {
+            mentorId: mentor.user.id,
+            staffId: mentor.user.identifier,
+            fullName: [mentor.firstName, mentor.middleName, mentor.lastName]
+              .filter((name): name is string => Boolean(name))
+              .join(' '),
+            availabilityStatus: availability.status,
+            currentlyAssignedStudents,
+            workloadCapacity: availability.capacityEnabled
+              ? availability.maximumStudents
+              : null,
+            remainingCapacity: availability.capacityEnabled
+              ? (availability.maximumStudents ?? 0) -
+                currentlyAssignedStudents
+              : null,
+          },
+        ];
+      });
+      const totalItems = eligibleMentors.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / query.limit));
+      const start = (query.page - 1) * query.limit;
+
+      return {
+        items: eligibleMentors.slice(start, start + query.limit),
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          totalItems,
+          totalPages,
+          hasNextPage: query.page < totalPages,
+          hasPrevPage: query.page > 1,
+        },
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
+  );
 }
 
 export async function updateMentorCapacity(
@@ -210,38 +348,7 @@ export async function listMentorWorkloads(
   query: MentorWorkloadQueryDTO
 ): Promise<MentorWorkloadResultDTO> {
   const search = query.search?.trim();
-  const mentorWhere: Prisma.MentorProfileWhereInput = {
-    user: {
-      is: {
-        role: ROLES.MENTOR,
-        portalType: PORTAL_TYPES.INSIDER,
-        ...(query.accountStatus ? { status: query.accountStatus } : {}),
-      },
-    },
-    ...(search
-      ? {
-          OR: [
-            { firstName: { contains: search, mode: 'insensitive' } },
-            { middleName: { contains: search, mode: 'insensitive' } },
-            { lastName: { contains: search, mode: 'insensitive' } },
-            {
-              user: {
-                is: {
-                  name: { contains: search, mode: 'insensitive' },
-                },
-              },
-            },
-            {
-              user: {
-                is: {
-                  identifier: { contains: search, mode: 'insensitive' },
-                },
-              },
-            },
-          ],
-        }
-      : {}),
-  };
+  const mentorWhere = buildMentorWhere(search, query.accountStatus);
 
   return prisma.$transaction(
     async (transaction) => {
@@ -257,34 +364,7 @@ export async function listMentorWorkloads(
       ]);
 
       const mentorIds = mentors.map((mentor) => mentor.user.id);
-      const assignmentPairs =
-        mentorIds.length === 0
-          ? []
-          : await transaction.placement.findMany({
-              where: {
-                mentorId: { in: mentorIds },
-                status: { in: ['ASSIGNED', 'ACTIVE'] },
-                student: {
-                  is: {
-                    role: ROLES.STUDENT,
-                    portalType: PORTAL_TYPES.INSIDER,
-                    studentProfile: { isNot: null },
-                  },
-                },
-              },
-              select: { mentorId: true, studentId: true },
-              distinct: ['mentorId', 'studentId'],
-            });
-
-      const workloadByMentor = new Map<string, number>();
-      for (const assignment of assignmentPairs) {
-        if (assignment.mentorId) {
-          workloadByMentor.set(
-            assignment.mentorId,
-            (workloadByMentor.get(assignment.mentorId) ?? 0) + 1
-          );
-        }
-      }
+      const workloadByMentor = await getWorkloadCounts(mentorIds, transaction);
 
       const totalPages = Math.max(1, Math.ceil(totalItems / query.limit));
       return {
@@ -322,10 +402,9 @@ export async function getMentorManagementOverview(): Promise<MentorManagementOve
             },
           },
         }),
-        transaction.placement.findMany({
+        transaction.studentMentorAssignment.findMany({
           where: {
-            mentorId: { not: null },
-            status: { in: ['ASSIGNED', 'ACTIVE'] },
+            status: 'ACTIVE',
             student: {
               is: {
                 role: ROLES.STUDENT,
@@ -335,7 +414,6 @@ export async function getMentorManagementOverview(): Promise<MentorManagementOve
             },
           },
           select: { studentId: true },
-          distinct: ['studentId'],
         }),
       ]);
 

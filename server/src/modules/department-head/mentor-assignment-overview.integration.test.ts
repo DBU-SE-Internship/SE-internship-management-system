@@ -25,6 +25,16 @@ function extractSessionCookie(setCookieHeaders: string[]): string {
 }
 
 async function cleanupFixtures(): Promise<void> {
+  if (fixtureUserIds.length > 0) {
+    await prisma.studentMentorAssignment.deleteMany({
+      where: {
+        OR: [
+          { studentId: { in: fixtureUserIds } },
+          ...(mentorId ? [{ mentorId }] : []),
+        ],
+      },
+    });
+  }
   if (mentorId) {
     await prisma.placement.deleteMany({ where: { mentorId } });
   }
@@ -113,6 +123,23 @@ async function createPlacement(input: {
   return placement.id;
 }
 
+async function createMentorAssignment(input: {
+  studentId: string;
+  status: 'ACTIVE' | 'ENDED';
+}): Promise<void> {
+  await prisma.studentMentorAssignment.create({
+    data: {
+      studentId: input.studentId,
+      mentorId,
+      assignedById: departmentHeadId,
+      status: input.status,
+      ...(input.status === 'ENDED'
+        ? { endedAt: new Date('2026-06-30T00:00:00.000Z') }
+        : {}),
+    },
+  });
+}
+
 describe('Department Head mentor assignment overview API', () => {
   before(async () => {
     await new Promise<void>((resolve) => {
@@ -125,7 +152,7 @@ describe('Department Head mentor assignment overview API', () => {
       });
     });
 
-    const loginResponse = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const loginResponse = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -190,24 +217,20 @@ describe('Department Head mentor assignment overview API', () => {
       role: ROLES.STUDENT,
     });
 
-    await createPlacement({
+    await createMentorAssignment({
       studentId: firstStudent,
-      academicYear: '2026/27',
-      status: 'ASSIGNED',
-    });
-    await createPlacement({
-      studentId: secondStudent,
-      academicYear: '2025/26',
-      status: 'COMPLETED',
-    });
-    await createPlacement({
-      studentId: nonStudentWithProfile,
-      academicYear: '2026/27',
       status: 'ACTIVE',
     });
-    await createPlacement({
+    await createMentorAssignment({
+      studentId: secondStudent,
+      status: 'ENDED',
+    });
+    await createMentorAssignment({
+      studentId: nonStudentWithProfile,
+      status: 'ACTIVE',
+    });
+    await createMentorAssignment({
       studentId: studentWithoutProfile,
-      academicYear: '2026/27',
       status: 'ACTIVE',
     });
   });
@@ -229,7 +252,7 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(response.status, 401);
   });
 
-  it('returns only valid student assignments with search, filters, and pagination', async () => {
+  it('lists mentor assignments with search, filters, and pagination independently of placements', async () => {
     const query = new URLSearchParams({
       search: testPrefix,
       limit: '1',
@@ -243,13 +266,11 @@ describe('Department Head mentor assignment overview API', () => {
       data: Array<{
         student: { studentId: string; name: string; department: string; batch: string; cgpa: number | null };
         assignment: {
-          academicYear: string;
           status: string;
-          startDate: string;
-          endDate: string;
+          assignedAt: string;
+          endedAt: string | null;
           assignedBy: { id: string; name: string };
         };
-        company: { id: string; name: string };
       }>;
       pagination: { totalItems: number; hasNextPage: boolean; hasPrevPage: boolean };
     };
@@ -265,10 +286,8 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(firstBody.data[0].student.department, 'SE');
     assert.equal(firstBody.data[0].student.batch, '2022');
     assert.equal(firstBody.data[0].student.cgpa, null);
-    assert.ok(firstBody.data[0].assignment.startDate);
-    assert.ok(firstBody.data[0].assignment.endDate);
+    assert.ok(firstBody.data[0].assignment.assignedAt);
     assert.equal(firstBody.data[0].assignment.assignedBy.id, departmentHeadId);
-    assert.equal(firstBody.data[0].company.id, companyId);
     assert.equal(firstBody.pagination.totalItems, 2);
     assert.equal(firstBody.pagination.hasNextPage, true);
     assert.equal(firstBody.pagination.hasPrevPage, false);
@@ -293,22 +312,23 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(secondPageBody.pagination.hasPrevPage, true);
 
     query.set('page', '1');
-    query.set('academicYear', '2025/26');
-    query.set('status', 'COMPLETED');
+    query.set('academicYear', '2022');
+    query.set('status', 'ENDED');
     query.delete('limit');
     const secondResponse = await fetch(
       `${baseUrl}/api/department-head/mentors/${mentorId}/assigned-students?${query}`,
       { headers: { Cookie: departmentHeadCookie } }
     );
     const secondBody = (await secondResponse.json()) as {
-      data: Array<{ student: { studentId: string }; assignment: { status: string } }>;
+      data: Array<{ student: { studentId: string }; assignment: { status: string; endedAt: string | null } }>;
       pagination: { totalItems: number };
     };
 
     assert.equal(secondResponse.status, 200);
     assert.equal(secondBody.pagination.totalItems, 1);
     assert.equal(secondBody.data[0].student.studentId, `${testPrefix}-DBU-B`);
-    assert.equal(secondBody.data[0].assignment.status, 'COMPLETED');
+    assert.equal(secondBody.data[0].assignment.status, 'ENDED');
+    assert.ok(secondBody.data[0].assignment.endedAt);
 
     const currentResponse = await fetch(
       `${baseUrl}/api/department-head/mentors/${mentorId}/assigned-students?${new URLSearchParams({
@@ -323,7 +343,7 @@ describe('Department Head mentor assignment overview API', () => {
     };
     assert.equal(currentResponse.status, 200);
     assert.equal(currentBody.pagination.totalItems, 1);
-    assert.equal(currentBody.data[0].assignment.status, 'ASSIGNED');
+    assert.equal(currentBody.data[0].assignment.status, 'ACTIVE');
   });
 
   it('returns 404 when the requested mentor does not exist or is not a mentor', async () => {
@@ -341,7 +361,7 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(body.error.code, 'NOT_FOUND');
   });
 
-  it('calculates workload and capacity availability from current placements', async () => {
+  it('calculates workload and capacity availability from active mentor assignments', async () => {
     const workloadUrl = `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({
       search: `${testPrefix}-mentor`,
     })}`;
@@ -389,9 +409,9 @@ describe('Department Head mentor assignment overview API', () => {
         canAcceptAdditionalStudents: true,
       });
 
-      await prisma.placement.updateMany({
+      await prisma.studentMentorAssignment.updateMany({
         where: { mentorId, studentId: secondStudentId },
-        data: { status: 'ACTIVE' },
+        data: { status: 'ACTIVE', endedAt: null },
       });
       const updatedWorkload = await readWorkload();
       assert.equal(updatedWorkload.currentlyAssignedStudents, 2);
@@ -481,9 +501,12 @@ describe('Department Head mentor assignment overview API', () => {
       assert.equal(inactiveFilterBody.data.length, 0);
       assert.equal(inactiveFilterBody.pagination.totalItems, 0);
     } finally {
-      await prisma.placement.updateMany({
+      await prisma.studentMentorAssignment.updateMany({
         where: { mentorId, studentId: secondStudentId },
-        data: { status: 'COMPLETED' },
+        data: {
+          status: 'ENDED',
+          endedAt: new Date('2026-06-30T00:00:00.000Z'),
+        },
       });
       await prisma.placement.deleteMany({
         where: { id: duplicatePlacementId },
@@ -503,10 +526,9 @@ describe('Department Head mentor assignment overview API', () => {
           },
         },
       }),
-      prisma.placement.findMany({
+      prisma.studentMentorAssignment.findMany({
         where: {
-          mentorId: { not: null },
-          status: { in: ['ASSIGNED', 'ACTIVE'] },
+          status: 'ACTIVE',
           student: {
             is: {
               role: ROLES.STUDENT,
@@ -516,7 +538,6 @@ describe('Department Head mentor assignment overview API', () => {
           },
         },
         select: { studentId: true },
-        distinct: ['studentId'],
       }),
     ]);
     const body = (await response.json()) as {

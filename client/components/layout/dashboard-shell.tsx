@@ -153,7 +153,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
     return <DashboardLayoutSkeleton />;
   }
 
-  const pageTitle = PAGE_TITLES[pathname] ?? 'Dashboard';
+  const pageTitle = pathname.startsWith('/department-head/students/')
+    ? 'Student Details'
+    : PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
     <DashboardLayout

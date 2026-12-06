@@ -5,7 +5,7 @@ import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { LoadingSpinner, PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -27,10 +27,8 @@ const MAX_MENTOR_CAPACITY = 2_147_483_647;
 const ASSIGNMENT_STATUS_OPTIONS = [
   { value: 'CURRENT', label: 'Current assignments' },
   { value: 'ALL', label: 'All assignment statuses' },
-  { value: 'ASSIGNED', label: 'Assigned' },
   { value: 'ACTIVE', label: 'Active' },
-  { value: 'COMPLETED', label: 'Completed' },
-  { value: 'TERMINATED', label: 'Terminated' },
+  { value: 'ENDED', label: 'Ended' },
 ];
 
 function accountStatusLabel(status: MentorAccountStatus): string {
@@ -46,8 +44,6 @@ function accountStatusVariant(status: MentorAccountStatus) {
 
 function assignmentStatusVariant(status: MentorAssignmentStatus) {
   if (status === 'ACTIVE') return 'success';
-  if (status === 'ASSIGNED') return 'primary';
-  if (status === 'TERMINATED') return 'destructive';
   return 'outline';
 }
 
@@ -426,7 +422,7 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
         <div>
           <h2 className="text-lg font-semibold text-foreground">Assigned Students</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Current assignments are shown by default. You can include past assignment statuses.
+            Current mentor assignments are shown by default. You can include ended assignment history.
           </p>
         </div>
 
@@ -441,8 +437,8 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
             onChange={(event) => setStudentSearchInput(event.target.value)}
           />
           <Input
-            label="Academic year"
-            placeholder="e.g. 2026/27"
+            label="Academic year / batch"
+            placeholder="e.g. 2022"
             value={academicYearInput}
             onChange={(event) => setAcademicYearInput(event.target.value)}
           />
@@ -500,14 +496,14 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
                     <th scope="col" className="px-4 py-3 font-medium">Department / Program</th>
                     <th scope="col" className="px-4 py-3 font-medium">Year / Batch</th>
                     <th scope="col" className="px-4 py-3 font-medium">CGPA</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Assignment status</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Company / Period</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Assignment record</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Mentor assignment</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Assignment dates</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Assigned by</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {assignments.map((item) => (
-                    <tr key={item.placementId}>
+                    <tr key={item.assignmentId}>
                       <td className="px-4 py-4">
                         <p className="font-medium text-foreground">{item.student.name}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
@@ -521,39 +517,30 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
                         </p>
                       </td>
                       <td className="px-4 py-4">
-                        <p className="text-foreground">{item.assignment.academicYear}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Batch {item.student.batch}
-                        </p>
+                        <p className="text-foreground">{item.student.batch}</p>
                       </td>
                       <td className="px-4 py-4 text-muted-foreground">
                         {item.student.cgpa ?? 'Not recorded'}
                       </td>
                       <td className="px-4 py-4">
                         <Badge variant={assignmentStatusVariant(item.assignment.status)}>
-                          {item.assignment.status.charAt(0) +
-                            item.assignment.status.slice(1).toLowerCase()}
+                          {item.assignment.status === 'ACTIVE' ? 'Active' : 'Ended'}
                         </Badge>
                       </td>
                       <td className="px-4 py-4">
-                        <p className="text-foreground">{item.company.name}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatDate(item.assignment.startDate)} – {formatDate(item.assignment.endDate)}
+                        <p className="text-foreground">
+                          Assigned {formatDate(item.assignment.assignedAt)}
                         </p>
+                        {item.assignment.endedAt && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Ended {formatDate(item.assignment.endedAt)}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-4">
-                        {item.assignment.assignmentLetterUrl ? (
-                          <a
-                            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                            href={item.assignment.assignmentLetterUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            View letter
-                          </a>
-                        ) : (
-                          <span className="text-muted-foreground">Not provided</span>
-                        )}
+                        <span className="text-foreground">
+                          {item.assignment.assignedBy.name}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -563,7 +550,7 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
 
             <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
               <p>
-                Showing {assignments.length} of {pagination?.totalItems ?? assignments.length} assignments
+                Showing {assignments.length} of {pagination?.totalItems ?? assignments.length} mentor assignments
               </p>
               <nav aria-label="Assigned students pagination" className="flex items-center gap-2">
                 <Button

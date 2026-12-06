@@ -10,6 +10,15 @@ import {
   updateManagedCompanyStatusHandler,
 } from '../controllers/companies.controller';
 import {
+  createStudentMentorAssignmentHandler,
+  listAvailableMentorsHandler,
+  reassignStudentMentorAssignmentHandler,
+} from '../controllers/mentor-assignments.controller';
+import {
+  getDepartmentHeadStudentProfileHandler,
+  listDepartmentHeadStudentsHandler,
+} from '../controllers/students.controller';
+import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
@@ -20,6 +29,10 @@ import {
 import {
   companyListQuerySchema,
   companyParamsSchema,
+  availableMentorListQuerySchema,
+  createStudentMentorAssignmentSchema,
+  studentListQuerySchema,
+  studentParamsSchema,
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
@@ -37,9 +50,40 @@ departmentHeadRoutes.use(
 );
 
 departmentHeadRoutes.get(
+  '/students',
+  validate({ query: studentListQuerySchema }),
+  listDepartmentHeadStudentsHandler
+);
+departmentHeadRoutes.get(
+  '/students/:studentId',
+  validate({ params: studentParamsSchema }),
+  getDepartmentHeadStudentProfileHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/mentor-assignment',
+  validate({
+    params: studentParamsSchema,
+    body: createStudentMentorAssignmentSchema,
+  }),
+  createStudentMentorAssignmentHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/mentor-assignment/reassign',
+  validate({
+    params: studentParamsSchema,
+    body: createStudentMentorAssignmentSchema,
+  }),
+  reassignStudentMentorAssignmentHandler
+);
+departmentHeadRoutes.get(
   '/mentors',
   validate({ query: mentorListQuerySchema }),
   listAcademicMentorsHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/available',
+  validate({ query: availableMentorListQuerySchema }),
+  listAvailableMentorsHandler
 );
 departmentHeadRoutes.get(
   '/mentors/overview',
