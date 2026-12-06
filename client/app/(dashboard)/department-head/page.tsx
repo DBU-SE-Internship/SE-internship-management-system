@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { MentorManagementOverview } from '@/features/department-head/components/MentorManagementOverview';
 
 export default function DepartmentHeadDashboardPage() {
   return (
@@ -13,16 +13,7 @@ export default function DepartmentHeadDashboardPage() {
         </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Workspace Ready</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Department Head modules will appear here as they are implemented.
-          </p>
-        </CardContent>
-      </Card>
+      <MentorManagementOverview />
     </div>
   );
 }

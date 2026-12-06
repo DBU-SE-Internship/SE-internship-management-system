@@ -1,7 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
-import { PORTAL_TYPES } from '../../shared/constants/roles';
 import { ApiResponse } from '../../shared/utils/apiResponse';
-import { changeUserPassword, loginWithPortal, logoutSession } from './auth.service';
+import { changeUserPassword, login, logoutSession } from './auth.service';
 import type { ChangePasswordDTO, PortalLoginDTO } from './auth.validation';
 
 function applyCookies(res: Response, cookies: string[]): void {
@@ -10,44 +9,18 @@ function applyCookies(res: Response, cookies: string[]): void {
   }
 }
 
-export async function loginInsiderHandler(
+export async function loginHandler(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const result = await loginWithPortal(
-      req.body as PortalLoginDTO,
-      PORTAL_TYPES.INSIDER,
-      req.headers
-    );
+    const result = await login(req.body as PortalLoginDTO, req.headers);
     applyCookies(res, result.cookies);
     ApiResponse.success(
       res,
       { user: result.user, redirectTo: result.redirectTo },
-      'Signed in to University Portal successfully'
-    );
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function loginPartnerHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const result = await loginWithPortal(
-      req.body as PortalLoginDTO,
-      PORTAL_TYPES.OUTSIDER,
-      req.headers
-    );
-    applyCookies(res, result.cookies);
-    ApiResponse.success(
-      res,
-      { user: result.user, redirectTo: result.redirectTo },
-      'Signed in to Industry Partner Portal successfully'
+      'Signed in successfully'
     );
   } catch (error) {
     next(error);

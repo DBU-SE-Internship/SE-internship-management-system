@@ -10,8 +10,21 @@ import {
   updateManagedCompanyStatusHandler,
 } from '../controllers/companies.controller';
 import {
+  getMentorManagementOverviewHandler,
+  getAcademicMentorHandler,
+  getMentorAssignedStudentsHandler,
+  listAcademicMentorsHandler,
+  listMentorWorkloadsHandler,
+  updateMentorCapacityHandler,
+} from '../controllers/mentors.controller';
+import {
   companyListQuerySchema,
   companyParamsSchema,
+  mentorAssignedStudentsQuerySchema,
+  mentorListQuerySchema,
+  mentorParamsSchema,
+  mentorWorkloadQuerySchema,
+  updateMentorCapacitySchema,
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
 } from '../validations/department-head.validation';
@@ -23,6 +36,38 @@ departmentHeadRoutes.use(
   requireRole([ROLES.DEPARTMENT_HEAD])
 );
 
+departmentHeadRoutes.get(
+  '/mentors',
+  validate({ query: mentorListQuerySchema }),
+  listAcademicMentorsHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/overview',
+  getMentorManagementOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/workload',
+  validate({ query: mentorWorkloadQuerySchema }),
+  listMentorWorkloadsHandler
+);
+departmentHeadRoutes.patch(
+  '/mentors/:mentorId/capacity',
+  validate({ params: mentorParamsSchema, body: updateMentorCapacitySchema }),
+  updateMentorCapacityHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/:mentorId',
+  validate({ params: mentorParamsSchema }),
+  getAcademicMentorHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/:mentorId/assigned-students',
+  validate({
+    params: mentorParamsSchema,
+    query: mentorAssignedStudentsQuerySchema,
+  }),
+  getMentorAssignedStudentsHandler
+);
 departmentHeadRoutes.get(
   '/companies',
   validate({ query: companyListQuerySchema }),

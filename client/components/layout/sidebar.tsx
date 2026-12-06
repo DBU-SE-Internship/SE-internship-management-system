@@ -206,11 +206,6 @@ const ROLE_LABELS: Record<Role, string> = {
   DEFENSE_COMMITTEE: 'Defense Committee',
 };
 
-const PORTAL_REDIRECT: Record<string, string> = {
-  INSIDER:  '/insider/login',
-  OUTSIDER: '/partner/login',
-};
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 interface SidebarProps {
@@ -240,7 +235,7 @@ export function Sidebar({
 
   async function handleLogout() {
     await signOut();
-    window.location.assign(PORTAL_REDIRECT[portalType ?? 'INSIDER'] ?? '/insider/login');
+    window.location.assign('/login');
   }
 
   return (

@@ -1,5 +1,5 @@
-import { PortalLoginForm } from '@/features/auth/components/PortalLoginForm';
+import { redirect } from 'next/navigation';
 
-export default function InsiderLoginPage() {
-  return <PortalLoginForm portalType="INSIDER" />;
+export default function InsiderLoginRedirectPage() {
+  redirect('/login');
 }

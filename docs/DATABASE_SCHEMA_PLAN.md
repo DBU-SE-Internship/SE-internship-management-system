@@ -182,6 +182,8 @@ erDiagram
      - `assignedById` (FK -> `users.id` — Department Head)
      - `createdAt`, `updatedAt`
    - **Indexes:** `studentId`, `companyId`, `mentorId`, `supervisorId`, `status`.
+   - **Implementation:** The canonical `Placement` model and `placements` table are added by migration `20261205190000_add_placements`. Department Head assignment monitoring reads this relation; assignment creation and reassignment remain outside this API.
+   - **Student academic data note:** The current `StudentProfile` model does not yet persist `academicYear` or `cgpa`. Assignment academic year is read from `Placement`; the overview API returns `cgpa: null` until a student-profile field is implemented and populated.
 
 ---
 

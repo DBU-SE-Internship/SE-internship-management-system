@@ -4,26 +4,14 @@ import { validate } from '../../shared/middleware/validate';
 import {
   changePasswordHandler,
   getMeHandler,
-  loginInsiderHandler,
-  loginPartnerHandler,
+  loginHandler,
   logoutHandler,
 } from './auth.controller';
 import { changePasswordSchema, portalLoginSchema } from './auth.validation';
 
 const router = Router();
 
-router.post(
-  '/insider/login',
-  validate({ body: portalLoginSchema }),
-  loginInsiderHandler
-);
-
-router.post(
-  '/partner/login',
-  validate({ body: portalLoginSchema }),
-  loginPartnerHandler
-);
-
+router.post('/login', validate({ body: portalLoginSchema }), loginHandler);
 router.post('/logout', authenticateSession, logoutHandler);
 router.get('/me', authenticateSession, getMeHandler);
 router.post(

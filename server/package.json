@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/src/server.js",
     "type-check": "tsc --noEmit",
-    "test": "tsx --test src/modules/auth/auth.integration.test.ts",
+    "type-check": "tsc --noEmit",
     "test:student": "tsx --test src/modules/student/test/student-auth.integration.test.ts src/modules/student/test/student.integration.test.ts src/modules/student/test/student-placement.integration.test.ts",
     "test": "tsx --test src/modules/auth/auth.integration.test.ts src/modules/users/users.integration.test.ts",
     "prisma:generate": "prisma generate",

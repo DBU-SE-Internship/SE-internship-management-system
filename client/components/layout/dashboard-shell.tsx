@@ -124,9 +124,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
     if (sessionUser.status === 'INACTIVE') {
       void signOut().finally(() => {
-        const target =
-          sessionUser.portalType === 'OUTSIDER' ? '/partner/login' : '/insider/login';
-        window.location.assign(target);
+        window.location.assign('/login');
       });
       return;
     }
