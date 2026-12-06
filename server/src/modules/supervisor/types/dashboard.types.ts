@@ -1,7 +1,7 @@
 export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
 
 export type SupervisionVisitStatus =
-  | 'PENDING'
+  | 'SCHEDULED'
   | 'CONFIRMED'
   | 'RESCHEDULE_REQUESTED'
   | 'COMPLETED'
@@ -47,6 +47,7 @@ export interface UpcomingSupervisionVisitDTO {
   companyName: string;
   scheduledAt: string;
   purpose: string;
+  location: string;
   status: SupervisionVisitStatus;
 }
 

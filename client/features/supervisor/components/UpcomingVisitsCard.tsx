@@ -24,7 +24,7 @@ interface UpcomingVisitsCardProps {
 }
 
 const VISIT_STATUS_VARIANT: Record<SupervisionVisitStatus, BadgeVariant> = {
-  PENDING: 'warning',
+  SCHEDULED: 'warning',
   CONFIRMED: 'success',
   RESCHEDULE_REQUESTED: 'secondary',
   COMPLETED: 'outline',
@@ -80,7 +80,8 @@ export function UpcomingVisitsCard({
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Advisor: {visit.advisorName} &bull; {formatVisitDateTime(visit.scheduledAt)}
+                  Advisor: {visit.advisorName} &bull; {visit.location} &bull;{' '}
+                  {formatVisitDateTime(visit.scheduledAt)}
                 </p>
                 <p className="text-xs text-foreground">{visit.purpose}</p>
               </li>

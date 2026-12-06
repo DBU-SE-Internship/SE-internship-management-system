@@ -9,20 +9,20 @@
 
 ## 1. Overview & Table Count
 
-To support every functional requirement across all 6 system roles while keeping module boundaries clean, the SEIMS database consists of **22 tables** organized into **9 domain groups**:
+To support every functional requirement across all 6 system roles while keeping module boundaries clean, the SEIMS database consists of **30 tables** organized into **9 domain groups**:
 
 | Domain / Module | Table Count | Tables |
 | :--- | :---: | :--- |
-| **1. Auth & Identity** *(Initialized)* | 4 | `users`, `sessions`, `accounts`, `verifications` |
-| **2. Profile Extensions** | 1 | `student_profiles` |
-| **3. Companies & Partnerships** | 2 | `companies`, `company_capacities` |
+| **1. Auth & Identity** *(Initialized in `schema.prisma`)* | 4 | `users`, `sessions`, `accounts`, `verifications` |
+| **2. Profile Extensions** *(Initialized in `schema.prisma`)* | 2 | `student_profiles`, `mentor_profiles` |
+| **3. Companies & Partnerships** *(Initialized in `schema.prisma`)* | 2 | `companies`, `company_capacities` |
 | **4. Placements & Applications** | 2 | `placement_applications`, `placements` |
-| **5. Tasks** | 1 | `tasks` |
-| **6. Reports & Feedback** | 3 | `reports`, `report_comments`, `supervisor_reports` |
+| **5. Projects, Tasks & Submissions** | 5 | `supervisor_projects`, `supervisor_tasks`, `task_submissions`, `task_evaluations`, `tasks` |
+| **6. Reports & Feedback** | 3 | `reports`, `report_comments`, `supervisor_final_reports` |
 | **7. Attendance** | 1 | `attendances` |
-| **8. Defense & Evaluation** | 6 | `defense_rooms`, `defense_room_members`, `defense_schedules`, `rubric_criteria`, `defense_evaluations`, `criterion_scores` |
-| **9. Appeals & Notifications** | 2 | `appeals`, `notifications` |
-| **Total** | **22** | |
+| **8. Supervision, Defense & Evaluation** | 8 | `supervision_visits`, `supervisor_evaluations`, `defense_rooms`, `defense_room_members`, `defense_schedules`, `rubric_criteria`, `defense_evaluations`, `criterion_scores` |
+| **9. Messaging, Appeals & Notifications** | 4 | `conversations`, `direct_messages`, `appeals`, `notifications` |
+| **Total** | **31** | |
 
 ---
 
@@ -31,6 +31,7 @@ To support every functional requirement across all 6 system roles while keeping 
 ```mermaid
 erDiagram
     User ||--o| StudentProfile : "has (if STUDENT)"
+    User ||--o| MentorProfile : "has (if MENTOR)"
     User }o--o| Company : "belongs to (if CR / SP)"
     User ||--o{ Session : "has"
     User ||--o{ Account : "has"
@@ -44,11 +45,18 @@ erDiagram
     User ||--o{ Placement : "supervisor"
     Company ||--o{ Placement : "hosts"
 
+    User ||--o{ SupervisorProject : "defines"
+    Placement ||--o{ SupervisorTask : "tracks"
+    SupervisorTask ||--o{ TaskSubmission : "receives"
+    SupervisorTask ||--o| TaskEvaluation : "scored by"
     Placement ||--o{ Task : "tracks"
     Placement ||--o{ Report : "collects"
     Report ||--o{ ReportComment : "receives"
-    Placement ||--o{ SupervisorReport : "generates"
+    Placement ||--o| SupervisorFinalReport : "generates"
     Placement ||--o{ Attendance : "records"
+    Placement ||--o{ SupervisionVisit : "schedules"
+    Placement ||--o| SupervisorEvaluation : "evaluated by supervisor"
+    Conversation ||--o{ DirectMessage : "contains"
 
     DefenseRoom ||--o{ DefenseRoomMember : "assigned panel"
     User ||--o{ DefenseRoomMember : "evaluates in"
@@ -78,43 +86,52 @@ erDiagram
 
 ---
 
-### 3.2 Profile Extensions
+### 3.2 Profile Extensions *(Already initialized in `prisma/schema.prisma`)*
 
 5. **`student_profiles`** (`StudentProfile`)
    - *Why separate?* Keeps `users` clean; only students need academic metadata.
-   - **Columns:**
+   - **Columns (in `schema.prisma`):**
      - `id` (PK, cuid)
      - `userId` (FK -> `users.id`, Unique, `onDelete: Cascade`)
-     - `academicYear` (String, e.g., `"2026/27"`)
-     - `batch` (String, e.g., `"2015 E.C."`)
-     - `cgpa` (Decimal/Float, nullable)
-     - `skills` (String[], optional tags for placement matching)
-     - `resumeUrl` (String, nullable)
-     - `isEligible` (Boolean, default `true`)
+     - `studentId` (String, Unique — e.g., `"DBU1601321"`)
+     - `firstName` (String), `middleName` (String, nullable), `lastName` (String)
+     - `gender` (Enum `Gender`: `MALE`, `FEMALE`, nullable — exposed as `sex`/`studentSex` in Supervisor module)
+     - `department` (Enum `Department`: `SE`, `CS`, `DS`, `IS`, `IT`)
+     - `program` (Enum `Program`: `REGULAR`, `EXTENSION`)
+     - `batch` (String, e.g., `"2015"`, `"2016"`)
+     - `enrollmentStatus` (Enum `EnrollmentStatus`: `ACTIVE`, `INACTIVE`, `GRADUATED`, `SUSPENDED`, `WITHDRAWN`)
+     - `createdAt`, `updatedAt`
+
+6. **`mentor_profiles`** (`MentorProfile`)
+   - *Why separate?* Stores academic titles and structured names for `MENTOR` users.
+   - **Columns (in `schema.prisma`):**
+     - `id` (PK, cuid)
+     - `userId` (FK -> `users.id`, Unique, `onDelete: Cascade`)
+     - `title` (Enum `AcademicTitle`: `Dr`, `Prof`, `Mr`, `Ms`, `Mrs`)
+     - `firstName` (String), `middleName` (String, nullable), `lastName` (String)
      - `createdAt`, `updatedAt`
 
 ---
 
-### 3.3 Companies & Partnerships
+### 3.3 Companies & Partnerships *(Already initialized in `prisma/schema.prisma`)*
 
-6. **`companies`** (`Company`)
+7. **`companies`** (`Company`)
    - **Columns:**
      - `id` (PK, cuid)
      - `name` (String, Unique)
      - `industrySector` (String)
      - `address` (String)
+     - `tinNumber` (String, Unique, nullable)
+     - `city` (String, nullable), `region` (String, nullable)
      - `website` (String, nullable)
-     - `contactEmail` (String)
-     - `contactPhone` (String)
+     - `contactEmail` (String, nullable)
+     - `contactPhone` (String, nullable)
      - `partnershipStatus` (Enum `PartnershipStatus`: `PENDING`, `ACTIVE`, `SUSPENDED`, `EXPIRED`)
-     - `mouFileUrl` (String, nullable)
-     - `mouStartDate` (DateTime, nullable)
-     - `mouEndDate` (DateTime, nullable)
-     - `registeredById` (FK -> `users.id` — Department Head)
+     - `registeredById` (FK -> `users.id`, nullable — Department Head)
      - `createdAt`, `updatedAt`
    - **Relations:** One-to-many with `users` (Company Reps & Supervisors), `company_capacities`, `placements`.
 
-7. **`company_capacities`** (`CompanyCapacity`)
+8. **`company_capacities`** (`CompanyCapacity`)
    - **Columns:**
      - `id` (PK, cuid)
      - `companyId` (FK -> `companies.id`, `onDelete: Restrict`)
@@ -135,7 +152,7 @@ erDiagram
 
 ### 3.4 Placements & Applications
 
-8. **`placement_applications`** (`PlacementApplication`)
+9. **`placement_applications`** (`PlacementApplication`)
    - *Supports `FR-ST-03`: Student views available companies and submits internship requests.*
    - **Columns:**
      - `id` (PK, cuid)
@@ -149,7 +166,7 @@ erDiagram
      - `createdAt`, `updatedAt`
    - **Constraints:** `@@unique([studentId, capacityId])` (prevents duplicate applications to the same capacity post).
 
-9. **`placements`** (`Placement`)
+10. **`placements`** (`Placement`)
    - *Core internship record linking Student, Company, Mentor, and Supervisor.*
    - **Columns:**
      - `id` (PK, cuid)
@@ -170,29 +187,77 @@ erDiagram
 
 ---
 
-### 3.5 Tasks
+### 3.5 Projects, Tasks & Submissions
 
-10. **`tasks`** (`Task`)
-    - *Supports `FR-SP-03` (Supervisor gives tasks), `FR-MN-08` (Mentor assigns review task), `FR-ST-05` (Student views tasks).*
+11. **`supervisor_projects`** (`SupervisorProject`) *(Initialized in `schema.prisma`)*
+    - *Parent project catalog maintained by Supervisors (`Sprint 3` unified Project/Task creation).*
+    - **Columns:**
+      - `id` (PK, cuid)
+      - `supervisorId` (FK -> `users.id`)
+      - `title` (String)
+      - `description` (Text, nullable)
+      - `createdAt`, `updatedAt`
+    - **Constraints:** `@@unique([supervisorId, title])`.
+
+12. **`supervisor_tasks`** (`SupervisorTask`) *(Initialized in `schema.prisma`)*
+    - *Supports Supervisor `FR-3` (`Sprint 3`): assigns `TASK` or `PROJECT` deliverables to interns with scoring weight and optional brief attachment.*
     - **Columns:**
       - `id` (PK, cuid)
       - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
-      - `assignedById` (FK -> `users.id` — Supervisor or Mentor)
-      - `taskType` (Enum `TaskType`: `WORKPLACE`, `ACADEMIC_REVIEW`)
+      - `supervisorId` (FK -> `users.id`)
+      - `studentId` (FK -> `users.id`)
+      - `taskType` (Enum `SupervisorTaskType`: `TASK`, `PROJECT`)
+      - `projectName` (String, nullable)
       - `title` (String)
-      - `description` (Text)
+      - `instructions` (Text)
+      - `maxScore` (Float)
       - `dueDate` (DateTime, nullable)
-      - `status` (Enum `TaskStatus`: `PENDING`, `IN_PROGRESS`, `SUBMITTED`, `COMPLETED`)
-      - `studentNote` (Text, nullable)
-      - `attachmentUrl` (String, nullable)
+      - `attachmentName`, `attachmentUrl`, `attachmentMimeType` (String, nullable), `attachmentSizeBytes` (Int, nullable)
+      - `status` (Enum `SupervisorTaskStatus`: `ASSIGNED`, `SUBMITTED`, `REVIEWED`, `RETURNED`, `CANCELLED`)
+      - `cancelledAt` (DateTime, nullable), `cancelReason` (String, nullable)
       - `createdAt`, `updatedAt`
-    - **Indexes:** `placementId`, `assignedById`, `status`.
+    - **Indexes:** `[supervisorId, status]`, `[placementId]`, `[studentId]`.
+
+13. **`task_submissions`** (`TaskSubmission`) *(Initialized in `schema.prisma`)*
+    - *Versioned student deliverables for `SupervisorTask` (supports GitHub repo URL, live demo URL, brief notes, document attachment, and supervisor review feedback).*
+    - **Columns:**
+      - `id` (PK, cuid)
+      - `taskId` (FK -> `supervisor_tasks.id`, `onDelete: Cascade`)
+      - `studentId` (FK -> `users.id`)
+      - `version` (Int)
+      - `submissionText` (Text)
+      - `attachmentName`, `attachmentUrl`, `attachmentMimeType` (String, nullable), `attachmentSizeBytes` (Int, nullable)
+      - `repositoryUrl` (String, nullable)
+      - `liveDemoUrl` (String, nullable)
+      - `status` (Enum `SubmissionReviewStatus`: `PENDING_REVIEW`, `APPROVED`, `RETURNED`)
+      - `supervisorFeedback` (Text, nullable)
+      - `reviewedById` (FK -> `users.id`, nullable)
+      - `reviewedAt` (DateTime, nullable)
+      - `submittedAt` (DateTime, default `now()`)
+    - **Constraints:** `@@unique([taskId, version])`.
+
+14. **`task_evaluations`** (`TaskEvaluation`) *(Initialized in `schema.prisma`)*
+    - *Single authoritative score per `SupervisorTask` (prevents double-counting across resubmissions).*
+    - **Columns:**
+      - `id` (PK, cuid)
+      - `taskId` (FK -> `supervisor_tasks.id`, Unique, `onDelete: Cascade`)
+      - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
+      - `supervisorId` (FK -> `users.id`)
+      - `studentId` (FK -> `users.id`)
+      - `awardedScore` (Float)
+      - `feedback` (Text)
+      - `evaluatedAt` (DateTime, default `now()`)
+      - `updatedAt` (DateTime)
+
+15. **`tasks`** (`Task`) *(Shared academic/general task model placeholder)*
+    - *Supports `FR-MN-08` (Mentor assigns review task) and `FR-ST-05`.*
+    - **Columns:** `id`, `placementId`, `assignedById`, `taskType` (`WORKPLACE`, `ACADEMIC_REVIEW`), `title`, `description`, `dueDate`, `status`, `studentNote`, `attachmentUrl`, `createdAt`, `updatedAt`.
 
 ---
 
 ### 3.6 Reports & Feedback
 
-11. **`reports`** (`Report`)
+16. **`reports`** (`Report`)
     - *Supports `FR-ST-04` (Interim & Final), `FR-MN-04` (Weekly & Final).*
     - **Columns:**
       - `id` (PK, cuid)
@@ -208,7 +273,7 @@ erDiagram
       - `updatedAt` (DateTime)
     - **Indexes:** `placementId`, `studentId`, `reportType`, `status`.
 
-12. **`report_comments`** (`ReportComment`)
+17. **`report_comments`** (`ReportComment`)
     - *Supports `FR-MN-06` and `FR-SP-05` (Mentor and Supervisor add comments to reports).*
     - **Columns:**
       - `id` (PK, cuid)
@@ -218,39 +283,78 @@ erDiagram
       - `createdAt`, `updatedAt`
     - **Indexes:** `reportId`.
 
-13. **`supervisor_reports`** (`SupervisorReport`)
-    - *Supports `FR-SP-08` (Supervisor sends progress/assessment reports directly to Department Head).*
+18. **`supervisor_final_reports`** (`SupervisorFinalReport`) *(Initialized in `schema.prisma`)*
+    - *Supports `FR-SP-06` & `FR-SP-08` (Supervisor submits final/assessment reports directly to Department Head).*
     - **Columns:**
       - `id` (PK, cuid)
-      - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
+      - `placementId` (FK -> `placements.id`, Unique per placement, `onDelete: Cascade`)
       - `supervisorId` (FK -> `users.id`)
-      - `title` (String)
-      - `summary` (Text)
-      - `fileUrl` (String, nullable)
-      - `submittedAt` (DateTime, default `now()`)
-    - **Indexes:** `placementId`, `supervisorId`.
+      - `studentId` (FK -> `users.id`)
+      - `completionSummary` (Text)
+      - `tasksOverview` (Text, nullable), `attendanceOverview` (Text, nullable), `strengths` (Text, nullable), `areasForImprovement` (Text, nullable), `recommendation` (Text, nullable)
+      - `status` (Enum `FinalReportStatus`: `DRAFT`, `SUBMITTED` — UI shows `NOT_STARTED` when no row exists yet)
+      - `submittedAt` (DateTime, nullable)
+      - `createdAt`, `updatedAt`
+    - **Indexes:** `placementId`, `supervisorId`, `status`.
 
 ---
 
 ### 3.7 Attendance
 
-14. **`attendances`** (`Attendance`)
+19. **`attendances`** (`Attendance`) *(Initialized in `schema.prisma`)*
     - *Supports `FR-SP-07` (Supervisor takes attendance) and `FR-DH-09` (Dept Head attendance management).*
     - **Columns:**
       - `id` (PK, cuid)
       - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
-      - `recordedById` (FK -> `users.id` — Supervisor)
+      - `supervisorId` (FK -> `users.id` — Supervisor)
+      - `studentId` (FK -> `users.id`)
       - `date` (DateTime `@db.Date`)
       - `status` (Enum `AttendanceStatus`: `PRESENT`, `ABSENT`, `LATE`, `EXCUSED`)
-      - `remarks` (String, nullable)
+      - `remark` (String, nullable)
       - `createdAt`, `updatedAt`
     - **Constraints:** `@@unique([placementId, date])` (one attendance record per student placement per day).
 
 ---
 
-### 3.8 Defense & Evaluation
+### 3.8 Supervision, Defense & Evaluation
 
-15. **`defense_rooms`** (`DefenseRoom`)
+20. **`supervision_visits`** (`SupervisionVisit`) *(Initialized in `schema.prisma`)*
+    - *Supports Mentor visit scheduling (`FR-MN` `#68`) and Supervisor visit overview/response (`FR-SP-01` `#92`, `FR-SP-08`).*
+    - **Columns:**
+      - `id` (PK, cuid)
+      - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
+      - `studentId` (FK -> `users.id`)
+      - `mentorId` (FK -> `users.id` — Academic Mentor)
+      - `supervisorId` (FK -> `users.id` — Workplace Supervisor)
+      - `scheduledAt` (DateTime)
+      - `purpose` (String)
+      - `location` (String)
+      - `status` (Enum `SupervisionVisitStatus`: `SCHEDULED`, `CONFIRMED`, `RESCHEDULE_REQUESTED`, `COMPLETED`, `CANCELLED`)
+      - `supervisorNote` (String, nullable)
+      - `proposedRescheduleAt` (DateTime, nullable)
+      - `respondedAt` (DateTime, nullable)
+      - `observations` (Text, nullable)
+      - `recommendations` (Text, nullable)
+      - `createdAt`, `updatedAt`
+    - **Indexes:** `placementId`, `mentorId`, `supervisorId`, `status`.
+
+21. **`supervisor_evaluations`** (`SupervisorEvaluation`) *(Initialized in `schema.prisma`)*
+    - *Supports Supervisor final workplace evaluation (`FR-SP-04` & Sprint 2 student evaluation status summary).*
+    - **Columns:**
+      - `id` (PK, cuid)
+      - `placementId` (FK -> `placements.id`, Unique per placement, `onDelete: Cascade`)
+      - `supervisorId` (FK -> `users.id`)
+      - `studentId` (FK -> `users.id`)
+      - `totalMaxScore` (Float)
+      - `totalAwardedScore` (Float)
+      - `percentage` (Float — `0.00` to `100.00`)
+      - `comment` (Text, nullable)
+      - `status` (Enum `EvaluationStatus`: `DRAFT`, `SUBMITTED`)
+      - `submittedAt` (DateTime, nullable)
+      - `createdAt`, `updatedAt`
+    - **Constraints:** `@@unique([placementId, supervisorId])`.
+
+22. **`defense_rooms`** (`DefenseRoom`)
     - *Supports `FR-DH-07` and `DC-FR-01`.*
     - **Columns:**
       - `id` (PK, cuid)
@@ -262,7 +366,7 @@ erDiagram
       - `createdById` (FK -> `users.id` — Department Head)
       - `createdAt`, `updatedAt`
 
-16. **`defense_room_members`** (`DefenseRoomMember`)
+23. **`defense_room_members`** (`DefenseRoomMember`)
     - *Supports `FR-DH-06` (Assign Defense Committee to rooms).*
     - **Columns:**
       - `id` (PK, cuid)
@@ -271,7 +375,7 @@ erDiagram
       - `assignedAt` (DateTime, default `now()`)
     - **Constraints:** `@@unique([roomId, evaluatorId])`.
 
-17. **`defense_schedules`** (`DefenseSchedule`)
+24. **`defense_schedules`** (`DefenseSchedule`)
     - *Supports `DC-FR-02`, `DC-FR-03`, `DC-FR-04`, `FR-ST-11`.*
     - **Columns:**
       - `id` (PK, cuid)
@@ -286,7 +390,7 @@ erDiagram
       - `status` (Enum `DefenseStatus`: `SCHEDULED`, `PRESENT`, `ABSENT`, `RESCHEDULED`, `EVALUATED`)
       - `createdAt`, `updatedAt`
 
-18. **`rubric_criteria`** (`RubricCriterion`)
+25. **`rubric_criteria`** (`RubricCriterion`)
     - *Dynamic evaluation criteria configured by the department (no hardcoded weights).*
     - **Columns:**
       - `id` (PK, cuid)
@@ -297,7 +401,7 @@ erDiagram
       - `isActive` (Boolean, default `true`)
       - `createdAt`, `updatedAt`
 
-19. **`defense_evaluations`** (`DefenseEvaluation`)
+26. **`defense_evaluations`** (`DefenseEvaluation`)
     - *Supports `DC-FR-05` & `DC-FR-06`: Numerical scoring and finalization.*
     - **Columns:**
       - `id` (PK, cuid)
@@ -310,7 +414,7 @@ erDiagram
       - `createdAt`, `updatedAt`
     - **Constraints:** `@@unique([scheduleId, evaluatorId])` (each committee member submits one evaluation per candidate).
 
-20. **`criterion_scores`** (`CriterionScore`)
+27. **`criterion_scores`** (`CriterionScore`)
     - *Itemized numerical mark per department rubric criterion.*
     - **Columns:**
       - `id` (PK, cuid)
@@ -322,9 +426,18 @@ erDiagram
 
 ---
 
-### 3.9 Appeals & Notifications
+### 3.9 Messaging, Appeals & Notifications
 
-21. **`appeals`** (`Appeal`)
+28. **`conversations`** (`Conversation`) *(Initialized in `schema.prisma`)*
+    - *Direct messaging threads between Academic Mentor and Workplace Supervisor.*
+    - **Columns:** `id` (PK, cuid), `placementId` (FK -> `placements.id`, nullable), `participantOneId` (FK -> `users.id`), `participantTwoId` (FK -> `users.id`), `lastMessageAt` (DateTime, nullable), `createdAt`, `updatedAt`.
+    - **Constraints:** `@@unique([participantOneId, participantTwoId, placementId])`.
+
+29. **`direct_messages`** (`DirectMessage`) *(Initialized in `schema.prisma`)*
+    - *Messages inside `Conversation`, tracking unread counts via `isRead`.*
+    - **Columns:** `id` (PK, cuid), `conversationId` (FK -> `conversations.id`, `onDelete: Cascade`), `senderId` (FK -> `users.id`), `content` (Text), `isRead` (Boolean, default `false`), `readAt` (DateTime, nullable), `createdAt`.
+
+30. **`appeals`** (`Appeal`)
     - *Supports `FR-ST-09` (Student appeals against decisions).*
     - **Columns:**
       - `id` (PK, cuid)
@@ -339,7 +452,7 @@ erDiagram
       - `resolvedAt` (DateTime, nullable)
       - `createdAt`, `updatedAt`
 
-22. **`notifications`** (`Notification`)
+31. **`notifications`** (`Notification`)
     - *Supports `FR-ST-08`, `FR-MN-07`, `FR-CR-07`, `FR-SP-06`.*
     - **Columns:**
       - `id` (PK, cuid)

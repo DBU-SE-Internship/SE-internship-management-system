@@ -76,6 +76,14 @@ enum CapacityStatus {
   CLOSED
 }
 
+enum AcademicTitle {
+  Dr
+  Prof
+  Mr
+  Ms
+  Mrs
+}
+
 enum PlacementStatus {
   ASSIGNED
   ACTIVE
@@ -83,12 +91,48 @@ enum PlacementStatus {
   TERMINATED
 }
 
-enum AcademicTitle {
-  Dr
-  Prof
-  Mr
-  Ms
-  Mrs
+enum SupervisorTaskType {
+  TASK
+  PROJECT
+}
+
+enum SupervisorTaskStatus {
+  ASSIGNED
+  SUBMITTED
+  REVIEWED
+  RETURNED
+  CANCELLED
+}
+
+enum SubmissionReviewStatus {
+  PENDING_REVIEW
+  APPROVED
+  RETURNED
+}
+
+enum EvaluationStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum FinalReportStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum SupervisionVisitStatus {
+  SCHEDULED
+  CONFIRMED
+  RESCHEDULE_REQUESTED
+  COMPLETED
+  CANCELLED
 }
 
 // -----------------------------------------------------------------------------
@@ -132,6 +176,27 @@ model User {
   mentorPlacements     Placement[]       @relation("PlacementMentor")
   supervisedPlacements Placement[]       @relation("PlacementSupervisor")
   assignedPlacements   Placement[]       @relation("PlacementAssigner")
+
+  // Supervisor Module Relations
+  supervisorProjects            SupervisorProject[]     @relation("SupervisorOwnedProjects")
+  createdSupervisorTasks        SupervisorTask[]        @relation("CreatedSupervisorTasks")
+  studentSupervisorTasks        SupervisorTask[]        @relation("StudentSupervisorTasks")
+  studentTaskSubmissions        TaskSubmission[]        @relation("StudentTaskSubmissions")
+  reviewedTaskSubmissions       TaskSubmission[]        @relation("ReviewedTaskSubmissions")
+  supervisorTaskEvaluations     TaskEvaluation[]        @relation("SupervisorTaskEvaluations")
+  studentTaskEvaluations        TaskEvaluation[]        @relation("StudentTaskEvaluations")
+  supervisorFinalEvaluations    SupervisorEvaluation[]  @relation("SupervisorFinalEval")
+  studentFinalEvaluations       SupervisorEvaluation[]  @relation("StudentFinalSupervisorEval")
+  supervisorRecordedAttendance  Attendance[]            @relation("SupervisorRecordedAttendance")
+  studentAttendances            Attendance[]            @relation("StudentAttendance")
+  supervisorFinalReports        SupervisorFinalReport[] @relation("SupervisorAuthoredFinalReport")
+  studentSupervisorFinalReports SupervisorFinalReport[] @relation("StudentSupervisorFinalReport")
+  studentSupervisionVisits      SupervisionVisit[]      @relation("StudentSupervisionVisits")
+  mentorSupervisionVisits       SupervisionVisit[]      @relation("MentorSupervisionVisits")
+  supervisorSupervisionVisits   SupervisionVisit[]      @relation("SupervisorSupervisionVisits")
+  conversationsAsParticipantOne Conversation[]          @relation("ConversationParticipantOne")
+  conversationsAsParticipantTwo Conversation[]          @relation("ConversationParticipantTwo")
+  sentDirectMessages            DirectMessage[]         @relation("SentDirectMessages")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -290,6 +355,10 @@ model CompanyCapacity {
   @@map("company_capacities")
 }
 
+// -----------------------------------------------------------------------------
+// PLACEMENTS & WORKPLACE SUPERVISOR MODELS (SPRINTS 1-3)
+// -----------------------------------------------------------------------------
+
 model Placement {
   id                  String          @id @default(cuid())
   studentId           String
@@ -310,6 +379,14 @@ model Placement {
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
+  supervisorTasks       SupervisorTask[]
+  taskEvaluations       TaskEvaluation[]
+  attendances           Attendance[]
+  supervisorEvaluations SupervisorEvaluation[]
+  supervisorFinalReport SupervisorFinalReport?
+  supervisionVisits     SupervisionVisit[]
+  conversations         Conversation[]
+
   @@index([studentId])
   @@index([companyId])
   @@index([mentorId])
@@ -317,4 +394,241 @@ model Placement {
   @@index([status])
   @@index([mentorId, status, academicYear])
   @@map("placements")
+}
+
+model SupervisorProject {
+  id           String   @id @default(cuid())
+  supervisorId String
+  title        String   @db.VarChar(200)
+  description  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  supervisor User @relation("SupervisorOwnedProjects", fields: [supervisorId], references: [id], onDelete: Cascade)
+
+  @@unique([supervisorId, title])
+  @@index([supervisorId])
+  @@map("supervisor_projects")
+}
+
+model SupervisorTask {
+  id                  String               @id @default(cuid())
+  placementId         String
+  supervisorId        String
+  studentId           String
+  taskType            SupervisorTaskType   @default(TASK)
+  projectName         String?              @db.VarChar(200)
+  title               String               @db.VarChar(200)
+  instructions        String               @db.Text
+  maxScore            Float
+  dueDate             DateTime?
+  attachmentName      String?
+  attachmentUrl       String?
+  attachmentMimeType  String?
+  attachmentSizeBytes Int?
+  status              SupervisorTaskStatus @default(ASSIGNED)
+  cancelReason        String?
+  cancelledAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  placement   Placement        @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  supervisor  User             @relation("CreatedSupervisorTasks", fields: [supervisorId], references: [id], onDelete: Restrict)
+  student     User             @relation("StudentSupervisorTasks", fields: [studentId], references: [id], onDelete: Restrict)
+  submissions TaskSubmission[]
+  evaluation  TaskEvaluation?
+
+  @@index([studentId, placementId])
+  @@index([supervisorId, status])
+  @@index([placementId, status])
+  @@map("supervisor_tasks")
+}
+
+model TaskSubmission {
+  id                  String                 @id @default(cuid())
+  taskId              String
+  studentId           String
+  version             Int                    @default(1)
+  submissionText      String                 @db.Text
+  attachmentName      String?
+  attachmentUrl       String?
+  attachmentMimeType  String?
+  attachmentSizeBytes Int?
+  repositoryUrl       String?
+  liveDemoUrl         String?
+  status              SubmissionReviewStatus @default(PENDING_REVIEW)
+  supervisorFeedback  String?                @db.Text
+  reviewedById        String?
+  reviewedAt          DateTime?
+  submittedAt         DateTime               @default(now())
+
+  task     SupervisorTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  student  User           @relation("StudentTaskSubmissions", fields: [studentId], references: [id], onDelete: Restrict)
+  reviewer User?          @relation("ReviewedTaskSubmissions", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, version])
+  @@index([studentId])
+  @@index([taskId])
+  @@map("task_submissions")
+}
+
+model TaskEvaluation {
+  id           String   @id @default(cuid())
+  taskId       String   @unique
+  placementId  String
+  supervisorId String
+  studentId    String
+  awardedScore Float
+  feedback     String   @db.Text
+  evaluatedAt  DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  task       SupervisorTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  placement  Placement      @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  supervisor User           @relation("SupervisorTaskEvaluations", fields: [supervisorId], references: [id], onDelete: Restrict)
+  student    User           @relation("StudentTaskEvaluations", fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([placementId])
+  @@index([studentId])
+  @@index([supervisorId])
+  @@map("task_evaluations")
+}
+
+model Attendance {
+  id           String           @id @default(cuid())
+  placementId  String
+  supervisorId String
+  studentId    String
+  date         DateTime         @db.Date
+  status       AttendanceStatus
+  remark       String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  supervisor User      @relation("SupervisorRecordedAttendance", fields: [supervisorId], references: [id], onDelete: Restrict)
+  student    User      @relation("StudentAttendance", fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([placementId, date])
+  @@index([placementId, status])
+  @@index([supervisorId])
+  @@index([studentId, date])
+  @@map("attendances")
+}
+
+model SupervisorEvaluation {
+  id                String           @id @default(cuid())
+  placementId       String
+  supervisorId      String
+  studentId         String
+  totalMaxScore     Float
+  totalAwardedScore Float
+  percentage        Float?
+  comment           String?          @db.Text
+  status            EvaluationStatus @default(DRAFT)
+  submittedAt       DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  supervisor User      @relation("SupervisorFinalEval", fields: [supervisorId], references: [id], onDelete: Restrict)
+  student    User      @relation("StudentFinalSupervisorEval", fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([placementId, supervisorId])
+  @@index([placementId])
+  @@index([studentId])
+  @@index([supervisorId])
+  @@map("supervisor_evaluations")
+}
+
+model SupervisorFinalReport {
+  id                  String            @id @default(cuid())
+  placementId         String            @unique
+  supervisorId        String
+  studentId           String
+  completionSummary   String            @db.Text
+  tasksOverview       String?           @db.Text
+  attendanceOverview  String?           @db.Text
+  strengths           String?           @db.Text
+  areasForImprovement String?           @db.Text
+  recommendation      String?           @db.Text
+  status              FinalReportStatus @default(DRAFT)
+  submittedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  supervisor User      @relation("SupervisorAuthoredFinalReport", fields: [supervisorId], references: [id], onDelete: Restrict)
+  student    User      @relation("StudentSupervisorFinalReport", fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([supervisorId])
+  @@index([status])
+  @@map("supervisor_final_reports")
+}
+
+model SupervisionVisit {
+  id                   String                 @id @default(cuid())
+  placementId          String
+  studentId            String
+  mentorId             String
+  supervisorId         String
+  scheduledAt          DateTime
+  purpose              String
+  location             String
+  status               SupervisionVisitStatus @default(SCHEDULED)
+  supervisorNote       String?
+  proposedRescheduleAt DateTime?
+  respondedAt          DateTime?
+  observations         String?                @db.Text
+  recommendations      String?                @db.Text
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student    User      @relation("StudentSupervisionVisits", fields: [studentId], references: [id], onDelete: Restrict)
+  mentor     User      @relation("MentorSupervisionVisits", fields: [mentorId], references: [id], onDelete: Restrict)
+  supervisor User      @relation("SupervisorSupervisionVisits", fields: [supervisorId], references: [id], onDelete: Restrict)
+
+  @@index([placementId])
+  @@index([supervisorId, status])
+  @@index([mentorId, scheduledAt])
+  @@index([studentId])
+  @@map("supervision_visits")
+}
+
+model Conversation {
+  id               String          @id @default(cuid())
+  placementId      String?
+  participantOneId String
+  participantTwoId String
+  lastMessageAt    DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  placement      Placement?      @relation(fields: [placementId], references: [id], onDelete: SetNull)
+  participantOne User            @relation("ConversationParticipantOne", fields: [participantOneId], references: [id], onDelete: Cascade)
+  participantTwo User            @relation("ConversationParticipantTwo", fields: [participantTwoId], references: [id], onDelete: Cascade)
+  messages       DirectMessage[]
+
+  @@unique([participantOneId, participantTwoId, placementId])
+  @@index([participantOneId])
+  @@index([participantTwoId])
+  @@map("conversations")
+}
+
+model DirectMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String       @db.Text
+  isRead         Boolean      @default(false)
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("SentDirectMessages", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("direct_messages")
 }
