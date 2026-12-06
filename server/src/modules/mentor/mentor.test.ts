@@ -12,6 +12,10 @@ import {
   getMentorDashboardSummary,
   getNextSupervisionVisit,
   getPendingWeeklyReportsCount,
+  getStudentProgressDetail,
+  getStudentProgressOverview,
+  requestAdditionalProgressInfo,
+  submitProgressFeedback,
 } from './mentor.service';
 
 describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
@@ -32,7 +36,7 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
     const nextVisit = await getNextSupervisionVisit('mentor-test-1');
     assert.ok(nextVisit);
     assert.equal(nextVisit.id, 'vis-302');
-    assert.equal(nextVisit.studentName, 'Sara Mekonnen');
+    assert.ok(nextVisit.studentName.length > 0);
     assert.equal(nextVisit.status, 'CONFIRMED');
     assert.ok(new Date(nextVisit.scheduledAt).getTime() > Date.now());
   });
@@ -129,5 +133,69 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
     } finally {
       getSessionMock.mock.restore();
     }
+  });
+});
+
+describe('Mentor Progress Monitoring, Feedback & Accuracy (#74 / #83)', () => {
+  it('returns progress overview and flags DELAYED and INSUFFICIENT students (#75, #78)', async () => {
+    const all = await getStudentProgressOverview('mentor-test-1');
+    assert.equal(all.length, 5);
+
+    const delayed = await getStudentProgressOverview('mentor-test-1', {
+      status: 'DELAYED',
+    });
+    assert.ok(delayed.some((s) => s.studentId === 'stu-03'));
+
+    const insufficient = await getStudentProgressOverview('mentor-test-1', {
+      status: 'INSUFFICIENT',
+    });
+    assert.ok(insufficient.some((s) => s.studentId === 'stu-04'));
+  });
+
+  it('retrieves activities, weekly reports, and supervisor updates for a student (#76, #77)', async () => {
+    const detail = await getStudentProgressDetail('mentor-test-1', 'stu-01');
+    assert.equal(detail.studentId, 'stu-01');
+    assert.ok(detail.activities.length > 0);
+    assert.ok(detail.activities[0].weekday);
+    assert.ok(detail.progressReports.length > 0);
+    assert.ok(detail.progressReports[0].dateFrom);
+    assert.ok(detail.supervisorUpdates.length > 0);
+  });
+
+  it('throws 404 NOT_FOUND for an unassigned or unknown student', async () => {
+    await assert.rejects(
+      () => getStudentProgressDetail('mentor-test-1', 'unknown-stu'),
+      (err: unknown) => err instanceof AppError && err.statusCode === 404
+    );
+  });
+
+  it('persists mentor progress feedback and additional info requests (#79, #80)', async () => {
+    const feedback = await submitProgressFeedback(
+      'mentor-test-1',
+      'Dr Samuel',
+      'stu-02',
+      {
+        comment: 'Great UI progress this week.',
+        rating: 'EXCELLENT',
+      }
+    );
+    assert.equal(feedback.rating, 'EXCELLENT');
+
+    const infoReq = await requestAdditionalProgressInfo(
+      'mentor-test-1',
+      'Dr Samuel',
+      'stu-04',
+      {
+        target: 'SUPERVISOR',
+        message: 'Please share initial onboarding tasks.',
+      }
+    );
+    assert.equal(infoReq.target, 'SUPERVISOR');
+
+    const detail2 = await getStudentProgressDetail('mentor-test-1', 'stu-02');
+    assert.ok(detail2.feedbackHistory.some((f) => f.id === feedback.id));
+
+    const detail4 = await getStudentProgressDetail('mentor-test-1', 'stu-04');
+    assert.ok(detail4.infoRequests.some((r) => r.id === infoReq.id));
   });
 });

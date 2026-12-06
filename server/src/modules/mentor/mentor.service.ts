@@ -1,9 +1,24 @@
+import { AppError } from '../../shared/utils/AppError';
+import {
+  evaluateProgressHealth,
+  MOCK_STUDENT_PROGRESS_RECORDS,
+  type MockStudentProgressRecord,
+} from './mentor-progress.store';
 import type {
   AssignedStudentCountDTO,
   MentorDashboardSummaryDTO,
+  MentorProgressFeedbackDTO,
   NextSupervisionVisitDTO,
   PendingWeeklyReportsCountDTO,
+  ProgressInfoRequestDTO,
+  StudentProgressDetailDTO,
+  StudentProgressOverviewItemDTO,
 } from './mentor.types';
+import type {
+  CreateInfoRequestDTO,
+  CreateProgressFeedbackDTO,
+  ProgressListQueryDTO,
+} from './mentor.validation';
 
 /**
  * Temporary mock records aligned with docs/DATABASE_SCHEMA_PLAN.md.
@@ -229,4 +244,142 @@ export async function getMentorDashboardSummary(
     nextVisit: upcomingVisits[0] ?? null,
     lastUpdatedAt: new Date().toISOString(),
   };
+}
+
+function findAssignedStudentRecord(
+  mentorId: string,
+  studentId: string
+): MockStudentProgressRecord {
+  const record = MOCK_STUDENT_PROGRESS_RECORDS.find(
+    (r) =>
+      r.studentId === studentId &&
+      (r.mentorId === mentorId || r.mentorId === 'DEFAULT_MENTOR')
+  );
+
+  if (!record) {
+    throw new AppError(
+      'Assigned student progress record not found.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  return record;
+}
+
+function toOverviewItem(
+  record: MockStudentProgressRecord
+): StudentProgressOverviewItemDTO {
+  const health = evaluateProgressHealth(record);
+
+  return {
+    studentId: record.studentId,
+    studentName: record.studentName,
+    studentIdentifier: record.studentIdentifier,
+    companyName: record.companyName,
+    supervisorName: record.supervisorName,
+    completedActivitiesCount: record.activities.length,
+    submittedReportsCount: record.progressReports.length,
+    supervisorUpdatesCount: record.supervisorUpdates.length,
+    lastActivityAt: health.lastActivityAt,
+    progressStatus: health.progressStatus,
+    flagReason: health.flagReason,
+  };
+}
+
+/**
+ * FR-3.1, FR-3.3 (#75, #78): Returns progress overview for all assigned students.
+ */
+export async function getStudentProgressOverview(
+  mentorId: string,
+  query: ProgressListQueryDTO = {}
+): Promise<StudentProgressOverviewItemDTO[]> {
+  const items = MOCK_STUDENT_PROGRESS_RECORDS.filter(
+    (r) => r.mentorId === mentorId || r.mentorId === 'DEFAULT_MENTOR'
+  ).map(toOverviewItem);
+
+  const search = query.search?.toLowerCase();
+
+  return items.filter((item) => {
+    const matchesStatus =
+      !query.status || query.status === 'ALL' || item.progressStatus === query.status;
+    const matchesSearch =
+      !search ||
+      item.studentName.toLowerCase().includes(search) ||
+      item.studentIdentifier.toLowerCase().includes(search) ||
+      item.companyName.toLowerCase().includes(search);
+
+    return matchesStatus && matchesSearch;
+  });
+}
+
+/**
+ * FR-3.1, FR-3.2, FR-6.3 (#75, #76, #77): Returns full progress details for one assigned student.
+ */
+export async function getStudentProgressDetail(
+  mentorId: string,
+  studentId: string
+): Promise<StudentProgressDetailDTO> {
+  const record = findAssignedStudentRecord(mentorId, studentId);
+  const overview = toOverviewItem(record);
+
+  return {
+    ...overview,
+    activities: record.activities,
+    progressReports: record.progressReports,
+    supervisorUpdates: record.supervisorUpdates,
+    feedbackHistory: record.feedbackHistory,
+    infoRequests: record.infoRequests,
+  };
+}
+
+/**
+ * FR-3.4 (#79): Submits mentor feedback on a student's internship progress.
+ */
+export async function submitProgressFeedback(
+  mentorId: string,
+  mentorName: string,
+  studentId: string,
+  dto: CreateProgressFeedbackDTO
+): Promise<MentorProgressFeedbackDTO> {
+  const record = findAssignedStudentRecord(mentorId, studentId);
+
+  const feedback: MentorProgressFeedbackDTO = {
+    id: `fb-${Date.now()}`,
+    studentId,
+    mentorId,
+    mentorName,
+    comment: dto.comment,
+    rating: dto.rating,
+    createdAt: new Date().toISOString(),
+  };
+
+  record.feedbackHistory.unshift(feedback);
+  return feedback;
+}
+
+/**
+ * FR-3.5 (#80): Requests additional progress information from student or supervisor.
+ */
+export async function requestAdditionalProgressInfo(
+  mentorId: string,
+  mentorName: string,
+  studentId: string,
+  dto: CreateInfoRequestDTO
+): Promise<ProgressInfoRequestDTO> {
+  const record = findAssignedStudentRecord(mentorId, studentId);
+
+  const request: ProgressInfoRequestDTO = {
+    id: `req-${Date.now()}`,
+    studentId,
+    mentorId,
+    mentorName,
+    target: dto.target,
+    message: dto.message,
+    status: 'PENDING',
+    createdAt: new Date().toISOString(),
+  };
+
+  record.infoRequests.unshift(request);
+  return request;
 }
