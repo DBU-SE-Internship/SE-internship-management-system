@@ -4,6 +4,30 @@ import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
 import {
+  createCapacityHandler,
+  deleteMyCapacityDraftHandler,
+  getMyCapacityByIdHandler,
+  getMyCapacityHistoryHandler,
+  listApprovedCapacitiesHandler,
+  listDepartmentHeadReviewCapacitiesHandler,
+  listMyCapacitiesHandler,
+  listPendingReviewCapacitiesHandler,
+  resubmitMyCapacityHandler,
+  reviewCapacityHandler,
+  submitMyCapacityHandler,
+  updateMyCapacityDraftHandler,
+} from './capacity.controller';
+import {
+  capacityIdParamsSchema,
+  createCapacitySchema,
+  listApprovedCapacitiesQuerySchema,
+  listCapacitiesQuerySchema,
+  listReviewCapacitiesQuerySchema,
+  resubmitCapacitySchema,
+  reviewCapacitySchema,
+  updateCapacityDraftSchema,
+} from './capacity.validation';
+import {
   checkInternshipAccessHandler,
   completeMyCompanyProfileHandler,
   getCompanyOnboardingStatusHandler,
@@ -82,6 +106,143 @@ router.get(
   requireRole([ROLES.COMPANY_REP]),
   requireVerifiedCompanyAccess,
   checkInternshipAccessHandler
+);
+
+// ---------------------------------------------------------------------------
+// Company Representative Capacity Announcements (Verified Companies Only)
+// ---------------------------------------------------------------------------
+
+router.post(
+  '/me/capacities',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ body: createCapacitySchema }),
+  createCapacityHandler
+);
+
+router.get(
+  '/me/capacities',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: listCapacitiesQuerySchema }),
+  listMyCapacitiesHandler
+);
+
+router.get(
+  '/me/capacities/:capacityId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: capacityIdParamsSchema }),
+  getMyCapacityByIdHandler
+);
+
+router.patch(
+  '/me/capacities/:capacityId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: updateCapacityDraftSchema,
+  }),
+  updateMyCapacityDraftHandler
+);
+
+router.delete(
+  '/me/capacities/:capacityId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: capacityIdParamsSchema }),
+  deleteMyCapacityDraftHandler
+);
+
+router.post(
+  '/me/capacities/:capacityId/submit',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: capacityIdParamsSchema }),
+  submitMyCapacityHandler
+);
+
+router.post(
+  '/me/capacities/:capacityId/resubmit',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: resubmitCapacitySchema,
+  }),
+  resubmitMyCapacityHandler
+);
+
+router.get(
+  '/me/capacities/:capacityId/history',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: capacityIdParamsSchema }),
+  getMyCapacityHistoryHandler
+);
+
+// ---------------------------------------------------------------------------
+// Student-Facing Approved Capacity Announcements (#369 — INSIDER Portal)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/approved-capacities',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.STUDENT, ROLES.DEPARTMENT_HEAD, ROLES.MENTOR]),
+  validate({ query: listApprovedCapacitiesQuerySchema }),
+  listApprovedCapacitiesHandler
+);
+
+// ---------------------------------------------------------------------------
+// Department Head Capacity Review Workflow (#366 — INSIDER Portal)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/capacities/pending',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({ query: listReviewCapacitiesQuerySchema }),
+  listPendingReviewCapacitiesHandler
+);
+
+router.get(
+  '/capacities',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({ query: listReviewCapacitiesQuerySchema }),
+  listDepartmentHeadReviewCapacitiesHandler
+);
+
+router.patch(
+  '/capacities/:capacityId/review',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({
+    params: capacityIdParamsSchema,
+    body: reviewCapacitySchema,
+  }),
+  reviewCapacityHandler
 );
 
 // ---------------------------------------------------------------------------
