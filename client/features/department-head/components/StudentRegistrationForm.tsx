@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
 import { BatchYearPicker } from './BatchYearPicker';
+import { PhoneNumberInput } from './PhoneNumberInput';
 import {
   InlineRegistrationBanner,
   RegisterMoreToggle,
@@ -79,8 +80,6 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       cgpa: '',
     },
   });
-
-  const phoneField = register('phoneNumber');
 
   async function onSubmit(values: StudentFormValues) {
     setServerError(null);
@@ -196,23 +195,10 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           error={errors.gender?.message}
           {...register('gender')}
         />
-        <Input
-          label="Phone Number"
-          type="tel"
-          inputMode="tel"
-          maxLength={13}
+        <PhoneNumberInput
           placeholder="+2519... (optional)"
-          hint="Optional. Valid formats: +2519..., +2517..., 09..., or 07..."
           error={errors.phoneNumber?.message}
-          {...phoneField}
-          onChange={(e) => {
-            const raw = e.target.value;
-            const sanitized = raw.startsWith('+')
-              ? '+' + raw.slice(1).replace(/\D/g, '')
-              : raw.replace(/\D/g, '');
-            e.target.value = sanitized;
-            void phoneField.onChange(e);
-          }}
+          {...register('phoneNumber')}
         />
         <Input
           label="CGPA"

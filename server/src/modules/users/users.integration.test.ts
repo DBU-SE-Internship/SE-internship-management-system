@@ -417,6 +417,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         body: JSON.stringify({
           title: 'Prof',
           firstName: 'Mass',
+          middleName: 'Middle',
           lastName: 'Test',
           email: massEmail,
           role: ROLES.DEPARTMENT_HEAD,

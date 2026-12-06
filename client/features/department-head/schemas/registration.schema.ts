@@ -2,6 +2,15 @@ import { z } from 'zod';
 
 const ETHIOPIAN_PHONE_REGEX = /^(\+251|0)[79]\d{8}$/;
 
+const optionalEthiopianPhoneSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === '' || ETHIOPIAN_PHONE_REGEX.test(val),
+    'Enter a valid Ethiopian phone number starting with +2519, +2517, 09, or 07'
+  )
+  .optional();
+
 const optionalPhoneSchema = z
   .string()
   .trim()
@@ -70,14 +79,7 @@ export const registerStudentSchema = z.object({
     .min(1, 'Email address is required')
     .max(254, 'Email address is too long')
     .email('Enter a valid email address'),
-  phoneNumber: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === '' || ETHIOPIAN_PHONE_REGEX.test(val),
-      'Enter a valid Ethiopian phone number starting with +2519, +2517, 09, or 07'
-    )
-    .optional(),
+  phoneNumber: optionalEthiopianPhoneSchema,
   department: z.enum(['SE', 'CS', 'DS', 'IS', 'IT'], {
     message: 'Department is required',
   }),
@@ -117,7 +119,11 @@ export const registerMentorSchema = z.object({
     .trim()
     .min(1, 'First name is required')
     .max(100, 'First name is too long'),
-  middleName: z.string().trim().max(100, 'Middle name is too long').optional(),
+  middleName: z
+    .string()
+    .trim()
+    .min(1, 'Middle name is required')
+    .max(100, 'Middle name is too long'),
   lastName: z
     .string()
     .trim()
@@ -129,7 +135,7 @@ export const registerMentorSchema = z.object({
     .min(1, 'Email address is required')
     .max(254, 'Email address is too long')
     .email('Enter a valid email address'),
-  phoneNumber: optionalPhoneSchema,
+  phoneNumber: optionalEthiopianPhoneSchema,
 });
 
 export const registerCompanySchema = z.object({

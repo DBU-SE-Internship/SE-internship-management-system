@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { PhoneNumberInput } from './PhoneNumberInput';
 import {
   InlineRegistrationBanner,
   RegisterMoreToggle,
@@ -59,7 +60,7 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
       const result = await provisionMentor({
         title: values.title,
         firstName: values.firstName,
-        middleName: values.middleName || undefined,
+        middleName: values.middleName,
         lastName: values.lastName,
         email: values.email.toLowerCase(),
         phoneNumber: values.phoneNumber || undefined,
@@ -120,20 +121,21 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
         />
         <Input
           label="First Name"
-          placeholder="e.g. Girma"
+          placeholder="Girma"
           required
           error={errors.firstName?.message}
           {...register('firstName')}
         />
         <Input
           label="Middle Name"
-          placeholder="e.g. Tadesse (optional)"
+          placeholder="Tadesse"
+          required
           error={errors.middleName?.message}
           {...register('middleName')}
         />
         <Input
           label="Last Name"
-          placeholder="e.g. Alemu"
+          placeholder="Alemu"
           required
           error={errors.lastName?.message}
           {...register('lastName')}
@@ -146,10 +148,8 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
           error={errors.email?.message}
           {...register('email')}
         />
-        <Input
-          label="Phone Number"
-          type="tel"
-          placeholder="+251 9XX XXX XXX (optional)"
+        <PhoneNumberInput
+          placeholder="+2519..."
           error={errors.phoneNumber?.message}
           {...register('phoneNumber')}
         />

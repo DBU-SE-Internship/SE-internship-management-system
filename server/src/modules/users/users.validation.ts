@@ -100,11 +100,10 @@ export const registerMentorSchema = z.object({
     .min(1, 'First name is required')
     .max(100, 'First name is too long'),
   middleName: z
-    .string()
+    .string({ required_error: 'Middle name is required' })
     .trim()
-    .max(100, 'Middle name is too long')
-    .optional()
-    .transform((val) => val || undefined),
+    .min(1, 'Middle name is required')
+    .max(100, 'Middle name is too long'),
   lastName: z
     .string()
     .trim()
