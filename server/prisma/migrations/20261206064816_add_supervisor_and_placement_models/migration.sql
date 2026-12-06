@@ -1,7 +1,4 @@
 -- CreateEnum
-CREATE TYPE "PlacementStatus" AS ENUM ('ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED');
-
--- CreateEnum
 CREATE TYPE "SupervisorTaskType" AS ENUM ('TASK', 'PROJECT');
 
 -- CreateEnum
@@ -21,23 +18,6 @@ CREATE TYPE "FinalReportStatus" AS ENUM ('DRAFT', 'SUBMITTED');
 
 -- CreateEnum
 CREATE TYPE "SupervisionVisitStatus" AS ENUM ('SCHEDULED', 'CONFIRMED', 'RESCHEDULE_REQUESTED', 'COMPLETED', 'CANCELLED');
-
--- CreateTable
-CREATE TABLE "placements" (
-    "id" TEXT NOT NULL,
-    "studentId" TEXT NOT NULL,
-    "companyId" TEXT NOT NULL,
-    "mentorId" TEXT,
-    "supervisorId" TEXT,
-    "academicYear" TEXT NOT NULL,
-    "startDate" TIMESTAMP(3) NOT NULL,
-    "endDate" TIMESTAMP(3) NOT NULL,
-    "status" "PlacementStatus" NOT NULL DEFAULT 'ASSIGNED',
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "placements_pkey" PRIMARY KEY ("id")
-);
 
 -- CreateTable
 CREATE TABLE "supervisor_projects" (
@@ -215,21 +195,6 @@ CREATE TABLE "direct_messages" (
 );
 
 -- CreateIndex
-CREATE INDEX "placements_studentId_idx" ON "placements"("studentId");
-
--- CreateIndex
-CREATE INDEX "placements_companyId_idx" ON "placements"("companyId");
-
--- CreateIndex
-CREATE INDEX "placements_mentorId_idx" ON "placements"("mentorId");
-
--- CreateIndex
-CREATE INDEX "placements_supervisorId_idx" ON "placements"("supervisorId");
-
--- CreateIndex
-CREATE INDEX "placements_status_idx" ON "placements"("status");
-
--- CreateIndex
 CREATE INDEX "supervisor_projects_supervisorId_idx" ON "supervisor_projects"("supervisorId");
 
 -- CreateIndex
@@ -324,18 +289,6 @@ CREATE INDEX "direct_messages_conversationId_createdAt_idx" ON "direct_messages"
 
 -- CreateIndex
 CREATE INDEX "direct_messages_senderId_idx" ON "direct_messages"("senderId");
-
--- AddForeignKey
-ALTER TABLE "placements" ADD CONSTRAINT "placements_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "placements" ADD CONSTRAINT "placements_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "placements" ADD CONSTRAINT "placements_mentorId_fkey" FOREIGN KEY ("mentorId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "placements" ADD CONSTRAINT "placements_supervisorId_fkey" FOREIGN KEY ("supervisorId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "supervisor_projects" ADD CONSTRAINT "supervisor_projects_supervisorId_fkey" FOREIGN KEY ("supervisorId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
