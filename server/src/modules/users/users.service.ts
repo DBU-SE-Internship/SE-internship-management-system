@@ -117,6 +117,7 @@ export async function provisionStudent(
         program: dto.program,
         batch: dto.batch,
         enrollmentStatus: dto.enrollmentStatus,
+        cgpa: dto.cgpa,
       },
     });
 

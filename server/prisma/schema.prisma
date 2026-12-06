@@ -278,6 +278,7 @@ model StudentProfile {
   program          Program
   batch            String // e.g. 2015, 2016
   enrollmentStatus EnrollmentStatus @default(ACTIVE)
+  cgpa             Float?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 

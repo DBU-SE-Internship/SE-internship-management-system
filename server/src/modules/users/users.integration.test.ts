@@ -98,6 +98,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         program: 'REGULAR',
         batch: '2022',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.75,
       }),
     });
 
@@ -125,6 +126,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         program: 'REGULAR',
         batch: '2022',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.75,
       }),
     });
 
@@ -152,6 +154,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     assert.equal(profile.firstName, 'Abebe');
     assert.equal(profile.middleName, 'Kebede');
     assert.equal(profile.lastName, 'Tadesse');
+    assert.equal(profile.cgpa, 3.75);
   });
 
   it('rejects duplicate student email with 409 CONFLICT', async () => {
@@ -164,12 +167,15 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
       body: JSON.stringify({
         studentId: 'DBU9001002',
         firstName: 'Duplicate',
+        middleName: 'Kebede',
         lastName: 'Student',
+        gender: 'MALE',
         email: TEST_STUDENT_EMAIL,
         department: 'SE',
         program: 'REGULAR',
         batch: '2022',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.75,
       }),
     });
 
@@ -353,5 +359,82 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     const body = (await res.json()) as { error: { code: string } };
     assert.equal(res.status, 422);
     assert.equal(body.error.code, 'VALIDATION_ERROR');
+  });
+
+  it('rejects unsafe javascript: website URLs and oversized payloads with 422 VALIDATION_ERROR', async () => {
+    const xssRes = await fetch(`${baseUrl}/api/users/companies`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: dhCookie,
+      },
+      body: JSON.stringify({
+        companyName: 'Unsafe URL Corp',
+        industrySector: 'IT',
+        tinNumber: 'ET-TIN-UNSAFE-1',
+        city: 'Addis Ababa',
+        region: 'Addis Ababa',
+        specificAddress: 'Bole',
+        website: 'javascript:alert(1)',
+        repFirstName: 'Test',
+        repLastName: 'Rep',
+        repEmail: 'unsafe.rep@testtech.et',
+      }),
+    });
+    const xssBody = (await xssRes.json()) as { error: { code: string } };
+    assert.equal(xssRes.status, 422);
+    assert.equal(xssBody.error.code, 'VALIDATION_ERROR');
+
+    const longRes = await fetch(`${baseUrl}/api/users/mentors`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: dhCookie,
+      },
+      body: JSON.stringify({
+        title: 'Dr',
+        firstName: 'A'.repeat(150),
+        lastName: 'Alemu',
+        email: 'oversized.mentor@dbu.edu.et',
+      }),
+    });
+    const longBody = (await longRes.json()) as { error: { code: string } };
+    assert.equal(longRes.status, 422);
+    assert.equal(longBody.error.code, 'VALIDATION_ERROR');
+  });
+
+  it('strips mass-assignment fields (role, status, portalType) during provisioning', async () => {
+    const massEmail = 'test.mass.mentor@dbu.edu.et';
+    await prisma.user.deleteMany({ where: { email: massEmail } });
+
+    try {
+      const res = await fetch(`${baseUrl}/api/users/mentors`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: dhCookie,
+        },
+        body: JSON.stringify({
+          title: 'Prof',
+          firstName: 'Mass',
+          lastName: 'Test',
+          email: massEmail,
+          role: ROLES.DEPARTMENT_HEAD,
+          status: USER_STATUSES.ACTIVE,
+          portalType: PORTAL_TYPES.OUTSIDER,
+        }),
+      });
+
+      const body = (await res.json()) as {
+        success: boolean;
+        data: { role: string; status: string; portalType: string };
+      };
+      assert.equal(res.status, 201);
+      assert.equal(body.data.role, ROLES.MENTOR);
+      assert.equal(body.data.status, USER_STATUSES.PENDING_PASSWORD_CHANGE);
+      assert.equal(body.data.portalType, PORTAL_TYPES.INSIDER);
+    } finally {
+      await prisma.user.deleteMany({ where: { email: massEmail } });
+    }
   });
 });

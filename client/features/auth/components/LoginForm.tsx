@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/feedback/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,15 +21,24 @@ import { ROLE_DASHBOARD_HOME } from '@/components/layout/nav-config';
 import { useSession } from '@/lib/auth-client';
 import type { Role, UserStatus } from '@/types/auth.types';
 import { login } from '../api/auth.api';
+import { loginSchema, type LoginFormValues } from '../schemas/auth.schema';
 
 export function LoginForm() {
   const router = useRouter();
   const { data: session, isPending: isSessionLoading } = useSession();
+  const [serverError, setServerError] = useState<string | null>(null);
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
 
   // Redirect already authenticated users to their role dashboard
   useEffect(() => {
@@ -43,21 +54,12 @@ export function LoginForm() {
     }
   }, [isSessionLoading, session, router]);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setErrorMessage(null);
-
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setErrorMessage('Please enter both your email address and password.');
-      return;
-    }
-
-    setIsSubmitting(true);
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
     try {
       const response = await login({
-        email: trimmedEmail,
-        password,
+        email: values.email.toLowerCase(),
+        password: values.password,
       });
 
       // Full navigation ensures Better Auth session state & Edge proxy cookie sync immediately
@@ -65,9 +67,7 @@ export function LoginForm() {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Unable to sign in. Please try again.';
-      setErrorMessage(message);
-    } finally {
-      setIsSubmitting(false);
+      setServerError(message);
     }
   };
 
@@ -84,34 +84,32 @@ export function LoginForm() {
         </CardDescription>
       </CardHeader>
 
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <CardContent className="space-y-4">
-          {errorMessage && (
+          {serverError && (
             <Alert variant="error" title="Sign in failed">
-              {errorMessage}
+              {serverError}
             </Alert>
           )}
 
           <Input
-            name="email"
             type="email"
             label="Email Address"
             placeholder="name@dbu.edu.et or name@company.com"
             autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email?.message}
             required
+            {...register('email')}
           />
 
           <Input
-            name="password"
             type="password"
             label="Password"
             placeholder="Enter your password"
             autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            error={errors.password?.message}
             required
+            {...register('password')}
           />
 
           <div className="flex items-center justify-end">
