@@ -119,14 +119,14 @@ export function CompanyProfileWorkspace() {
             />
           ) : (
             <div className="space-y-6">
-              {verificationStatus && (
-                <PartnershipStatusCard status={verificationStatus} />
-              )}
               <CompanyProfileManagementView
                 profile={profile}
                 isSubmitting={isSubmitting}
                 onUpdate={updateProfile}
               />
+              {verificationStatus && (
+                <PartnershipStatusCard status={verificationStatus} />
+              )}
             </div>
           )}
         </div>
