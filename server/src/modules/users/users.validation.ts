@@ -81,10 +81,12 @@ export const registerStudentSchema = z.object({
     { required_error: 'Enrollment status is required' }
   ),
   cgpa: z
-    .number({ invalid_type_error: 'CGPA must be a number' })
+    .number({
+      required_error: 'CGPA is required',
+      invalid_type_error: 'CGPA must be a number',
+    })
     .min(0, 'CGPA must be between 0.00 and 4.00')
-    .max(4, 'CGPA must be between 0.00 and 4.00')
-    .optional(),
+    .max(4, 'CGPA must be between 0.00 and 4.00'),
 });
 
 export const registerMentorSchema = z.object({
