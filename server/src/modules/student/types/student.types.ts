@@ -4,7 +4,12 @@ export type ProgramType = 'REGULAR' | 'EXTENSION';
 
 export type GenderType = 'MALE' | 'FEMALE';
 
-export type EnrollmentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED';
+export type EnrollmentStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'GRADUATED'
+  | 'SUSPENDED'
+  | 'WITHDRAWN';
 
 export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 
@@ -57,16 +62,49 @@ export interface CompanyCapacityRecord {
   totalSlots: number;
   remainingSlots: number;
   criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
   status: CapacityStatus;
   approvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface UploadedResumeRecord {
+  id: string;
+  studentId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  content: Buffer;
+  uploadedAt: string;
+}
+
+export interface UploadedResumeDTO {
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface PlacementApplicationRecord {
   id: string;
   studentId: string;
   capacityId: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
   coverNote: string | null;
   status: ApplicationStatus;
   reviewedById: string | null;
@@ -86,6 +124,62 @@ export interface PlacementRecord {
   startDate: string;
   endDate: string;
   status: PlacementStatus;
+  assignmentLetterUrl?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssignedSupervisorRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentorRecord {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface PlacementCompanySummaryDTO {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  website: string | null;
+}
+
+export interface AssignedSupervisorDTO {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentorDTO {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface StudentPlacementDTO {
+  id: string;
+  studentId: string;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  assignmentLetterUrl: string;
+  company: PlacementCompanySummaryDTO;
+  supervisor: AssignedSupervisorDTO | null;
+  mentor: AssignedMentorDTO | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -103,6 +197,11 @@ export interface AvailableCompanyCapacityDTO {
   totalSlots: number;
   remainingSlots: number;
   criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
   status: CapacityStatus;
   approvedAt: string | null;
   createdAt: string;
@@ -131,6 +230,7 @@ export interface StudentEligibilityDTO {
   enrollmentStatus: EnrollmentStatus;
   academicYear: string;
   cgpa: number | null;
+  skills: string[];
   isEligible: boolean;
   accountStatus: string;
   hasActivePlacement: boolean;
@@ -147,6 +247,16 @@ export interface StudentApplicationDTO {
   industrySector: string;
   address: string;
   academicYear: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
   coverNote: string | null;
   status: ApplicationStatus;
   reviewNote: string | null;

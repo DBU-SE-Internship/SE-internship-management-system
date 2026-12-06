@@ -6,17 +6,21 @@ import {
   getAvailableCompanyCapacityById,
   getAvailableCompanyFilters,
   getStudentApplicationById,
+  getStudentResumeById,
   listAvailableCompanyCapacities,
   listStudentApplications,
+  saveStudentDocument,
   submitStudentApplication,
   withdrawStudentApplication,
 } from '../services/company-application.service';
 import {
   applicationFilterQuerySchema,
   companySearchQuerySchema,
+  submitApplicationSchema,
   type ApplicationIdParamDTO,
   type CapacityIdParamDTO,
-  type SubmitApplicationDTO,
+  type DocumentIdParamDTO,
+  type ResumeIdParamDTO,
 } from '../validations/company-application.validation';
 
 function requireAuthenticatedUser(req: Request) {
@@ -70,14 +74,14 @@ export function getAvailableCompanyByIdHandler(
   }
 }
 
-export function getStudentEligibilityHandler(
+export async function getStudentEligibilityHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
-    const eligibility = evaluateStudentEligibility(user);
+    const eligibility = await evaluateStudentEligibility(user);
     ApiResponse.success(res, eligibility);
   } catch (error) {
     next(error);
@@ -114,15 +118,92 @@ export function getStudentApplicationByIdHandler(
   }
 }
 
-export function submitApplicationHandler(
+export function uploadStudentResumeHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  uploadStudentAttachment(req, res, next, '/api/student/resumes/', 'Resume uploaded successfully.');
+}
+
+export function uploadStudentDocumentHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  uploadStudentAttachment(
+    req,
+    res,
+    next,
+    '/api/student/documents/',
+    'Supporting document uploaded successfully.'
+  );
+}
+
+function uploadStudentAttachment(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+  urlPrefix: '/api/student/resumes/' | '/api/student/documents/',
+  successMessage: string
+): void {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const headerFileName = req.headers['x-file-name'];
+    const rawName =
+      typeof headerFileName === 'string'
+        ? decodeURIComponent(headerFileName)
+        : 'document.pdf';
+    const contentType =
+      typeof req.headers['content-type'] === 'string'
+        ? req.headers['content-type']
+        : '';
+
+    const fileBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const uploaded = saveStudentDocument(
+      user.id,
+      rawName,
+      contentType,
+      fileBuffer,
+      urlPrefix
+    );
+
+    ApiResponse.created(res, uploaded, successMessage);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function downloadStudentResumeHandler(
   req: Request,
   res: Response,
   next: NextFunction
 ): void {
   try {
     const user = requireAuthenticatedUser(req);
-    const payload = req.body as SubmitApplicationDTO;
-    const application = submitStudentApplication(user, payload);
+    const params = req.params as Partial<ResumeIdParamDTO & DocumentIdParamDTO>;
+    const docId = params.documentId || params.resumeId || '';
+    const record = getStudentResumeById(user.id, docId);
+    res.setHeader('Content-Type', record.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${record.originalName}"`
+    );
+    res.status(200).send(record.content);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function submitApplicationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const payload = submitApplicationSchema.parse(req.body);
+    const application = await submitStudentApplication(user, payload);
     ApiResponse.created(
       res,
       application,

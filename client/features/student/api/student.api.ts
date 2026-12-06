@@ -8,8 +8,14 @@ import type {
   CompanySearchFilters,
   StudentApplicationItem,
   StudentEligibility,
+  StudentPlacementDetails,
   SubmitApplicationPayload,
+  UploadedResumeResult,
 } from '../types/student.types';
+
+export const STUDENT_API_ORIGIN = (
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
+).replace(/\/api$/, '');
 
 function buildQueryString(filters: CompanySearchFilters): string {
   const params = new URLSearchParams();
@@ -63,6 +69,33 @@ export async function fetchStudentApplications(
   return response.data;
 }
 
+async function uploadStudentAttachment(
+  endpoint: '/student/resumes' | '/student/documents',
+  file: File
+): Promise<UploadedResumeResult> {
+  const response = await apiClient<UploadedResumeResult>(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+  return response.data;
+}
+
+export async function uploadStudentResume(
+  file: File
+): Promise<UploadedResumeResult> {
+  return uploadStudentAttachment('/student/resumes', file);
+}
+
+export async function uploadStudentCertificate(
+  file: File
+): Promise<UploadedResumeResult> {
+  return uploadStudentAttachment('/student/documents', file);
+}
+
 export async function submitInternshipApplication(
   payload: SubmitApplicationPayload
 ): Promise<StudentApplicationItem> {
@@ -81,6 +114,13 @@ export async function withdrawInternshipApplication(
     {
       method: 'PATCH',
     }
+  );
+  return response.data;
+}
+
+export async function fetchStudentPlacement(): Promise<StudentPlacementDetails | null> {
+  const response = await apiClient<StudentPlacementDetails | null>(
+    '/student/placement'
   );
   return response.data;
 }

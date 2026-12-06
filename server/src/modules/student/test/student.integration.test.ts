@@ -2,11 +2,11 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { after, before, describe, it } from 'node:test';
-import app from '../../app';
-import { prisma } from '../../config/prisma';
-import { auth } from '../../lib/auth';
-import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
-import { resetStudentStoreForTests, seedStudentTestState } from './services/student-store';
+import app from '../../../app';
+import { prisma } from '../../../config/prisma';
+import { auth } from '../../../lib/auth';
+import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../../shared/constants/roles';
+import { resetStudentStoreForTests, seedStudentTestState } from '../services/student-store';
 
 let server: Server;
 let baseUrl = '';
@@ -78,11 +78,8 @@ async function createProvisionedUser(input: {
   return created.user.id;
 }
 
-async function signInAndGetCookie(
-  portalPath: '/api/portal-auth/insider/login' | '/api/portal-auth/partner/login',
-  email: string
-): Promise<string> {
-  const response = await fetch(`${baseUrl}${portalPath}`, {
+async function signInAndGetCookie(email: string): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/portal-auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: TEST_PASSWORD }),
@@ -176,26 +173,11 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       });
     });
 
-    COOKIES.studentA = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.studentA
-    );
-    COOKIES.studentB = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.studentB
-    );
-    COOKIES.studentPending = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.studentPending
-    );
-    COOKIES.deptHead = await signInAndGetCookie(
-      '/api/portal-auth/insider/login',
-      EMAILS.deptHead
-    );
-    COOKIES.companyRep = await signInAndGetCookie(
-      '/api/portal-auth/partner/login',
-      EMAILS.companyRep
-    );
+    COOKIES.studentA = await signInAndGetCookie(EMAILS.studentA);
+    COOKIES.studentB = await signInAndGetCookie(EMAILS.studentB);
+    COOKIES.studentPending = await signInAndGetCookie(EMAILS.studentPending);
+    COOKIES.deptHead = await signInAndGetCookie(EMAILS.deptHead);
+    COOKIES.companyRep = await signInAndGetCookie(EMAILS.companyRep);
 
     // Create an active session then deactivate user to verify runtime status enforcement
     COOKIES.studentInactive = await createDirectBetterAuthCookie(EMAILS.studentInactive);
@@ -242,11 +224,12 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     const pendingEligibility = await fetch(`${baseUrl}/api/student/eligibility`, {
       headers: { Cookie: COOKIES.studentPending },
     });
-    assert.equal(pendingEligibility.status, 200);
-    const eligBody = (await pendingEligibility.json()) as {
-      data: { canApply: boolean };
-    };
-    assert.equal(eligBody.data.canApply, false);
+    assert.equal(pendingEligibility.status, 403);
+
+    const pendingCompanies = await fetch(`${baseUrl}/api/student/companies`, {
+      headers: { Cookie: COOKIES.studentPending },
+    });
+    assert.equal(pendingCompanies.status, 403);
 
     const pendingSubmit = await fetch(`${baseUrl}/api/student/applications`, {
       method: 'POST',
@@ -315,7 +298,70 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     });
     assert.equal(invalidSubmit.status, 422);
 
-    // 2. Successful application submission by Student A
+    // 2. Upload optional PDF resume (and verify invalid file type / cross-student isolation)
+    const badTypeRes = await fetch(`${baseUrl}/api/student/resumes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': 'malware.exe',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from('MZ-fake-exe'),
+    });
+    assert.equal(badTypeRes.status, 400);
+
+    const oversizedRes = await fetch(`${baseUrl}/api/student/resumes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'large.pdf',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.alloc(5 * 1024 * 1024 + 10, 0x25),
+    });
+    assert.equal(oversizedRes.status, 413);
+
+    const uploadRes = await fetch(`${baseUrl}/api/student/resumes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'shambel_cv.pdf',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from('%PDF-1.4 sample resume'),
+    });
+    assert.equal(uploadRes.status, 201);
+    const uploadBody = (await uploadRes.json()) as {
+      data: { fileUrl: string; originalName: string };
+    };
+    assert.equal(uploadBody.data.originalName, 'shambel_cv.pdf');
+
+    const otherDownloadRes = await fetch(`${baseUrl}${uploadBody.data.fileUrl}`, {
+      headers: { Cookie: COOKIES.studentB },
+    });
+    assert.equal(otherDownloadRes.status, 403);
+
+    const certUploadRes = await fetch(`${baseUrl}/api/student/documents`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'internship_certificate.pdf',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from('%PDF-1.4 internship certificate'),
+    });
+    assert.equal(certUploadRes.status, 201);
+    const certUploadBody = (await certUploadRes.json()) as {
+      data: { fileUrl: string; originalName: string };
+    };
+    assert.equal(certUploadBody.data.originalName, 'internship_certificate.pdf');
+
+    const otherCertDownloadRes = await fetch(`${baseUrl}${certUploadBody.data.fileUrl}`, {
+      headers: { Cookie: COOKIES.studentB },
+    });
+    assert.equal(otherCertDownloadRes.status, 403);
+
+    // 3. Successful application submission by Student A with skills, location, priority, resume & optional certificate
     const submitRes = await fetch(`${baseUrl}/api/student/applications`, {
       method: 'POST',
       headers: {
@@ -324,17 +370,63 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       },
       body: JSON.stringify({
         capacityId: 'cap-ethio-2026',
+        priority: 1,
+        preferredPosition: 'Full-Stack Software Intern',
+        preferredLocation: 'Addis Ababa',
+        skills: ['TypeScript', 'React', 'PostgreSQL'],
+        resumeUrl: uploadBody.data.fileUrl,
+        resumeFileName: uploadBody.data.originalName,
+        previousExperience: '3-month summer web development internship at DBU IT Center.',
+        certificateUrl: certUploadBody.data.fileUrl,
+        certificateFileName: certUploadBody.data.originalName,
         coverNote: 'Full-stack TypeScript and React experience.',
       }),
     });
     assert.equal(submitRes.status, 201);
     const submitBody = (await submitRes.json()) as {
       success: boolean;
-      data: { id: string; status: string; studentId: string };
+      data: {
+        id: string;
+        status: string;
+        studentId: string;
+        priority: number;
+        preferredLocation: string;
+        skills: string[];
+        resumeUrl: string | null;
+        previousExperience: string | null;
+        certificateUrl: string | null;
+        certificateFileName: string | null;
+      };
     };
     assert.equal(submitBody.data.status, 'PENDING');
     assert.equal(submitBody.data.studentId, IDS.studentA);
+    assert.equal(submitBody.data.priority, 1);
+    assert.equal(submitBody.data.preferredLocation, 'Addis Ababa');
+    assert.deepEqual(submitBody.data.skills, ['TypeScript', 'React', 'PostgreSQL']);
+    assert.equal(submitBody.data.resumeUrl, uploadBody.data.fileUrl);
+    assert.equal(
+      submitBody.data.previousExperience,
+      '3-month summer web development internship at DBU IT Center.'
+    );
+    assert.equal(submitBody.data.certificateUrl, certUploadBody.data.fileUrl);
+    assert.equal(submitBody.data.certificateFileName, 'internship_certificate.pdf');
     const applicationId = submitBody.data.id;
+
+    // 4. Duplicate priority #1 on another company capacity rejected with 409 Conflict
+    const dupPriorityRes = await fetch(`${baseUrl}/api/student/applications`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: COOKIES.studentA,
+      },
+      body: JSON.stringify({
+        capacityId: 'cap-cbe-2026',
+        priority: 1,
+        preferredLocation: 'Addis Ababa',
+        skills: ['TypeScript'],
+      }),
+    });
+    assert.equal(dupPriorityRes.status, 409);
 
     // 3. Duplicate application rejected with 409 Conflict
     const duplicateRes = await fetch(`${baseUrl}/api/student/applications`, {

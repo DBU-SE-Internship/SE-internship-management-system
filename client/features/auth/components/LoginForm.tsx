@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Alert } from '@/components/feedback/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,15 +17,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { ROLE_DASHBOARD_HOME } from '@/components/layout/nav-config';
 import { useSession } from '@/lib/auth-client';
-import { cn } from '@/lib/utils';
-import type { PortalType, Role, UserStatus } from '@/types/auth.types';
-import { loginWithPortal } from '../api/auth.api';
+import type { Role, UserStatus } from '@/types/auth.types';
+import { login } from '../api/auth.api';
 
-interface PortalLoginFormProps {
-  portalType: PortalType;
-}
-
-export function PortalLoginForm({ portalType }: PortalLoginFormProps) {
+export function LoginForm() {
   const router = useRouter();
   const { data: session, isPending: isSessionLoading } = useSession();
 
@@ -33,9 +29,7 @@ export function PortalLoginForm({ portalType }: PortalLoginFormProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isInsider = portalType === 'INSIDER';
-
-  // #42: Redirect already authenticated users to their role dashboard
+  // Redirect already authenticated users to their role dashboard
   useEffect(() => {
     if (isSessionLoading || !session?.user) return;
 
@@ -61,7 +55,7 @@ export function PortalLoginForm({ portalType }: PortalLoginFormProps) {
 
     setIsSubmitting(true);
     try {
-      const response = await loginWithPortal(portalType, {
+      const response = await login({
         email: trimmedEmail,
         password,
       });
@@ -78,44 +72,31 @@ export function PortalLoginForm({ portalType }: PortalLoginFormProps) {
   };
 
   return (
-    <Card
-      className={cn(
-        'w-full max-w-md border-t-4',
-        isInsider ? 'border-t-primary' : 'border-t-secondary'
-      )}
-    >
+    <Card className="w-full max-w-md border-t-4 border-t-primary">
       <CardHeader>
         <div className="mb-1">
-          <Badge variant={isInsider ? 'primary' : 'secondary'}>
-            {isInsider ? 'University Insiders' : 'Industry Partners'}
-          </Badge>
+          <Badge variant="primary">SEIMS Sign In</Badge>
         </div>
-        <CardTitle>
-          {isInsider ? 'University Portal Sign In' : 'Industry Partner Sign In'}
-        </CardTitle>
+        <CardTitle>Sign In to SEIMS</CardTitle>
         <CardDescription>
-          {isInsider
-            ? 'For Students, Academic Mentors, Department Head, and Defense Committee members.'
-            : 'For Company Representatives and Industry Workplace Supervisors.'}
+          Enter your institutional or partner credentials to access your
+          dashboard.
         </CardDescription>
       </CardHeader>
 
       <form onSubmit={handleSubmit} noValidate>
         <CardContent className="space-y-4">
           {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
+            <Alert variant="error" title="Sign in failed">
               {errorMessage}
-            </div>
+            </Alert>
           )}
 
           <Input
             name="email"
             type="email"
-            label={isInsider ? 'University Email' : 'Corporate Email'}
-            placeholder={isInsider ? 'name@dbu.edu.et' : 'name@company.com'}
+            label="Email Address"
+            placeholder="name@dbu.edu.et or name@company.com"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -146,21 +127,16 @@ export function PortalLoginForm({ portalType }: PortalLoginFormProps) {
         <CardFooter className="flex flex-col gap-3">
           <Button
             type="submit"
-            variant={isInsider ? 'primary' : 'secondary'}
+            variant="primary"
             className="w-full"
             isLoading={isSubmitting}
           >
-            {isInsider ? 'Sign In to University Portal' : 'Sign In to Partner Portal'}
+            Sign In
           </Button>
 
           <p className="text-center text-xs text-muted-foreground">
-            {isInsider ? 'Are you an industry partner?' : 'Are you a DBU member?'}{' '}
-            <Link
-              href={isInsider ? '/partner/login' : '/insider/login'}
-              className="font-medium text-primary hover:underline"
-            >
-              {isInsider ? 'Go to Partner Portal' : 'Go to University Portal'}
-            </Link>
+            Accounts are provisioned by the Department Head or Company
+            Representative.
           </p>
         </CardFooter>
       </form>

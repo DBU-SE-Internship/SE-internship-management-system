@@ -4,7 +4,12 @@ import type { PaginationParams } from '@/types/common.types';
 export type DepartmentCode = 'SE' | 'CS' | 'DS' | 'IS' | 'IT';
 export type ProgramType = 'REGULAR' | 'EXTENSION';
 export type GenderType = 'MALE' | 'FEMALE';
-export type EnrollmentStatus = 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED';
+export type EnrollmentStatus =
+  | 'ACTIVE'
+  | 'INACTIVE'
+  | 'GRADUATED'
+  | 'SUSPENDED'
+  | 'WITHDRAWN';
 export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 export type CapacityStatus = 'PUBLISHED' | 'APPROVED' | 'CLOSED';
 export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
@@ -22,6 +27,11 @@ export interface AvailableCompanyCapacityItem {
   totalSlots: number;
   remainingSlots: number;
   criteria: string;
+  availablePositions: string[];
+  benefits: string[];
+  duration: string;
+  applicationDeadline: string;
+  isPaid: boolean;
   status: CapacityStatus;
   approvedAt: string | null;
   createdAt: string;
@@ -57,6 +67,7 @@ export interface StudentEligibility {
   enrollmentStatus: EnrollmentStatus;
   academicYear: string;
   cgpa: number | null;
+  skills: string[];
   isEligible: boolean;
   accountStatus: string;
   hasActivePlacement: boolean;
@@ -64,8 +75,24 @@ export interface StudentEligibility {
   reasons: string[];
 }
 
+export interface UploadedResumeResult {
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface SubmitApplicationPayload {
   capacityId: string;
+  priority: number;
+  preferredPosition?: string;
+  preferredLocation: string;
+  skills: string[];
+  resumeUrl?: string;
+  resumeFileName?: string;
+  previousExperience?: string;
+  certificateUrl?: string;
+  certificateFileName?: string;
   coverNote?: string;
 }
 
@@ -78,6 +105,16 @@ export interface StudentApplicationItem {
   industrySector: string;
   address: string;
   academicYear: string;
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
   coverNote: string | null;
   status: ApplicationStatus;
   reviewNote: string | null;
@@ -89,4 +126,46 @@ export interface StudentApplicationItem {
 export interface CompanyListResult {
   items: AvailableCompanyCapacityItem[];
   pagination: PaginationMeta;
+}
+
+export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+
+export interface PlacementCompanySummary {
+  id: string;
+  name: string;
+  industrySector: string;
+  address: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  website: string | null;
+}
+
+export interface AssignedSupervisor {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface AssignedMentor {
+  id: string;
+  fullName: string;
+  staffId: string;
+  email: string;
+  phoneNumber: string | null;
+}
+
+export interface StudentPlacementDetails {
+  id: string;
+  studentId: string;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  status: PlacementStatus;
+  assignmentLetterUrl: string;
+  company: PlacementCompanySummary;
+  supervisor: AssignedSupervisor | null;
+  mentor: AssignedMentor | null;
+  createdAt: string;
+  updatedAt: string;
 }

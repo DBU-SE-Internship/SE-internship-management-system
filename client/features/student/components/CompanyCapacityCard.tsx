@@ -12,7 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { formatEnum } from '@/lib/utils';
+import { formatDate, formatEnum } from '@/lib/utils';
 import type { AvailableCompanyCapacityItem } from '../types/student.types';
 
 interface CompanyCapacityCardProps {
@@ -34,7 +34,12 @@ export function CompanyCapacityCard({
       <div>
         <CardHeader className="space-y-2 pb-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <Badge variant="primary">{company.industrySector}</Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="primary">{company.industrySector}</Badge>
+              <Badge variant={company.isPaid ? 'secondary' : 'outline'}>
+                {company.isPaid ? 'Paid' : 'Academic'}
+              </Badge>
+            </div>
             <Badge variant={company.remainingSlots > 2 ? 'success' : 'warning'}>
               {company.remainingSlots} / {company.totalSlots} Slots Open
             </Badge>
@@ -46,21 +51,67 @@ export function CompanyCapacityCard({
         </CardHeader>
 
         <CardContent className="space-y-3 text-sm">
-          <div className="flex items-center justify-between rounded-md bg-muted/60 px-3 py-2 text-xs">
-            <span className="text-muted-foreground">Academic Year</span>
-            <span className="font-semibold text-foreground">{company.academicYear}</span>
+          <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs">
+            <div>
+              <p className="text-muted-foreground">Duration</p>
+              <p className="font-semibold text-foreground">{company.duration}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-muted-foreground">Deadline</p>
+              <p className="font-semibold text-foreground">
+                {formatDate(company.applicationDeadline)}
+              </p>
+            </div>
           </div>
+
+          {company.availablePositions.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Available Positions
+              </p>
+              <ul className="space-y-1 text-xs text-foreground">
+                {company.availablePositions.slice(0, 3).map((position) => (
+                  <li key={position} className="flex items-start gap-1.5">
+                    <span className="text-primary" aria-hidden="true">
+                      •
+                    </span>
+                    <span>{position}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="space-y-1">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Qualification Criteria
+              Who Can Apply &amp; Criteria
             </p>
             <p className="text-xs leading-relaxed text-foreground">
               {company.criteria}
             </p>
           </div>
 
+          {company.benefits.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                What You&apos;ll Gain
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {company.benefits.slice(0, 3).map((benefit) => (
+                  <span
+                    key={benefit}
+                    className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
+                  >
+                    {benefit}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="text-xs text-muted-foreground">
+            Academic Year: <span className="font-medium text-foreground">{company.academicYear}</span>
+            {' · '}
             Contact: <span className="text-foreground">{company.contactEmail}</span>
           </div>
         </CardContent>

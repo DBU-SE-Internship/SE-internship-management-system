@@ -1,0 +1,1 @@
+export const ABSENCE_WARNING_THRESHOLD = 5;
