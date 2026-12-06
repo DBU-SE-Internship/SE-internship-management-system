@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import type {
   RegistrationSuccessPayload,
   StudentGender,
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { BatchYearPicker } from './BatchYearPicker';
 import { provisionStudent } from '../api/department-head.api';
 import {
   registerStudentSchema,
@@ -39,6 +40,8 @@ const ENROLLMENT_STATUS_OPTIONS = [
   { value: 'WITHDRAWN', label: 'Withdrawn' },
 ];
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 interface StudentRegistrationFormProps {
   onSuccess: (payload: RegistrationSuccessPayload) => void;
 }
@@ -47,6 +50,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
+    control,
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
@@ -57,15 +61,17 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       firstName: '',
       middleName: '',
       lastName: '',
-      gender: '',
+      gender: '' as unknown as StudentFormValues['gender'],
       email: '',
       phoneNumber: '',
       department: 'SE',
       program: 'REGULAR',
-      batch: '',
+      batch: String(CURRENT_YEAR),
       enrollmentStatus: 'ACTIVE',
     },
   });
+
+  const phoneField = register('phoneNumber');
 
   async function onSubmit(values: StudentFormValues) {
     setServerError(null);
@@ -73,11 +79,11 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       const result = await provisionStudent({
         studentId: values.studentId.toUpperCase(),
         firstName: values.firstName,
-        middleName: values.middleName || undefined,
+        middleName: values.middleName,
         lastName: values.lastName,
-        gender: values.gender ? (values.gender as StudentGender) : undefined,
+        gender: values.gender as StudentGender,
         email: values.email.toLowerCase(),
-        phoneNumber: values.phoneNumber || undefined,
+        phoneNumber: values.phoneNumber,
         department: values.department,
         program: values.program,
         batch: values.batch,
@@ -110,7 +116,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Student ID"
-          placeholder="e.g. DBU1601321"
+          placeholder="DBU1601321"
           required
           hint="Format: DBU followed by 7 digits"
           error={errors.studentId?.message}
@@ -126,37 +132,51 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         />
         <Input
           label="First Name"
-          placeholder="e.g. Abebe"
+          placeholder="Abebe"
           required
           error={errors.firstName?.message}
           {...register('firstName')}
         />
         <Input
           label="Middle Name"
-          placeholder="e.g. Bikila (optional)"
+          placeholder="Bikila"
+          required
           error={errors.middleName?.message}
           {...register('middleName')}
         />
         <Input
           label="Last Name"
-          placeholder="e.g. Kebede"
+          placeholder="Kebede"
           required
           error={errors.lastName?.message}
           {...register('lastName')}
         />
         <Select
           label="Gender"
+          required
           options={GENDER_OPTIONS}
-          placeholder="Select gender (optional)"
+          placeholder="Select gender"
           error={errors.gender?.message}
           {...register('gender')}
         />
         <Input
           label="Phone Number"
           type="tel"
-          placeholder="+251 9XX XXX XXX (optional)"
+          inputMode="tel"
+          required
+          maxLength={13}
+          placeholder="+2519..."
+          hint="Valid formats: +2519..., +2517..., 09..., or 07..."
           error={errors.phoneNumber?.message}
-          {...register('phoneNumber')}
+          {...phoneField}
+          onChange={(e) => {
+            const raw = e.target.value;
+            const sanitized = raw.startsWith('+')
+              ? '+' + raw.slice(1).replace(/\D/g, '')
+              : raw.replace(/\D/g, '');
+            e.target.value = sanitized;
+            void phoneField.onChange(e);
+          }}
         />
         <Select
           label="Department"
@@ -174,13 +194,18 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           error={errors.program?.message}
           {...register('program')}
         />
-        <Input
-          label="Batch"
-          placeholder="e.g. 2015"
-          required
-          hint="4-digit entry year (e.g. 2015)"
-          error={errors.batch?.message}
-          {...register('batch')}
+        <Controller
+          control={control}
+          name="batch"
+          render={({ field }) => (
+            <BatchYearPicker
+              label="Batch"
+              required
+              value={field.value}
+              onChange={field.onChange}
+              error={errors.batch?.message}
+            />
+          )}
         />
         <Select
           label="Enrollment Status"
