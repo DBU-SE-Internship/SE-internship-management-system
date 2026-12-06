@@ -98,6 +98,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         program: 'REGULAR',
         batch: '2022',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.75,
       }),
     });
 
@@ -125,6 +126,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         program: 'REGULAR',
         batch: '2022',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.75,
       }),
     });
 
@@ -152,6 +154,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     assert.equal(profile.firstName, 'Abebe');
     assert.equal(profile.middleName, 'Kebede');
     assert.equal(profile.lastName, 'Tadesse');
+    assert.equal(profile.cgpa, 3.75);
   });
 
   it('rejects duplicate student email with 409 CONFLICT', async () => {
@@ -170,6 +173,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
         program: 'REGULAR',
         batch: '2022',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.75,
       }),
     });
 
