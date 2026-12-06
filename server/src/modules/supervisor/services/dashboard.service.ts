@@ -169,6 +169,7 @@ export class SupervisorDashboardService {
         companyName: visit.companyName,
         scheduledAt: visit.scheduledAt,
         purpose: visit.purpose,
+        location: visit.location,
         status: visit.status,
       }));
 
