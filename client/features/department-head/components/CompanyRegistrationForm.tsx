@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import type { RegistrationSuccessPayload } from '../types/department-head.types';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { IndustrySectorCombobox } from './IndustrySectorCombobox';
 import { PhoneNumberInput } from './PhoneNumberInput';
 import {
   InlineRegistrationBanner,
@@ -28,6 +29,7 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
   const [lastCreated, setLastCreated] = useState<RegistrationSuccessPayload | null>(null);
 
   const {
+    control,
     register,
     handleSubmit,
     reset,
@@ -135,12 +137,18 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
             error={errors.companyName?.message}
             {...register('companyName')}
           />
-          <Input
-            label="Industry Sector"
-            placeholder="Telecommunications"
-            required
-            error={errors.industrySector?.message}
-            {...register('industrySector')}
+          <Controller
+            control={control}
+            name="industrySector"
+            render={({ field }) => (
+              <IndustrySectorCombobox
+                label="Industry Sector"
+                required
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.industrySector?.message}
+              />
+            )}
           />
           <Input
             label="TIN / Business Reg. Number"
