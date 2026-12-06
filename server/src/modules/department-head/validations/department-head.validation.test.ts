@@ -8,15 +8,21 @@ import {
   mentorWorkloadQuerySchema,
   updateMentorCapacitySchema,
   updateCapacityStatusSchema,
+  updateCompanyCapacitySchema,
   updateCompanyProfileSchema,
 } from './department-head.validation';
 
 const validCapacity = {
   title: 'Software Engineering Internship',
   description: 'Work with the engineering team on a supervised project.',
-  specialization: 'Web Development',
+  internshipType: 'ACADEMIC',
+  availablePositions: ['Frontend Developer', 'Backend Developer'],
   academicYear: '2026/27',
-  capacity: 4,
+  capacity: 5,
+  maleCapacity: 3,
+  femaleCapacity: 2,
+  minimumGpa: 4,
+  requiredSkills: ['React', 'TypeScript'],
   applicationDeadline: '2026-12-31',
   duration: '12 weeks',
   location: 'Debre Birhan',
@@ -144,15 +150,65 @@ describe('updateMentorCapacitySchema', () => {
 });
 
 describe('createCompanyCapacitySchema', () => {
-  it('accepts a complete opportunity with a positive capacity and ISO date', () => {
-    assert.equal(createCompanyCapacitySchema.safeParse(validCapacity).success, true);
+  it('accepts the new fields, a GPA of 4.0, and a matching gender capacity total', () => {
+    const result = createCompanyCapacitySchema.safeParse(validCapacity);
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.minimumGpa, 4);
+      assert.deepEqual(result.data.availablePositions, [
+        'Frontend Developer',
+        'Backend Developer',
+      ]);
+    }
   });
 
-  it('rejects zero capacity and invalid dates', () => {
+  it('defaults the internship type and optional lists for legacy opportunity payloads', () => {
+    const result = createCompanyCapacitySchema.safeParse({
+      title: validCapacity.title,
+      description: validCapacity.description,
+      specialization: 'Web Development',
+      academicYear: validCapacity.academicYear,
+      capacity: 4,
+      applicationDeadline: validCapacity.applicationDeadline,
+      duration: validCapacity.duration,
+      location: validCapacity.location,
+      action: validCapacity.action,
+    });
+
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.internshipType, 'ACADEMIC');
+      assert.deepEqual(result.data.availablePositions, []);
+      assert.deepEqual(result.data.requiredSkills, []);
+    }
+  });
+
+  it('rejects inconsistent or invalid capacity, GPA, and dates', () => {
     assert.equal(
       createCompanyCapacitySchema.safeParse({
         ...validCapacity,
         capacity: 0,
+      }).success,
+      false
+    );
+    assert.equal(
+      createCompanyCapacitySchema.safeParse({
+        ...validCapacity,
+        capacity: 6,
+      }).success,
+      false
+    );
+    assert.equal(
+      createCompanyCapacitySchema.safeParse({
+        ...validCapacity,
+        maleCapacity: -1,
+      }).success,
+      false
+    );
+    assert.equal(
+      createCompanyCapacitySchema.safeParse({
+        ...validCapacity,
+        minimumGpa: 4.1,
       }).success,
       false
     );
@@ -167,6 +223,63 @@ describe('createCompanyCapacitySchema', () => {
       createCompanyCapacitySchema.safeParse({
         ...validCapacity,
         applicationDeadline: '2020-01-01',
+      }).success,
+      false
+    );
+  });
+});
+
+describe('updateCompanyCapacitySchema', () => {
+  const updateFields = {
+    title: validCapacity.title,
+    description: validCapacity.description,
+    academicYear: validCapacity.academicYear,
+    capacity: 5,
+    applicationDeadline: validCapacity.applicationDeadline,
+    duration: validCapacity.duration,
+    location: validCapacity.location,
+  };
+
+  it('accepts a matching updated gender capacity breakdown', () => {
+    assert.equal(
+      updateCompanyCapacitySchema.safeParse({
+        ...updateFields,
+        maleCapacity: 3,
+        femaleCapacity: 2,
+        internshipType: 'PAID',
+        availablePositions: ['Mobile Developer'],
+        minimumGpa: 4,
+        requiredSkills: ['React Native'],
+      }).success,
+      true
+    );
+  });
+
+  it('allows legacy opportunities without a gender breakdown but rejects a partial one', () => {
+    assert.equal(
+      updateCompanyCapacitySchema.safeParse({
+        ...updateFields,
+        maleCapacity: null,
+        femaleCapacity: null,
+      }).success,
+      true
+    );
+    assert.equal(
+      updateCompanyCapacitySchema.safeParse({
+        ...updateFields,
+        maleCapacity: 5,
+        femaleCapacity: null,
+      }).success,
+      false
+    );
+  });
+
+  it('rejects updated gender capacities that do not match the total', () => {
+    assert.equal(
+      updateCompanyCapacitySchema.safeParse({
+        ...updateFields,
+        maleCapacity: 3,
+        femaleCapacity: 1,
       }).success,
       false
     );

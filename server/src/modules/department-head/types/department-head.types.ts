@@ -12,6 +12,7 @@ export type CapacityStatus =
   | 'APPROVED'
   | 'REVISION_REQUESTED'
   | 'CLOSED';
+export type InternshipType = 'ACADEMIC' | 'PAID';
 export type PlacementStatus = PrismaPlacementStatus;
 export type CapacityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
 
@@ -186,9 +187,15 @@ export interface UpdateCompanyProfileDTO {
 export interface CreateCompanyCapacityDTO {
   title: string;
   description: string;
-  specialization: string;
+  specialization?: string;
+  internshipType: InternshipType;
+  availablePositions: string[];
   academicYear: string;
   capacity: number;
+  maleCapacity?: number;
+  femaleCapacity?: number;
+  minimumGpa?: number | null;
+  requiredSkills: string[];
   applicationDeadline: string;
   duration: string;
   location: string;
@@ -210,9 +217,15 @@ export interface UpdateCapacityStatusDTO {
 export interface UpdateCompanyCapacityDTO {
   title: string;
   description: string;
-  specialization: string;
+  specialization?: string;
+  internshipType?: InternshipType;
+  availablePositions?: string[];
   academicYear: string;
   capacity: number;
+  maleCapacity?: number | null;
+  femaleCapacity?: number | null;
+  minimumGpa?: number | null;
+  requiredSkills?: string[];
   applicationDeadline: string;
   duration: string;
   location: string;
@@ -246,9 +259,15 @@ export interface CompanyCapacityDTO {
   title: string;
   description: string;
   specialization: string;
+  internshipType: InternshipType;
+  availablePositions: string[];
   academicYear: string;
   capacity: number;
   remainingSlots: number;
+  maleCapacity: number | null;
+  femaleCapacity: number | null;
+  minimumGpa: number | null;
+  requiredSkills: string[];
   criteria: string;
   applicationDeadline: string;
   duration: string;
