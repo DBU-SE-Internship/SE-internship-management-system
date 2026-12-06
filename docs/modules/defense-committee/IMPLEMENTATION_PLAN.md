@@ -1,54 +1,64 @@
 # Defense Committee Module — Phased Implementation Plan
 
 > **Module:** `defense-committee`  
-> **Architecture:** Hybrid Faculty Model (`DEFENSE_COMMITTEE` dedicated accounts for non-mentor evaluators + assignment-gated access for existing `MENTOR` users) with a dedicated `/defense-committee` workspace.  
+> **Architecture:** Hybrid Faculty Model (`DEFENSE_COMMITTEE` dedicated accounts for external/non-mentor evaluators + assignment-gated access for existing `MENTOR` users) with a dedicated `/defense-committee` workspace.  
+> **Onboarding Location:** Department Head's **Defense Committee** tab (keeping `/department-head/register` limited to Student, Academic Mentor, and Company).  
 > **Requirements Reference:** [`FUNCTIONAL_REQUIREMENTS.md`](./FUNCTIONAL_REQUIREMENTS.md) (`DC-FR-01` – `DC-FR-06`)
 
 ---
 
-## Phase 1: Database Schema & Evaluator Provisioning
+## Phase 1: Database Schema & Lifecycle Support
 
-**Goal:** Establish the Prisma data models for defense scheduling/evaluation and enable Department Heads to provision non-mentor `DEFENSE_COMMITTEE` accounts.
+**Goal:** Establish the Prisma data models for defense scheduling, panel membership, rubric scoring, and optional access lifecycle expiration.
 
 ### Tasks
 1. **Prisma Schema (`server/prisma/schema.prisma`)**
+   - Add optional `accessExpiresAt DateTime?` on `User` (used for time-bound external `DEFENSE_COMMITTEE` accounts).
    - Add enums:
      - `DefenseScheduleStatus`: `SCHEDULED`, `IN_PROGRESS`, `EVALUATED`, `ABSENT`, `RESCHEDULED`
      - `DefensePanelRole`: `CHAIR`, `MEMBER`, `SECRETARY`
    - Add models:
      - `DefenseRoom` (`id`, `name`, `buildingLocation`, `date`, `sessionWindow`, `createdById`, `createdAt`, `updatedAt`)
-     - `DefensePanelMember` (`id`, `roomId`, `userId`, `panelRole`, `assignedAt`; unique `[roomId, userId]`)
+     - `DefensePanelMember` (`id`, `roomId`, `userId`, `panelRole`, `accessExpiresAt DateTime?`, `assignedAt`; unique `[roomId, userId]`)
      - `DefenseSchedule` (`id`, `roomId`, `studentId`, `projectTitle`, `scheduledStartTime`, `scheduledEndTime`, `status`, `createdAt`, `updatedAt`)
      - `DefenseRubricCriterion` (`id`, `name`, `description`, `maxScore`, `displayOrder`, `isActive`, `createdAt`, `updatedAt`)
      - `DefenseEvaluation` (`id`, `scheduleId`, `evaluatorId`, `totalScore`, `remarks`, `isFinalized`, `submittedAt`, `createdAt`, `updatedAt`; unique `[scheduleId, evaluatorId]`)
      - `DefenseEvaluationScore` (`id`, `evaluationId`, `criterionId`, `score`; unique `[evaluationId, criterionId]`)
    - Run `npx prisma migrate dev --name add_defense_committee_models` and regenerate Prisma Client.
-2. **Backend Evaluator Provisioning (`server/src/modules/users/`)**
-   - Add `registerDefenseCommitteeSchema` (Title, First Name, Middle Name, Last Name, Email, optional Ethiopian Phone Number) and `POST /api/users/defense-committee` (`DEPARTMENT_HEAD` only) creating a `User` with `role: DEFENSE_COMMITTEE`, `portalType: INSIDER`, `status: PENDING_PASSWORD_CHANGE`.
-3. **Frontend Evaluator Provisioning (`client/features/department-head/`)**
-   - Add `Defense Committee` as a 4th option in `StakeholderTypeSelector` so non-mentor lecturers/external examiners can be provisioned without cluttering the `MENTOR` roster.
+2. **Automatic Lifecycle Enforcement (`auth.service.ts` & `auth.middleware.ts`)**
+   - Enforce `user.accessExpiresAt` in `login` and `authenticateSession`: if `accessExpiresAt` is in the past, automatically reject with `403 FORBIDDEN` (`Defense evaluation access period has expired`) and transition/treat the account as inactive.
 
 ### Verification
-- Migration applies cleanly and `npm test` passes for `users.integration.test.ts` (including `POST /api/users/defense-committee`).
-- `cd client && npx tsc --noEmit && npm run lint` passes with 0 errors.
+- Migration applies cleanly and `cd server && npm test` passes (`auth.integration.test.ts` and `users.integration.test.ts`).
 
 ---
 
-## Phase 2: Department Head Defense Room, Panel & Schedule Management
+## Phase 2: Department Head Defense Committee Tab (Rooms, Panel Assignment, External Members & Scheduling)
 
-**Goal:** Enable the Department Head to configure evaluation rubrics, create defense rooms, assign panel members (`MENTOR` + `DEFENSE_COMMITTEE` faculty), and schedule student defense slots.
+**Goal:** Build the Department Head **Defense Committee** management APIs and UI (leaving `/department-head/register` untouched).
 
 ### Tasks
 1. **Backend Endpoints (`server/src/modules/department-head/`)**
-   - `POST /api/department-head/defense-rooms` & `GET /api/department-head/defense-rooms`: Create/list rooms and assign panel members (`userId` must be `MENTOR` or `DEFENSE_COMMITTEE`).
-   - `POST /api/department-head/defense-schedules`: Assign students to a room/time slot, validating **no overlapping time slots** within the same room (`DC-FR-02`).
-   - `GET/POST/PATCH /api/department-head/defense-rubric`: Configure active rubric criteria and `maxScore` weights.
-   - `GET /api/department-head/defense-scores`: View consolidated defense evaluations and unlock a finalized evaluation if Department Head override is needed (`DC-FR-06`).
-2. **Frontend UI (`client/features/department-head/`)**
-   - Defense management view for creating rooms, picking panel members from eligible faculty (`MENTOR` + `DEFENSE_COMMITTEE`), scheduling candidates, and reviewing consolidated scores.
+   - **External Evaluator Provisioning (`POST /api/department-head/defense-committee/members`):**
+     - Provisions a `DEFENSE_COMMITTEE` user (`Title`, `First/Middle/Last Name`, `Email`, optional Ethiopian `Phone Number`, optional `accessExpiresAt`) and returns the one-time temporary password.
+     - Supports `PATCH /api/department-head/defense-committee/members/:userId/status` to manually deactivate/reactivate or extend `accessExpiresAt`.
+   - **Defense Rooms & Panels (`GET/POST /api/department-head/defense-rooms`, `PUT /api/department-head/defense-rooms/:roomId/panel`):**
+     - Lists eligible faculty (`MENTOR` + active `DEFENSE_COMMITTEE` users).
+     - Assigns panel members with optional `accessExpiresAt`.
+     - **Conflict-of-Interest Rule (Hard Block):** Rejects assigning a `MENTOR` to a room if any student already scheduled in that room is their assigned mentee (`422` / `409`).
+   - **Candidate Scheduling (`POST /api/department-head/defense-schedules`):**
+     - Assigns students to a room/time slot, validating **no overlapping time slots** within the same room (`DC-FR-02`).
+     - **Conflict-of-Interest Rule (Hard Block):** Rejects scheduling a student into a room where their assigned `MENTOR` is on the defense panel.
+   - **Rubric & Score Consolidation (`GET/POST/PATCH /api/department-head/defense-rubric`, `GET /api/department-head/defense-scores`):**
+     - Configure active rubric criteria and `maxScore` weights, view consolidated marks, and unlock finalized evaluations if needed (`DC-FR-06`).
+2. **Frontend UI (`client/features/department-head/` & `/department-head/defense-committee`)**
+   - **Defense Committee Tab** under Department Head sidebar:
+     - **Rooms & Panels:** Create rooms, pick panelists from existing `MENTOR` + `DEFENSE_COMMITTEE` users, or click **"+ Add External Member"** (with optional lifecycle end date) and immediately view/copy the generated temporary password.
+     - **Schedules:** Assign students to rooms/time slots (disabling or flagging rooms containing the student's mentor).
+     - **Rubric & Consolidated Scores:** Manage criteria and inspect submitted defense marks.
 
 ### Verification
-- Integration tests verify overlapping room time slots return `409 CONFLICT` or `422 VALIDATION_ERROR` and non-faculty users cannot be assigned to panels.
+- Integration tests verify overlapping room slots are rejected, external member lifecycle expiry blocks access, and mentor–mentee conflict-of-interest assignments are blocked.
 
 ---
 
@@ -61,9 +71,10 @@
    - `defense-committee.types.ts`, `defense-committee.validation.ts`, `defense-committee.service.ts`, `defense-committee.controller.ts`, `defense-committee.routes.ts`.
 2. **Hybrid Access & Isolation Guard**
    - Protect routes with `authenticateSession`, `requireActiveAccount`, `requirePortal(PORTAL_TYPES.INSIDER)`, and `requireRole([ROLES.DEFENSE_COMMITTEE, ROLES.MENTOR])`.
-   - Enforce `DefensePanelMember` verification on room/schedule operations so evaluators (both `DEFENSE_COMMITTEE` and assigned `MENTOR`s) can **only** view and grade candidates in their assigned rooms.
+   - Enforce `DefensePanelMember` verification (including `accessExpiresAt === null || accessExpiresAt > now`) on all room/schedule operations so evaluators can **only** view and grade candidates in their currently active assigned rooms.
+   - Double-check on evaluation submission that `evaluatorId` is not the candidate's assigned mentor.
 3. **Endpoints**
-   - `GET /api/defense-committee/access`: Returns whether the current user has active defense panel assignments (used to conditionally show the Defense Committee link to `MENTOR`s).
+   - `GET /api/defense-committee/access`: Returns whether the current user has active (non-expired) defense panel assignments (used to conditionally show the Defense Committee link to `MENTOR`s).
    - `GET /api/defense-committee/rooms` (`DC-FR-01`): Assigned rooms, building/virtual location, session windows, and fellow panel members.
    - `GET /api/defense-committee/schedules` (`DC-FR-02`): Candidate timetable with `date`, `status`, and `search` filters.
    - `GET /api/defense-committee/schedules/:scheduleId/deliverables` (`DC-FR-03`): Final report PDF URL, presentation deck, external repo URL (`http://`/`https://` validated), mentor/supervisor approval status, or `Deliverables Incomplete` flag.
@@ -93,7 +104,7 @@
      - Attendance status selector (`Present`, `Absent`, `Rescheduled`).
      - Dynamic rubric scoring form with `[0, maxScore]` validation, real-time total score calculation, remarks textarea, **Save Draft**, and **Submit Final Evaluation** (with confirmation dialog and read-only locked state after submission).
 3. **Hybrid Navigation & Route Guarding**
-   - Update `client/proxy.ts` / `DashboardShell` / `Sidebar` so `DEFENSE_COMMITTEE` users land on `/defense-committee`, and `MENTOR` users with active panel assignments see a **Defense Committee** navigation item and can access `/defense-committee/*`.
+   - Update `client/proxy.ts` / `DashboardShell` / `Sidebar` so `DEFENSE_COMMITTEE` users land on `/defense-committee`, and `MENTOR` users with active (non-expired) panel assignments see a **Defense Committee** navigation item and can access `/defense-committee/*`.
 
 ### Verification
 - `cd client && npx next typegen && npx tsc --noEmit && npm run lint` passes with 0 errors.
@@ -102,12 +113,13 @@
 
 ## Phase 5: Integration Testing & Security Audit
 
-**Goal:** Verify all functional requirements, authorization boundaries, and data integrity rules end-to-end.
+**Goal:** Verify all functional requirements, authorization boundaries, lifecycle rules, and conflict-of-interest checks end-to-end.
 
 ### Tasks
 1. **Integration Tests (`server/src/modules/defense-committee/defense-committee.integration.test.ts`)**
    - Unauthenticated / `STUDENT` / `COMPANY_REP` / `OUTSIDER` requests return `401`/`403`.
-   - Unassigned `MENTOR` cannot view or score defense schedules (`403 FORBIDDEN`).
+   - Unassigned `MENTOR` or expired `DefensePanelMember` / expired `DEFENSE_COMMITTEE` account is blocked (`403 FORBIDDEN`).
+   - Mentor cannot be assigned to a room containing their own mentee, and mentee cannot be scheduled into a room with their mentor on the panel.
    - Assigned `MENTOR` or `DEFENSE_COMMITTEE` member can view only their assigned room's candidates (`DC-FR-01`, `DC-FR-02`).
    - Attendance marking (`PRESENT`, `ABSENT`, `RESCHEDULED`) updates schedule status (`DC-FR-04`).
    - Evaluation rejects scores `< 0` or `> criterion.maxScore` with `422 VALIDATION_ERROR` (`DC-FR-05`).
