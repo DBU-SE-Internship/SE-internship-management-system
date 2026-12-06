@@ -66,9 +66,8 @@ export function PortalLoginForm({ portalType }: PortalLoginFormProps) {
         password,
       });
 
-      // Full navigation ensures Better Auth session state & Edge proxy cookie sync cleanly
-      router.push(response.data.redirectTo);
-      router.refresh();
+      // Full navigation ensures Better Auth session state & Edge proxy cookie sync immediately
+      window.location.assign(response.data.redirectTo);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Unable to sign in. Please try again.';

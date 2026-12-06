@@ -79,8 +79,8 @@ function mapCapacitySummary(record: {
   id: string;
   companyId: string;
   academicYear: string;
-  semester: string;
-  totalCapacity: number;
+  semester: string | null;
+  totalSlots: number;
   remainingSlots: number;
   status: string;
   createdById: string;
@@ -95,8 +95,8 @@ function mapCapacitySummary(record: {
     id: record.id,
     companyId: record.companyId,
     academicYear: record.academicYear,
-    semester: record.semester as Semester,
-    totalCapacity: record.totalCapacity,
+    semester: (record.semester as Semester | null) ?? 'FIRST',
+    totalCapacity: record.totalSlots,
     remainingSlots: record.remainingSlots,
     status: record.status as CapacityStatus,
     createdById: record.createdById,
@@ -113,8 +113,8 @@ function mapCapacityDetail(record: {
   id: string;
   companyId: string;
   academicYear: string;
-  semester: string;
-  totalCapacity: number;
+  semester: string | null;
+  totalSlots: number;
   remainingSlots: number;
   status: string;
   createdById: string;
@@ -206,9 +206,10 @@ export async function createCapacityAnnouncement(
     const capacity = await tx.companyCapacity.create({
       data: {
         companyId,
+        title: `${dto.academicYear} (${dto.semester}) Internship Capacity`,
         academicYear: dto.academicYear,
         semester: dto.semester,
-        totalCapacity: dto.totalCapacity,
+        totalSlots: dto.totalCapacity,
         remainingSlots: dto.totalCapacity,
         status: dto.status,
         createdById: user.id,
@@ -256,8 +257,8 @@ export async function createCapacityAnnouncement(
       companyId,
       companyName,
       academicYear: created.academicYear,
-      semester: created.semester as Semester,
-      totalCapacity: created.totalCapacity,
+      semester: (created.semester as Semester | null) ?? dto.semester,
+      totalCapacity: created.totalSlots,
       actorId: user.id,
     });
   }
@@ -348,7 +349,7 @@ export async function updateMyCapacityDraft(
   }
 
   const nextAcademicYear = dto.academicYear ?? existing.academicYear;
-  const nextSemester = (dto.semester ?? existing.semester) as Semester;
+  const nextSemester = dto.semester ?? ((existing.semester as Semester | null) ?? 'FIRST');
 
   if (dto.academicYear !== undefined || dto.semester !== undefined) {
     await assertNoDuplicatePeriod(
@@ -360,7 +361,7 @@ export async function updateMyCapacityDraft(
   }
 
   const currentStatus = existing.status as CapacityStatus;
-  const nextTotalCapacity = dto.totalCapacity ?? existing.totalCapacity;
+  const nextTotalCapacity = dto.totalCapacity ?? existing.totalSlots;
 
   const updated = await prisma.$transaction(async (tx: TxClient) => {
     await tx.companyCapacity.update({
@@ -370,7 +371,7 @@ export async function updateMyCapacityDraft(
         ...(dto.semester !== undefined ? { semester: dto.semester } : {}),
         ...(dto.totalCapacity !== undefined
           ? {
-              totalCapacity: dto.totalCapacity,
+              totalSlots: dto.totalCapacity,
               remainingSlots: dto.totalCapacity,
             }
           : {}),
@@ -444,7 +445,7 @@ export async function submitMyCapacityAnnouncement(
     );
   }
 
-  if (!existing.academicYear || !existing.semester || existing.totalCapacity < 1) {
+  if (!existing.academicYear || !existing.semester || existing.totalSlots < 1) {
     throw new AppError(
       'Academic year, semester, and a positive total capacity are required before submission.',
       400,
@@ -470,7 +471,7 @@ export async function submitMyCapacityAnnouncement(
         action: 'SUBMITTED',
         fromStatus: 'DRAFT',
         toStatus: 'SUBMITTED',
-        totalCapacitySnapshot: existing.totalCapacity,
+        totalCapacitySnapshot: existing.totalSlots,
         feedback: 'Capacity announcement submitted to Department Head for review.',
       },
     });
@@ -488,8 +489,8 @@ export async function submitMyCapacityAnnouncement(
     companyId,
     companyName,
     academicYear: updated.academicYear,
-    semester: updated.semester as Semester,
-    totalCapacity: updated.totalCapacity,
+    semester: (updated.semester as Semester | null) ?? 'FIRST',
+    totalCapacity: updated.totalSlots,
     actorId: user.id,
   });
 
@@ -516,7 +517,7 @@ export async function resubmitMyCapacityAnnouncement(
     );
   }
 
-  if (!existing.academicYear || !existing.semester || existing.totalCapacity < 1) {
+  if (!existing.academicYear || !existing.semester || existing.totalSlots < 1) {
     throw new AppError(
       'Academic year, semester, and a positive total capacity are required before resubmission.',
       400,
@@ -542,7 +543,7 @@ export async function resubmitMyCapacityAnnouncement(
         action: 'RESUBMITTED',
         fromStatus: 'REVISION_REQUESTED',
         toStatus: 'SUBMITTED',
-        totalCapacitySnapshot: existing.totalCapacity,
+        totalCapacitySnapshot: existing.totalSlots,
         feedback:
           note ??
           'Revised capacity announcement resubmitted to Department Head for review.',
@@ -562,8 +563,8 @@ export async function resubmitMyCapacityAnnouncement(
     companyId,
     companyName,
     academicYear: updated.academicYear,
-    semester: updated.semester as Semester,
-    totalCapacity: updated.totalCapacity,
+    semester: (updated.semester as Semester | null) ?? 'FIRST',
+    totalCapacity: updated.totalSlots,
     actorId: user.id,
   });
 
@@ -673,6 +674,12 @@ export async function reviewCapacityAnnouncement(
         status: dto.decision,
         reviewedById: reviewerId,
         reviewedAt,
+        ...(dto.decision === 'APPROVED'
+          ? {
+              approvedById: reviewerId,
+              approvedAt: reviewedAt,
+            }
+          : {}),
         reviewFeedback:
           dto.decision === 'REVISION_REQUESTED'
             ? dto.reviewFeedback!
@@ -687,7 +694,7 @@ export async function reviewCapacityAnnouncement(
         action: dto.decision,
         fromStatus: 'SUBMITTED',
         toStatus: dto.decision,
-        totalCapacitySnapshot: existing.totalCapacity,
+        totalCapacitySnapshot: existing.totalSlots,
         feedback: feedbackText,
       },
     });
@@ -707,8 +714,8 @@ export async function reviewCapacityAnnouncement(
     companyId: existing.companyId,
     companyName: existing.company.name,
     academicYear: updated.academicYear,
-    semester: updated.semester as Semester,
-    totalCapacity: updated.totalCapacity,
+    semester: (updated.semester as Semester | null) ?? 'FIRST',
+    totalCapacity: updated.totalSlots,
     actorId: reviewerId,
     feedback: dto.reviewFeedback ?? null,
   });
@@ -784,10 +791,10 @@ export async function listApprovedCapacityAnnouncements(
     items: records.map((record) => ({
       id: record.id,
       academicYear: record.academicYear,
-      semester: record.semester as Semester,
-      totalCapacity: record.totalCapacity,
+      semester: (record.semester as Semester | null) ?? 'FIRST',
+      totalCapacity: record.totalSlots,
       remainingSlots: record.remainingSlots,
-      approvedAt: record.reviewedAt?.toISOString() ?? null,
+      approvedAt: (record.approvedAt ?? record.reviewedAt)?.toISOString() ?? null,
       company: record.company,
     })),
     pagination: {
@@ -815,9 +822,9 @@ export async function getMyCapacityStatusAndHistory(
     capacityId: capacity.id,
     companyId: capacity.companyId,
     academicYear: capacity.academicYear,
-    semester: capacity.semester as Semester,
+    semester: (capacity.semester as Semester | null) ?? 'FIRST',
     currentStatus: capacity.status as CapacityStatus,
-    totalCapacity: capacity.totalCapacity,
+    totalCapacity: capacity.totalSlots,
     remainingSlots: capacity.remainingSlots,
     submittedAt: capacity.submittedAt?.toISOString() ?? null,
     reviewedById: capacity.reviewedById,

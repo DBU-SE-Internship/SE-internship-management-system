@@ -1,31 +1,25 @@
 -- CreateEnum
-CREATE TYPE "CapacityStatus" AS ENUM ('DRAFT', 'SUBMITTED', 'APPROVED', 'REVISION_REQUESTED');
-
--- CreateEnum
 CREATE TYPE "Semester" AS ENUM ('FIRST', 'SECOND', 'SUMMER');
 
 -- CreateEnum
 CREATE TYPE "CapacityHistoryAction" AS ENUM ('CREATED', 'DRAFT_UPDATED', 'SUBMITTED', 'APPROVED', 'REVISION_REQUESTED', 'RESUBMITTED');
 
--- CreateTable
-CREATE TABLE "company_capacities" (
-    "id" TEXT NOT NULL,
-    "companyId" TEXT NOT NULL,
-    "academicYear" TEXT NOT NULL,
-    "semester" "Semester" NOT NULL,
-    "totalCapacity" INTEGER NOT NULL,
-    "remainingSlots" INTEGER NOT NULL,
-    "status" "CapacityStatus" NOT NULL DEFAULT 'DRAFT',
-    "createdById" TEXT NOT NULL,
-    "submittedAt" TIMESTAMP(3),
-    "reviewedById" TEXT,
-    "reviewedAt" TIMESTAMP(3),
-    "reviewFeedback" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
+-- DropForeignKey
+ALTER TABLE "company_capacities" DROP CONSTRAINT "company_capacities_companyId_fkey";
 
-    CONSTRAINT "company_capacities_pkey" PRIMARY KEY ("id")
-);
+-- AlterTable
+ALTER TABLE "company_capacities" ADD COLUMN     "reviewFeedback" TEXT,
+ADD COLUMN     "reviewedAt" TIMESTAMP(3),
+ADD COLUMN     "reviewedById" TEXT,
+ADD COLUMN     "semester" "Semester",
+ADD COLUMN     "submittedAt" TIMESTAMP(3),
+ALTER COLUMN "title" SET DEFAULT 'Internship Capacity',
+ALTER COLUMN "description" SET DEFAULT '',
+ALTER COLUMN "specialization" SET DEFAULT 'Software Engineering',
+ALTER COLUMN "criteria" SET DEFAULT '',
+ALTER COLUMN "applicationDeadline" SET DEFAULT CURRENT_TIMESTAMP,
+ALTER COLUMN "duration" SET DEFAULT '16 weeks',
+ALTER COLUMN "location" SET DEFAULT 'On-site';
 
 -- CreateTable
 CREATE TABLE "company_capacity_histories" (
@@ -43,15 +37,6 @@ CREATE TABLE "company_capacity_histories" (
 );
 
 -- CreateIndex
-CREATE INDEX "company_capacities_companyId_idx" ON "company_capacities"("companyId");
-
--- CreateIndex
-CREATE INDEX "company_capacities_status_idx" ON "company_capacities"("status");
-
--- CreateIndex
-CREATE INDEX "company_capacities_academicYear_semester_idx" ON "company_capacities"("academicYear", "semester");
-
--- CreateIndex
 CREATE INDEX "company_capacity_histories_capacityId_idx" ON "company_capacity_histories"("capacityId");
 
 -- CreateIndex
@@ -60,11 +45,11 @@ CREATE INDEX "company_capacity_histories_actorId_idx" ON "company_capacity_histo
 -- CreateIndex
 CREATE INDEX "company_capacity_histories_action_idx" ON "company_capacity_histories"("action");
 
--- AddForeignKey
-ALTER TABLE "company_capacities" ADD CONSTRAINT "company_capacities_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "companies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- CreateIndex
+CREATE INDEX "company_capacities_academicYear_semester_idx" ON "company_capacities"("academicYear", "semester");
 
 -- AddForeignKey
-ALTER TABLE "company_capacities" ADD CONSTRAINT "company_capacities_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "company_capacities" ADD CONSTRAINT "company_capacities_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "companies"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "company_capacities" ADD CONSTRAINT "company_capacities_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;

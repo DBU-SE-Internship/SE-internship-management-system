@@ -12,10 +12,13 @@ const API_BASE_URL = RAW_BASE_URL.endsWith('/api')
  * Standard fetch wrapper that handles JSON envelopes, Better Auth credentials,
  * and error formatting uniformly across all frontend features.
  */
-export async function apiClient<T>(
+export async function apiClient<
+  T,
+  TResponse extends ApiResponse<T> = ApiResponse<T>,
+>(
   endpoint: string,
   options: RequestInit = {}
-): Promise<ApiResponse<T>> {
+): Promise<TResponse> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
   const headers: HeadersInit = {
@@ -38,5 +41,5 @@ export async function apiClient<T>(
     );
   }
 
-  return data as ApiResponse<T>;
+  return data as TResponse;
 }

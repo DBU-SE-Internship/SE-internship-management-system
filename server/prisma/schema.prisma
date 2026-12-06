@@ -68,6 +68,14 @@ enum EnrollmentStatus {
   WITHDRAWN
 }
 
+enum CapacityStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+  CLOSED
+}
+
 enum AcademicTitle {
   Dr
   Prof
@@ -90,13 +98,6 @@ enum CompanyAuditAction {
   PARTNERSHIP_STATUS_CHANGED
   REP_INVITED
   REP_ACTIVATED
-}
-
-enum CapacityStatus {
-  DRAFT
-  SUBMITTED
-  APPROVED
-  REVISION_REQUESTED
 }
 
 enum Semester {
@@ -145,13 +146,15 @@ model User {
   provisionedUsers User[]     @relation("UserProvisioner")
 
   // Domain Profile Relations
-  studentProfile      StudentProfile?
-  mentorProfile       MentorProfile?
-  companyRepProfile   CompanyRepProfile?
-  registeredCompanies Company[]          @relation("CompanyRegistrar")
-  verifiedCompanies   Company[]          @relation("CompanyVerifier")
-  companyAuditLogs    CompanyAuditLog[]  @relation("CompanyAuditActor")
+  studentProfile         StudentProfile?
+  mentorProfile          MentorProfile?
+  companyRepProfile      CompanyRepProfile?
+  registeredCompanies    Company[]                @relation("CompanyRegistrar")
+  verifiedCompanies      Company[]                @relation("CompanyVerifier")
+  companyAuditLogs       CompanyAuditLog[]        @relation("CompanyAuditActor")
   createdCapacities      CompanyCapacity[]        @relation("CapacityCreator")
+  publishedCapacities    CompanyCapacity[]        @relation("CapacityPublisher")
+  approvedCapacities     CompanyCapacity[]        @relation("CapacityApprover")
   reviewedCapacities     CompanyCapacity[]        @relation("CapacityReviewer")
   capacityHistoryActions CompanyCapacityHistory[] @relation("CapacityHistoryActor")
 
@@ -316,6 +319,45 @@ model Company {
   @@map("companies")
 }
 
+model CompanyCapacity {
+  id                  String         @id @default(cuid())
+  companyId           String
+  company             Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title               String         @default("Internship Capacity")
+  description         String         @default("") @db.Text
+  specialization      String         @default("Software Engineering")
+  academicYear        String
+  semester            Semester?
+  totalSlots          Int
+  remainingSlots      Int
+  criteria            String         @default("") @db.Text
+  applicationDeadline DateTime       @default(now())
+  duration            String         @default("16 weeks")
+  location            String         @default("On-site")
+  status              CapacityStatus @default(DRAFT)
+  createdById         String
+  createdBy           User           @relation("CapacityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedAt         DateTime?
+  publishedById       String?
+  publishedBy         User?          @relation("CapacityPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  approvedById        String?
+  approvedBy          User?          @relation("CapacityApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt          DateTime?
+  reviewedById        String?
+  reviewedBy          User?          @relation("CapacityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt          DateTime?
+  reviewFeedback      String?
+  histories           CompanyCapacityHistory[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([companyId, academicYear])
+  @@index([status, academicYear])
+  @@index([createdById])
+  @@index([academicYear, semester])
+  @@map("company_capacities")
+}
+
 model CompanyAuditLog {
   id             String             @id @default(cuid())
   companyId      String
@@ -333,36 +375,6 @@ model CompanyAuditLog {
   @@index([actorId])
   @@index([action])
   @@map("company_audit_logs")
-}
-
-model CompanyCapacity {
-  id             String         @id @default(cuid())
-  companyId      String
-  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  academicYear   String
-  semester       Semester
-  totalCapacity  Int
-  remainingSlots Int
-  status         CapacityStatus @default(DRAFT)
-
-  createdById    String
-  createdBy      User           @relation("CapacityCreator", fields: [createdById], references: [id])
-  submittedAt    DateTime?
-
-  reviewedById   String?
-  reviewedBy     User?          @relation("CapacityReviewer", fields: [reviewedById], references: [id])
-  reviewedAt     DateTime?
-  reviewFeedback String?
-
-  histories      CompanyCapacityHistory[]
-
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-
-  @@index([companyId])
-  @@index([status])
-  @@index([academicYear, semester])
-  @@map("company_capacities")
 }
 
 model CompanyCapacityHistory {
