@@ -7,6 +7,7 @@ import type { RegistrationSuccessPayload } from '../types/department-head.types'
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { PhoneNumberInput } from './PhoneNumberInput';
 import {
   InlineRegistrationBanner,
   RegisterMoreToggle,
@@ -64,7 +65,7 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         website: values.website || undefined,
         companyEmail: values.companyEmail ? values.companyEmail.toLowerCase() : undefined,
         repFirstName: values.repFirstName,
-        repMiddleName: values.repMiddleName || undefined,
+        repMiddleName: values.repMiddleName,
         repLastName: values.repLastName,
         repEmail: values.repEmail.toLowerCase(),
         repPhoneNumber: values.repPhoneNumber || undefined,
@@ -129,21 +130,21 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Company Name"
-            placeholder="e.g. Ethio Telecom"
+            placeholder="Ethio Telecom"
             required
             error={errors.companyName?.message}
             {...register('companyName')}
           />
           <Input
             label="Industry Sector"
-            placeholder="e.g. Telecommunications"
+            placeholder="Telecommunications"
             required
             error={errors.industrySector?.message}
             {...register('industrySector')}
           />
           <Input
             label="TIN / Business Reg. Number"
-            placeholder="e.g. ET-TIN-00987654"
+            placeholder="ET-TIN-00987654"
             required
             error={errors.tinNumber?.message}
             {...register('tinNumber')}
@@ -157,21 +158,21 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
           />
           <Input
             label="City"
-            placeholder="e.g. Addis Ababa"
+            placeholder="Addis Ababa"
             required
             error={errors.city?.message}
             {...register('city')}
           />
           <Input
             label="Region"
-            placeholder="e.g. Addis Ababa"
+            placeholder="Addis Ababa"
             required
             error={errors.region?.message}
             {...register('region')}
           />
           <Input
             label="Specific Address"
-            placeholder="e.g. Bole Sub-City, Woreda 03"
+            placeholder="Bole Sub-City, Woreda 03"
             required
             error={errors.specificAddress?.message}
             {...register('specificAddress')}
@@ -194,20 +195,21 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="First Name"
-            placeholder="e.g. Tigist"
+            placeholder="Tigist"
             required
             error={errors.repFirstName?.message}
             {...register('repFirstName')}
           />
           <Input
             label="Middle Name"
-            placeholder="e.g. Bekele (optional)"
+            placeholder="Bekele"
+            required
             error={errors.repMiddleName?.message}
             {...register('repMiddleName')}
           />
           <Input
             label="Last Name"
-            placeholder="e.g. Haile"
+            placeholder="Haile"
             required
             error={errors.repLastName?.message}
             {...register('repLastName')}
@@ -220,10 +222,8 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
             error={errors.repEmail?.message}
             {...register('repEmail')}
           />
-          <Input
-            label="Phone Number"
-            type="tel"
-            placeholder="+251 9XX XXX XXX (optional)"
+          <PhoneNumberInput
+            placeholder="+2519..."
             error={errors.repPhoneNumber?.message}
             {...register('repPhoneNumber')}
           />

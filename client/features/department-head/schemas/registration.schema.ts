@@ -11,15 +11,6 @@ const optionalEthiopianPhoneSchema = z
   )
   .optional();
 
-const optionalPhoneSchema = z
-  .string()
-  .trim()
-  .refine(
-    (val) => val === '' || /^\+?[0-9\s-]{7,20}$/.test(val),
-    'Please provide a valid phone number'
-  )
-  .optional();
-
 const optionalEmailSchema = z
   .string()
   .trim()
@@ -176,7 +167,11 @@ export const registerCompanySchema = z.object({
     .trim()
     .min(1, "Representative's first name is required")
     .max(100, 'First name is too long'),
-  repMiddleName: z.string().trim().max(100, 'Middle name is too long').optional(),
+  repMiddleName: z
+    .string()
+    .trim()
+    .min(1, "Representative's middle name is required")
+    .max(100, 'Middle name is too long'),
   repLastName: z
     .string()
     .trim()
@@ -188,7 +183,7 @@ export const registerCompanySchema = z.object({
     .min(1, "Representative's email is required")
     .max(254, 'Email address is too long')
     .email('Enter a valid representative email address'),
-  repPhoneNumber: optionalPhoneSchema,
+  repPhoneNumber: optionalEthiopianPhoneSchema,
 });
 
 export type StudentFormValues = z.infer<typeof registerStudentSchema>;

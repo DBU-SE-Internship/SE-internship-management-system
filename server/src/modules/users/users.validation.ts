@@ -158,11 +158,10 @@ export const registerCompanySchema = z.object({
     .min(1, "Representative's first name is required")
     .max(100, 'First name is too long'),
   repMiddleName: z
-    .string()
+    .string({ required_error: "Representative's middle name is required" })
     .trim()
-    .max(100, 'Middle name is too long')
-    .optional()
-    .transform((val) => val || undefined),
+    .min(1, "Representative's middle name is required")
+    .max(100, 'Middle name is too long'),
   repLastName: z
     .string()
     .trim()
