@@ -39,16 +39,22 @@ export type Weekday =
   | 'Friday'
   | 'Saturday'
   | 'Sunday';
-export type ActivityWorkContext = 'IN_COMPANY' | 'BY_OWN';
+export type ActivityTaskType = 'PROJECT' | 'TASK';
+
+export type ActivitySubmissionStatus = 'PENDING_REVIEW' | 'APPROVED' | 'RETURNED';
 
 export interface StudentActivity {
   id: string;
   title: string;
   category: string;
+  taskType: ActivityTaskType;
+  submissionStatus: ActivitySubmissionStatus;
+  submissionText: string | null;
+  repositoryUrl: string | null;
+  liveDemoUrl: string | null;
   weekday: Weekday;
-  workContext: ActivityWorkContext;
   completedAt: string;
-  hoursSpent: number;
+  updateId: string | null;
 }
 
 export interface StudentProgressReport {
@@ -68,6 +74,7 @@ export interface SupervisorProgressUpdate {
   summary: string;
   rating: 'EXCELLENT' | 'GOOD' | 'NEEDS_ATTENTION';
   submittedAt: string;
+  taskId: string | null;
 }
 
 export interface MentorProgressFeedback {
@@ -96,6 +103,7 @@ export interface StudentProgressOverviewItem {
   studentName: string;
   studentIdentifier: string;
   companyName: string;
+  supervisorId: string | null;
   supervisorName: string;
   completedActivitiesCount: number;
   submittedReportsCount: number;

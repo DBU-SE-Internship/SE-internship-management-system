@@ -169,7 +169,7 @@ function mapPlacementToProgressParts(placement: {
   id: string;
   student: { id: string; name: string; identifier: string };
   company: { name: string };
-  supervisor: { name: string } | null;
+  supervisor: { id: string; name: string } | null;
   supervisorTasks: Array<{
     id: string;
     title: string;
@@ -178,7 +178,13 @@ function mapPlacementToProgressParts(placement: {
     maxScore: number;
     status: string;
     updatedAt: Date;
-    submissions: Array<{ submittedAt: Date }>;
+    submissions: Array<{
+      submittedAt: Date;
+      status: string;
+      submissionText: string;
+      repositoryUrl: string | null;
+      liveDemoUrl: string | null;
+    }>;
     evaluation: {
       id: string;
       awardedScore: number;
@@ -203,19 +209,35 @@ function mapPlacementToProgressParts(placement: {
   const supervisorName = placement.supervisor?.name ?? 'Unassigned';
 
   const activities: StudentActivityDTO[] = placement.supervisorTasks
-    .filter((t) => t.submissions.length > 0 || t.status === 'EVALUATED')
-    .map((t) => {
-      const completedDate = t.submissions[0]?.submittedAt ?? t.updatedAt;
+    .filter((t) => t.submissions.length > 0 || t.status === 'REVIEWED')
+    .map((t): StudentActivityDTO => {
+      const latestSubmission = t.submissions[0];
+      const completedDate = latestSubmission?.submittedAt ?? t.updatedAt;
+      const submissionStatus =
+        latestSubmission?.status === 'APPROVED' ||
+        latestSubmission?.status === 'RETURNED' ||
+        latestSubmission?.status === 'PENDING_REVIEW'
+          ? latestSubmission.status
+          : 'PENDING_REVIEW';
+
       return {
         id: t.id,
         title: t.title,
         category: t.projectName ?? t.taskType,
+        taskType: t.taskType === 'PROJECT' ? 'PROJECT' : 'TASK',
+        submissionStatus,
+        submissionText: latestSubmission?.submissionText ?? null,
+        repositoryUrl: latestSubmission?.repositoryUrl ?? null,
+        liveDemoUrl: latestSubmission?.liveDemoUrl ?? null,
         weekday: getWeekdayName(completedDate),
-        workContext: 'IN_COMPANY' as const,
         completedAt: completedDate.toISOString(),
-        hoursSpent: 8,
+        updateId: t.evaluation?.id ?? null,
       };
-    });
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+    );
 
   const supervisorUpdates: SupervisorProgressUpdateDTO[] = [
     ...placement.supervisorTasks
@@ -226,6 +248,7 @@ function mapPlacementToProgressParts(placement: {
         summary: t.evaluation!.feedback,
         rating: mapScoreToRating(t.evaluation!.awardedScore, t.maxScore),
         submittedAt: t.evaluation!.evaluatedAt.toISOString(),
+        taskId: t.id,
       })),
     ...placement.supervisorEvaluations.map((ev) => ({
       id: ev.id,
@@ -233,10 +256,16 @@ function mapPlacementToProgressParts(placement: {
       summary: ev.comment || 'Final supervisor evaluation submitted.',
       rating: mapScoreToRating(ev.totalAwardedScore, ev.totalMaxScore),
       submittedAt: (ev.submittedAt ?? ev.createdAt).toISOString(),
+      taskId: null,
     })),
-  ];
+  ].sort(
+    (a, b) =>
+      new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  );
 
-  const progressReports = MOCK_REPORTS_BY_STUDENT[placement.student.id] ?? [];
+  const progressReports = [
+    ...(MOCK_REPORTS_BY_STUDENT[placement.student.id] ?? []),
+  ].sort((a, b) => b.weekNumber - a.weekNumber);
 
   const health = evaluateProgressHealth({
     activities,
@@ -250,6 +279,7 @@ function mapPlacementToProgressParts(placement: {
       studentName: placement.student.name,
       studentIdentifier: placement.student.identifier,
       companyName: placement.company.name,
+      supervisorId: placement.supervisor?.id ?? null,
       supervisorName,
       completedActivitiesCount: activities.length,
       submittedReportsCount: progressReports.length,
@@ -276,7 +306,7 @@ export async function getStudentProgressOverview(
     include: {
       student: { select: { id: true, name: true, identifier: true } },
       company: { select: { name: true } },
-      supervisor: { select: { name: true } },
+      supervisor: { select: { id: true, name: true } },
       supervisorTasks: {
         where: { status: { not: 'CANCELLED' } },
         include: {
@@ -319,7 +349,7 @@ export async function getStudentProgressDetail(
     include: {
       student: { select: { id: true, name: true, identifier: true } },
       company: { select: { name: true } },
-      supervisor: { select: { name: true } },
+      supervisor: { select: { id: true, name: true } },
       supervisorTasks: {
         where: { status: { not: 'CANCELLED' } },
         include: {

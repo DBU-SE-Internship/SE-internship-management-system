@@ -22,6 +22,39 @@ const STATUS_BADGE: Record<
   INSUFFICIENT: { label: 'Insufficient', variant: 'destructive' },
 };
 
+const SUBMISSION_STATUS_BADGE: Record<
+  'PENDING_REVIEW' | 'APPROVED' | 'RETURNED',
+  { label: string; variant: 'warning' | 'success' | 'destructive' }
+> = {
+  APPROVED: { label: 'Approved', variant: 'success' },
+  PENDING_REVIEW: { label: 'Pending Review', variant: 'warning' },
+  RETURNED: { label: 'Returned', variant: 'destructive' },
+};
+
+const PAGE_SIZE = 5;
+
+function toLocalDateKey(isoDate: string): string {
+  const d = new Date(isoDate);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function matchesDateFilter(
+  isoDate: string,
+  period: 'ALL' | 'WEEK' | 'MONTH',
+  selectedDate: string
+): boolean {
+  if (selectedDate) {
+    return toLocalDateKey(isoDate) === selectedDate;
+  }
+  if (period === 'ALL') return true;
+  const diffMs = Date.now() - new Date(isoDate).getTime();
+  const days = diffMs / (1000 * 60 * 60 * 24);
+  return period === 'WEEK' ? days <= 7 : days <= 30;
+}
+
 export function StudentProgressDetailView({
   studentId,
 }: StudentProgressDetailViewProps) {
@@ -31,6 +64,10 @@ export function StudentProgressDetailView({
   const [activeTab, setActiveTab] = useState<'activities' | 'reports' | 'updates'>(
     'activities'
   );
+  const [periodFilter, setPeriodFilter] = useState<'ALL' | 'WEEK' | 'MONTH'>('ALL');
+  const [selectedDate, setSelectedDate] = useState('');
+  const [page, setPage] = useState(1);
+  const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
   const [actionTab, setActionTab] = useState<'feedback' | 'request'>('feedback');
 
   const [rating, setRating] = useState<'EXCELLENT' | 'SATISFACTORY' | 'NEEDS_IMPROVEMENT'>('SATISFACTORY');
@@ -93,11 +130,71 @@ export function StudentProgressDetailView({
     }
   }
 
+  const filteredActivities = (detail?.activities ?? []).filter((act) =>
+    matchesDateFilter(act.completedAt, periodFilter, selectedDate)
+  );
+  const filteredReports = (detail?.progressReports ?? []).filter((rep) =>
+    matchesDateFilter(rep.submittedAt, periodFilter, selectedDate)
+  );
+  const filteredUpdates = (detail?.supervisorUpdates ?? []).filter((upd) =>
+    matchesDateFilter(upd.submittedAt, periodFilter, selectedDate)
+  );
+
+  const activeItemsCount =
+    activeTab === 'activities'
+      ? filteredActivities.length
+      : activeTab === 'reports'
+        ? filteredReports.length
+        : filteredUpdates.length;
+  const totalPages = Math.max(1, Math.ceil(activeItemsCount / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+
+  const pagedActivities = filteredActivities.slice(startIndex, startIndex + PAGE_SIZE);
+  const pagedReports = filteredReports.slice(startIndex, startIndex + PAGE_SIZE);
+  const pagedUpdates = filteredUpdates.slice(startIndex, startIndex + PAGE_SIZE);
+
+  const rawTabCount =
+    activeTab === 'activities'
+      ? (detail?.activities.length ?? 0)
+      : activeTab === 'reports'
+        ? (detail?.progressReports.length ?? 0)
+        : (detail?.supervisorUpdates.length ?? 0);
+
+  function handleTabChange(nextTab: 'activities' | 'reports' | 'updates') {
+    setActiveTab(nextTab);
+    setPeriodFilter('ALL');
+    setSelectedDate('');
+    setPage(1);
+    setHighlightedItemId(null);
+  }
+
+  function jumpToItem(targetTab: 'activities' | 'updates', itemId: string) {
+    const items =
+      targetTab === 'activities'
+        ? (detail?.activities ?? [])
+        : (detail?.supervisorUpdates ?? []);
+    const index = items.findIndex((item) => item.id === itemId);
+    const targetPage = index >= 0 ? Math.floor(index / PAGE_SIZE) + 1 : 1;
+
+    setActiveTab(targetTab);
+    setPeriodFilter('ALL');
+    setSelectedDate('');
+    setPage(targetPage);
+    setHighlightedItemId(itemId);
+
+    window.setTimeout(() => {
+      document
+        .getElementById(`progress-item-${itemId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+  }
+
   return (
     <RoleGuard allowedRoles={['MENTOR']}>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-5">
+        {/* Sticky Student Header */}
+        <div className="sticky top-[56px] z-20 flex flex-col gap-3 bg-background py-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -151,30 +248,30 @@ export function StudentProgressDetailView({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
               {/* Left 2/3: Clean Tabbed Monitoring Card */}
               <Card className="lg:col-span-2">
-                <CardHeader className="border-b border-border pb-3">
+                <CardHeader className="sticky top-[128px] z-10 space-y-3 rounded-t-xl border-b border-border bg-card pb-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant={activeTab === 'activities' ? 'primary' : 'ghost'}
                         size="sm"
-                        onClick={() => setActiveTab('activities')}
+                        onClick={() => handleTabChange('activities')}
                       >
                         Activities ({detail.activities.length})
                       </Button>
                       <Button
                         variant={activeTab === 'reports' ? 'primary' : 'ghost'}
                         size="sm"
-                        onClick={() => setActiveTab('reports')}
+                        onClick={() => handleTabChange('reports')}
                       >
                         Weekly Reports ({detail.progressReports.length})
                       </Button>
                       <Button
                         variant={activeTab === 'updates' ? 'primary' : 'ghost'}
                         size="sm"
-                        onClick={() => setActiveTab('updates')}
+                        onClick={() => handleTabChange('updates')}
                       >
                         Supervisor Updates ({detail.supervisorUpdates.length})
                       </Button>
@@ -189,39 +286,147 @@ export function StudentProgressDetailView({
                       </Link>
                     )}
                   </div>
+
+                  {rawTabCount > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            { id: 'ALL', label: 'All' },
+                            { id: 'WEEK', label: 'This Week' },
+                            { id: 'MONTH', label: 'This Month' },
+                          ] as const
+                        ).map((opt) => (
+                          <Button
+                            key={opt.id}
+                            variant={
+                              !selectedDate && periodFilter === opt.id
+                                ? 'secondary'
+                                : 'outline'
+                            }
+                            size="sm"
+                            onClick={() => {
+                              setSelectedDate('');
+                              setPeriodFilter(opt.id);
+                              setPage(1);
+                            }}
+                          >
+                            {opt.label}
+                          </Button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={selectedDate}
+                          onChange={(e) => {
+                            setSelectedDate(e.target.value);
+                            setPage(1);
+                          }}
+                          aria-label="Filter by exact date"
+                          className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                        />
+                        {selectedDate && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedDate('');
+                              setPage(1);
+                            }}
+                          >
+                            Clear
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </CardHeader>
 
                 <CardContent className="pt-5">
-                  {activeTab === 'activities' && (
-                    <>
-                      {detail.activities.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
-                          No internship activities recorded yet.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-border">
-                          {detail.activities.map((act) => (
-                            <div key={act.id} className="py-3.5 first:pt-0 last:pb-0">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-sm font-medium text-foreground">
-                                  {act.title}
-                                </p>
-                                <Badge
-                                  variant={
-                                    act.workContext === 'IN_COMPANY'
-                                      ? 'primary'
-                                      : 'secondary'
-                                  }
-                                >
-                                  {act.workContext === 'IN_COMPANY'
-                                    ? `${act.weekday} · In Company`
-                                    : `${act.weekday} · By Own`}
-                                </Badge>
+                  <div>
+                    {activeTab === 'activities' && (
+                      <>
+                        {pagedActivities.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">
+                            {detail.activities.length === 0
+                              ? 'No internship activities recorded yet.'
+                              : 'No activities match the selected date filter.'}
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-border">
+                            {pagedActivities.map((act) => (
+                            <div
+                              key={act.id}
+                              id={`progress-item-${act.id}`}
+                              className={`py-3.5 first:pt-0 last:pb-0 transition-colors ${
+                                highlightedItemId === act.id
+                                  ? 'rounded-lg bg-primary/5 px-2.5 ring-1 ring-primary/20'
+                                  : ''
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-medium text-foreground">
+                                    {act.title}
+                                  </p>
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    {act.taskType === 'PROJECT' ? 'Project' : 'Task'} &middot;{' '}
+                                    {act.category} &middot;{' '}
+                                    {new Date(act.completedAt).toLocaleDateString()}
+                                  </p>
+                                  {act.submissionText && (
+                                    <p className="mt-1.5 text-xs text-foreground/80">
+                                      {act.submissionText}
+                                    </p>
+                                  )}
+                                  {(act.repositoryUrl || act.liveDemoUrl) && (
+                                    <div className="mt-1.5 flex flex-wrap gap-3 text-xs">
+                                      {act.repositoryUrl && (
+                                        <a
+                                          href={act.repositoryUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-medium text-primary hover:underline"
+                                        >
+                                          GitHub Repository &rarr;
+                                        </a>
+                                      )}
+                                      {act.liveDemoUrl && (
+                                        <a
+                                          href={act.liveDemoUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-medium text-primary hover:underline"
+                                        >
+                                          Live Demo &rarr;
+                                        </a>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="flex shrink-0 flex-col items-end gap-2">
+                                  <Badge
+                                    variant={
+                                      SUBMISSION_STATUS_BADGE[act.submissionStatus].variant
+                                    }
+                                  >
+                                    {act.weekday} &middot;{' '}
+                                    {SUBMISSION_STATUS_BADGE[act.submissionStatus].label}
+                                  </Badge>
+                                  {act.updateId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => jumpToItem('updates', act.updateId!)}
+                                      className="text-xs font-medium text-primary hover:underline"
+                                    >
+                                      Supervisor Update &rarr;
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {act.category} &middot; {act.hoursSpent} hrs &middot;{' '}
-                                {new Date(act.completedAt).toLocaleDateString()}
-                              </p>
                             </div>
                           ))}
                         </div>
@@ -231,13 +436,15 @@ export function StudentProgressDetailView({
 
                   {activeTab === 'reports' && (
                     <>
-                      {detail.progressReports.length === 0 ? (
+                      {pagedReports.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                          No weekly progress reports submitted yet.
+                          {detail.progressReports.length === 0
+                            ? 'No weekly progress reports submitted yet.'
+                            : 'No weekly reports match the selected date filter.'}
                         </p>
                       ) : (
                         <div className="divide-y divide-border">
-                          {detail.progressReports.map((rep) => (
+                          {pagedReports.map((rep) => (
                             <div key={rep.id} className="py-3.5 first:pt-0 last:pb-0">
                               <div className="flex items-center justify-between gap-2">
                                 <p className="text-sm font-semibold text-foreground">
@@ -267,42 +474,99 @@ export function StudentProgressDetailView({
 
                   {activeTab === 'updates' && (
                     <>
-                      {detail.supervisorUpdates.length === 0 ? (
+                      {pagedUpdates.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                          No updates submitted by the Company Supervisor yet.
+                          {detail.supervisorUpdates.length === 0
+                            ? 'No updates submitted by the Company Supervisor yet.'
+                            : 'No supervisor updates match the selected date filter.'}
                         </p>
                       ) : (
                         <div className="divide-y divide-border">
-                          {detail.supervisorUpdates.map((upd) => (
-                            <div key={upd.id} className="py-3.5 first:pt-0 last:pb-0">
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="text-sm font-medium text-foreground">
-                                  {upd.supervisorName}
-                                </p>
-                                <Badge
-                                  variant={
-                                    upd.rating === 'NEEDS_ATTENTION'
-                                      ? 'destructive'
-                                      : 'success'
-                                  }
-                                >
-                                  {upd.rating}
-                                </Badge>
+                          {pagedUpdates.map((upd) => (
+                            <div
+                              key={upd.id}
+                              id={`progress-item-${upd.id}`}
+                              className={`py-3.5 first:pt-0 last:pb-0 transition-colors ${
+                                highlightedItemId === upd.id
+                                  ? 'rounded-lg bg-primary/5 px-2.5 ring-1 ring-primary/20'
+                                  : ''
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-medium text-foreground">
+                                    {upd.supervisorName}{' '}
+                                    <span className="text-xs font-normal text-muted-foreground">
+                                      &middot; {new Date(upd.submittedAt).toLocaleDateString()}
+                                    </span>
+                                  </p>
+                                  <p className="mt-1 text-sm text-muted-foreground">
+                                    {upd.summary}
+                                  </p>
+                                </div>
+
+                                <div className="flex shrink-0 flex-col items-end gap-2">
+                                  <Badge
+                                    variant={
+                                      upd.rating === 'NEEDS_ATTENTION'
+                                        ? 'destructive'
+                                        : 'success'
+                                    }
+                                  >
+                                    {upd.rating}
+                                  </Badge>
+                                  {upd.taskId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => jumpToItem('activities', upd.taskId!)}
+                                      className="text-xs font-medium text-primary hover:underline"
+                                    >
+                                      View Activity &rarr;
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                              <p className="mt-1 text-sm text-muted-foreground">
-                                {upd.summary}
-                              </p>
                             </div>
                           ))}
                         </div>
                       )}
                     </>
                   )}
+
+                  </div>
+
+                  {activeItemsCount > PAGE_SIZE && (
+                    <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                      <span>
+                        Showing {startIndex + 1}&ndash;
+                        {Math.min(startIndex + PAGE_SIZE, activeItemsCount)} of{' '}
+                        {activeItemsCount}
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={currentPage <= 1}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={currentPage >= totalPages}
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
               {/* Right 1/3: Single Tabbed Action Card (Feedback / Request Info) */}
-              <Card>
+              <Card className="lg:sticky lg:top-[128px]">
                 <CardHeader className="border-b border-border pb-3">
                   <div className="flex gap-2">
                     <Button
@@ -397,49 +661,72 @@ export function StudentProgressDetailView({
                     </>
                   ) : (
                     <>
-                      <form
-                        onSubmit={(e) => void handleInfoRequestSubmit(e)}
-                        className="space-y-3"
-                      >
+                      <div className="space-y-3">
                         <select
                           aria-label="Request From"
                           value={infoTarget}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setInfoTarget(
                               e.target.value as 'STUDENT' | 'SUPERVISOR'
-                            )
-                          }
+                            );
+                            setInfoError(null);
+                            setInfoSuccess(null);
+                          }}
                           className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground"
                         >
                           <option value="STUDENT">Assigned Student</option>
                           <option value="SUPERVISOR">Company Supervisor</option>
                         </select>
 
-                        <textarea
-                          rows={3}
-                          value={infoMessage}
-                          onChange={(e) => setInfoMessage(e.target.value)}
-                          placeholder="Specify information needed..."
-                          className="w-full rounded-md border border-border bg-background p-2.5 text-sm text-foreground"
-                        />
+                        {infoTarget === 'SUPERVISOR' ? (
+                          detail.supervisorId ? (
+                            <Link
+                              href={`/mentor/messages?studentId=${encodeURIComponent(detail.studentId)}&supervisorId=${encodeURIComponent(detail.supervisorId)}`}
+                              className={buttonVariants({
+                                variant: 'secondary',
+                                size: 'sm',
+                                className: 'w-full',
+                              })}
+                            >
+                              Open Chat
+                            </Link>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              No company supervisor is assigned to this placement yet.
+                            </p>
+                          )
+                        ) : (
+                          <form
+                            onSubmit={(e) => void handleInfoRequestSubmit(e)}
+                            className="space-y-3"
+                          >
+                            <textarea
+                              rows={3}
+                              value={infoMessage}
+                              onChange={(e) => setInfoMessage(e.target.value)}
+                              placeholder="Specify information needed..."
+                              className="w-full rounded-md border border-border bg-background p-2.5 text-sm text-foreground"
+                            />
 
-                        {infoError && (
-                          <p className="text-xs text-destructive">{infoError}</p>
-                        )}
-                        {infoSuccess && (
-                          <p className="text-xs text-green-700">{infoSuccess}</p>
-                        )}
+                            {infoError && (
+                              <p className="text-xs text-destructive">{infoError}</p>
+                            )}
+                            {infoSuccess && (
+                              <p className="text-xs text-green-700">{infoSuccess}</p>
+                            )}
 
-                        <Button
-                          type="submit"
-                          variant="secondary"
-                          size="sm"
-                          className="w-full"
-                          isLoading={isSendingRequest}
-                        >
-                          Send Request
-                        </Button>
-                      </form>
+                            <Button
+                              type="submit"
+                              variant="secondary"
+                              size="sm"
+                              className="w-full"
+                              isLoading={isSendingRequest}
+                            >
+                              Send Request
+                            </Button>
+                          </form>
+                        )}
+                      </div>
 
                       {detail.infoRequests.length > 0 && (
                         <div className="space-y-2 border-t border-border pt-3">

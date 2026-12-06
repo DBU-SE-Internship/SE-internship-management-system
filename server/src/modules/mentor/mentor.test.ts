@@ -63,6 +63,7 @@ function buildFakePlacement(overrides: Partial<{
       name: overrides.companyName ?? 'Ethio Telecom IT Division',
     },
     supervisor: {
+      id: 'sup-01',
       name: overrides.supervisorName ?? 'Dawit Tadesse',
     },
     supervisorTasks: overrides.hasTask === false
@@ -74,9 +75,17 @@ function buildFakePlacement(overrides: Partial<{
             projectName: 'Backend',
             taskType: 'TASK',
             maxScore: 100,
-            status: 'EVALUATED',
+            status: 'REVIEWED',
             updatedAt: submittedAt,
-            submissions: [{ submittedAt }],
+            submissions: [
+              {
+                submittedAt,
+                status: 'APPROVED',
+                submissionText: 'Completed endpoint and unit tests.',
+                repositoryUrl: null,
+                liveDemoUrl: null,
+              },
+            ],
             evaluation: {
               id: `eval-${overrides.studentId ?? 'stu-01'}`,
               awardedScore: overrides.evalScore ?? 90,
