@@ -68,12 +68,24 @@ export const updateCompanyProfileSchema = z.object({
   contactPhone: z.string().trim().max(32).nullable(),
 });
 
-export const createCompanyCapacitySchema = z.object({
+const companyCapacityFields = {
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().min(1).max(10000),
-  specialization: z.string().trim().min(1).max(120),
+  specialization: z.string().trim().max(120).optional(),
+  internshipType: z.enum(['ACADEMIC', 'PAID']).default('ACADEMIC'),
+  availablePositions: z
+    .array(z.string().trim().min(1).max(120))
+    .max(30)
+    .default([]),
   academicYear: z.string().trim().min(1).max(32),
-  capacity: z.number().int().positive(),
+  capacity: z.number().int().positive().max(2_147_483_647),
+  maleCapacity: z.number().int().nonnegative().optional(),
+  femaleCapacity: z.number().int().nonnegative().optional(),
+  minimumGpa: z.number().finite().min(0).max(4).nullable().optional(),
+  requiredSkills: z
+    .array(z.string().trim().min(1).max(100))
+    .max(50)
+    .default([]),
   applicationDeadline: z
     .string()
     .date()
@@ -83,10 +95,78 @@ export const createCompanyCapacitySchema = z.object({
   duration: z.string().trim().min(1).max(80),
   location: z.string().trim().min(1).max(240),
   action: z.enum(['SAVE_DRAFT', 'PUBLISH']),
-});
+};
 
-export const updateCompanyCapacitySchema = createCompanyCapacitySchema.omit({
-  action: true,
+export const createCompanyCapacitySchema = z
+  .object(companyCapacityFields)
+  .superRefine((capacity, context) => {
+    if (
+      (capacity.maleCapacity === undefined) !==
+      (capacity.femaleCapacity === undefined)
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [
+          capacity.maleCapacity === undefined ? 'maleCapacity' : 'femaleCapacity',
+        ],
+        message: 'Enter both male and female capacity values.',
+      });
+    } else if (
+      capacity.maleCapacity !== undefined &&
+      capacity.femaleCapacity !== undefined &&
+      capacity.maleCapacity + capacity.femaleCapacity !== capacity.capacity
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['capacity'],
+        message: 'Total capacity must equal male capacity plus female capacity.',
+      });
+    }
+  });
+
+export const updateCompanyCapacitySchema = z.object({
+  title: companyCapacityFields.title,
+  description: companyCapacityFields.description,
+  specialization: z.string().trim().max(120).optional(),
+  internshipType: z.enum(['ACADEMIC', 'PAID']).optional(),
+  availablePositions: companyCapacityFields.availablePositions.optional(),
+  academicYear: companyCapacityFields.academicYear,
+  capacity: companyCapacityFields.capacity,
+  maleCapacity: z.number().int().nonnegative().nullable().optional(),
+  femaleCapacity: z.number().int().nonnegative().nullable().optional(),
+  minimumGpa: z.number().finite().min(0).max(4).nullable().optional(),
+  requiredSkills: companyCapacityFields.requiredSkills.optional(),
+  applicationDeadline: companyCapacityFields.applicationDeadline,
+  duration: companyCapacityFields.duration,
+  location: companyCapacityFields.location,
+}).superRefine((capacity, context) => {
+  const maleCapacity = capacity.maleCapacity;
+  const femaleCapacity = capacity.femaleCapacity;
+  if ((maleCapacity === undefined) !== (femaleCapacity === undefined)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [maleCapacity === undefined ? 'maleCapacity' : 'femaleCapacity'],
+      message: 'Enter both male and female capacity values.',
+    });
+  } else if (maleCapacity !== undefined && femaleCapacity !== undefined) {
+    if ((maleCapacity === null) !== (femaleCapacity === null)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [maleCapacity === null ? 'maleCapacity' : 'femaleCapacity'],
+        message: 'Enter both male and female capacity values.',
+      });
+    } else if (
+      maleCapacity !== null &&
+      femaleCapacity !== null &&
+      maleCapacity + femaleCapacity !== capacity.capacity
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['capacity'],
+        message: 'Total capacity must equal male capacity plus female capacity.',
+      });
+    }
+  }
 });
 
 export const companyCapacityListQuerySchema = z.object({

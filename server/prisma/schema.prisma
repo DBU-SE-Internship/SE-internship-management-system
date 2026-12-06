@@ -76,6 +76,11 @@ enum CapacityStatus {
   CLOSED
 }
 
+enum InternshipType {
+  ACADEMIC
+  PAID
+}
+
 enum AcademicTitle {
   Dr
   Prof
@@ -331,9 +336,15 @@ model CompanyCapacity {
   title               String
   description         String         @db.Text
   specialization      String
+  internshipType      InternshipType @default(ACADEMIC)
+  availablePositions  String[]       @default([])
   academicYear        String
   totalSlots          Int
   remainingSlots      Int
+  maleCapacity        Int?
+  femaleCapacity      Int?
+  minimumGpa          Float?
+  requiredSkills      String[]       @default([])
   criteria            String         @db.Text
   applicationDeadline DateTime
   duration            String
