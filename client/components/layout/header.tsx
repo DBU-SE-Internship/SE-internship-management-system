@@ -4,11 +4,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import type { Role } from '@/types/auth.types';
 import { signOut, useSession } from '@/lib/auth-client';
 
-const PORTAL_REDIRECT: Record<string, string> = {
-  INSIDER:  '/insider/login',
-  OUTSIDER: '/partner/login',
-};
-
 const ROLE_LABELS: Record<Role, string> = {
   DEPARTMENT_HEAD:   'Department Head',
   STUDENT:           'Student',
@@ -49,8 +44,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   async function handleLogout() {
     setProfileOpen(false);
     await signOut();
-    const target = PORTAL_REDIRECT[user?.portalType ?? 'INSIDER'] ?? '/insider/login';
-    window.location.assign(target);
+    window.location.assign('/login');
   }
 
   const initial = user.name?.charAt(0)?.toUpperCase() ?? 'U';

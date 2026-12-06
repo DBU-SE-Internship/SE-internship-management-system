@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from 'next/server';
 
 const PROTECTED_PREFIXES = [
@@ -27,9 +26,7 @@ export function proxy(request: NextRequest) {
 
   if (!sessionCookie) {
     const loginUrl = new URL('/login', request.url);
-
     loginUrl.searchParams.set('callbackUrl', pathname);
-
     return NextResponse.redirect(loginUrl);
   }
 

@@ -28,27 +28,22 @@ The **Authentication & Access Control Module** manages identity verification, se
 
 ## 2. Detailed Functional Requirements
 
-### AUTH-FR-01: Dual-Portal Login (Sign In)
-*Traceable to: `FR-AUTH-01`, `FR-AUTH-04`, `FR-DH-01`, `FR-ST-01`, `FR-MN-01`, `FR-CR-01`, `FR-SP-01`*
+### AUTH-FR-01: Unified User Authentication (Login)
+*Traceable to: `FR-AUTH-01`, `FR-DH-01`, `FR-ST-01`, `FR-MN-01`, `FR-CR-01`, `FR-SP-01`*
 
 - **Actor:** All authenticated stakeholders (`DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`).
 - **Description:**
-  - The frontend exposes two separate login entry points:
-    - **University Portal:** `/insider/login` (Insiders)
-    - **Industry Partner Portal:** `/partner/login` (Outsiders)
-  - Users authenticate using their registered email (or institutional `identifier` mapped to email) and password via Better Auth.
+  - The frontend exposes a single unified login interface at `/login` for all university members and industry partners.
+  - Users authenticate using their registered email and password via Better Auth (`POST /api/portal-auth/login`).
   - **Pre-Session Verification Checks:**
     1. **Credential Check:** Email and password hash (stored in Better Auth `accounts`) must match.
-    2. **Portal Segregation Check:** The user's `portalType` (`INSIDER` or `OUTSIDER`) must match the portal from which the login request originated.
-    3. **Account Status Check:**
+    2. **Account Status Check:**
        - `INACTIVE`: Login is rejected (`403 Forbidden`) with a message advising the user to contact the Department Head or Company Representative.
-       - `PENDING_PASSWORD_CHANGE`: Session is created with restricted scope, and the client redirects the user to the mandatory **Set New Password** flow (`AUTH-FR-06`).
+       - `PENDING_PASSWORD_CHANGE`: Session is created and the client redirects the user to the mandatory **Set New Password** flow (`AUTH-FR-06`).
        - `ACTIVE`: Full session is established in the `sessions` table, HTTP-only session cookie is set, and the user is redirected to their role-specific dashboard.
 - **Acceptance Criteria (QA):**
-  - [ ] Insider credentials fail on `/partner/login` with a clear portal mismatch error.
-  - [ ] Outsider credentials fail on `/insider/login` with a clear portal mismatch error.
   - [ ] `INACTIVE` accounts cannot obtain an active session.
-  - [ ] Successful login creates a record in `sessions` and sets a secure HTTP-only cookie.
+  - [ ] Successful login creates a record in `sessions`, sets a secure HTTP-only cookie, and redirects to the user's role dashboard.
 
 ---
 
@@ -59,7 +54,7 @@ The **Authentication & Access Control Module** manages identity verification, se
 - **Description:**
   - Any authenticated user can trigger logout from the application navbar/sidebar.
   - Better Auth invalidates and deletes the active record in `sessions` and clears the session cookie on the client.
-  - Upon logout, the user is redirected back to their respective portal login page (`/insider/login` or `/partner/login`).
+  - Upon logout, the user is redirected back to `/login`.
 - **Acceptance Criteria (QA):**
   - [ ] Calling protected endpoints after logout returns `401 Unauthorized`.
   - [ ] Session record is removed/invalidated in the database.
@@ -147,7 +142,7 @@ The **Authentication & Access Control Module** manages identity verification, se
 
 - **Actor:** All registered users (`ACTIVE` status)
 - **Description:**
-  - Both `/insider/login` and `/partner/login` expose a **Forgot Password** flow (`/forgot-password`).
+  - `/login` exposes a **Forgot Password** flow (`/forgot-password`).
   - **Step 1 — Request Reset:**
     - User submits their registered `email`.
     - Better Auth generates a cryptographically random, single-use token stored in `verifications` with a **30-minute expiration**.
