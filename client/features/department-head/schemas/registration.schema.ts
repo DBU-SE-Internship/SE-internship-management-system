@@ -92,6 +92,20 @@ export const registerStudentSchema = z.object({
     ['ACTIVE', 'INACTIVE', 'GRADUATED', 'SUSPENDED', 'WITHDRAWN'],
     { message: 'Enrollment status is required' }
   ),
+  cgpa: z
+    .string()
+    .trim()
+    .min(1, 'CGPA is required')
+    .refine((val) => /^\d(\.\d{1,2})?$/.test(val), {
+      message: 'Enter a valid CGPA with up to 2 decimal places',
+    })
+    .refine(
+      (val) => {
+        const num = Number(val);
+        return !Number.isNaN(num) && num >= 0 && num <= 4;
+      },
+      { message: 'CGPA must be between 0.00 and 4.00' }
+    ),
 });
 
 export const registerMentorSchema = z.object({

@@ -68,6 +68,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
       program: 'REGULAR',
       batch: String(CURRENT_YEAR),
       enrollmentStatus: 'ACTIVE',
+      cgpa: '',
     },
   });
 
@@ -88,6 +89,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         program: values.program,
         batch: values.batch,
         enrollmentStatus: values.enrollmentStatus,
+        cgpa: Number(values.cgpa),
       });
       onSuccess({ stakeholderType: 'STUDENT', result });
     } catch (err: unknown) {
@@ -214,6 +216,24 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           placeholder="Select status"
           error={errors.enrollmentStatus?.message}
           {...register('enrollmentStatus')}
+        />
+        <Input
+          label="CGPA"
+          type="number"
+          step="0.01"
+          min={0}
+          max={4}
+          inputMode="decimal"
+          placeholder="3.50"
+          hint="Scale: 0.00 to 4.00"
+          required
+          error={errors.cgpa?.message}
+          onKeyDown={(e) => {
+            if (['e', 'E', '+', '-'].includes(e.key)) {
+              e.preventDefault();
+            }
+          }}
+          {...register('cgpa')}
         />
       </div>
 
