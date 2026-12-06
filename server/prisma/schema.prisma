@@ -25,7 +25,7 @@ enum Role {
 }
 
 enum PortalType {
-  INSIDER  // DBU members (Students, Mentors, Department Head, Defense Committee)
+  INSIDER // DBU members (Students, Mentors, Department Head, Defense Committee)
   OUTSIDER // External industry partners (Company Reps, Supervisors)
 }
 
@@ -48,11 +48,11 @@ enum Gender {
 }
 
 enum Department {
-  SE  // Software Engineering
-  CS  // Computer Science
-  DS  // Data Science
-  IS  // Information Systems
-  IT  // Information Technology
+  SE // Software Engineering
+  CS // Computer Science
+  DS // Data Science
+  IS // Information Systems
+  IT // Information Technology
 }
 
 enum Program {
@@ -76,6 +76,13 @@ enum CapacityStatus {
   CLOSED
 }
 
+enum PlacementStatus {
+  ASSIGNED
+  ACTIVE
+  COMPLETED
+  TERMINATED
+}
+
 enum AcademicTitle {
   Dr
   Prof
@@ -89,42 +96,46 @@ enum AcademicTitle {
 // -----------------------------------------------------------------------------
 
 model User {
-  id            String     @id @default(cuid())
-  name          String     // Required by Better Auth — display name used in sessions
-  email         String     @unique
-  emailVerified Boolean    @default(false)
+  id            String   @id @default(cuid())
+  name          String // Required by Better Auth — display name used in sessions
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   // Required by Better Auth as an additionalField — used as the login-time unique identifier
   // For students: studentId (DBU1601321), for mentors & others: staff/corporate ID
-  identifier    String     @unique
+  identifier String @unique
 
   // Custom SEIMS Domain Fields
-  role          Role       @default(STUDENT)
-  portalType    PortalType @default(INSIDER)
-  status        UserStatus @default(PENDING_PASSWORD_CHANGE)
-  phoneNumber   String?
-  companyId     String?
-  company       Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
+  role        Role       @default(STUDENT)
+  portalType  PortalType @default(INSIDER)
+  status      UserStatus @default(PENDING_PASSWORD_CHANGE)
+  phoneNumber String?
+  companyId   String?
+  company     Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
 
   // Closed Onboarding Audit Trail
   createdById      String?
-  creator          User?      @relation("UserProvisioner", fields: [createdById], references: [id])
-  provisionedUsers User[]     @relation("UserProvisioner")
+  creator          User?   @relation("UserProvisioner", fields: [createdById], references: [id])
+  provisionedUsers User[]  @relation("UserProvisioner")
 
   // Domain Profile Relations
-  studentProfile      StudentProfile?
-  mentorProfile       MentorProfile?
-  registeredCompanies Company[]       @relation("CompanyRegistrar")
-  createdCapacities   CompanyCapacity[] @relation("CapacityCreator")
-  publishedCapacities CompanyCapacity[] @relation("CapacityPublisher")
-  approvedCapacities  CompanyCapacity[] @relation("CapacityApprover")
+  studentProfile       StudentProfile?
+  mentorProfile        MentorProfile?
+  registeredCompanies  Company[]         @relation("CompanyRegistrar")
+  createdCapacities    CompanyCapacity[] @relation("CapacityCreator")
+  publishedCapacities  CompanyCapacity[] @relation("CapacityPublisher")
+  approvedCapacities   CompanyCapacity[] @relation("CapacityApprover")
+  studentPlacements    Placement[]       @relation("PlacementStudent")
+  mentorPlacements     Placement[]       @relation("PlacementMentor")
+  supervisedPlacements Placement[]       @relation("PlacementSupervisor")
+  assignedPlacements   Placement[]       @relation("PlacementAssigner")
 
   // Better Auth Core Relations
-  sessions      Session[]
-  accounts      Account[]
+  sessions Session[]
+  accounts Account[]
 
   @@index([role])
   @@index([portalType])
@@ -195,7 +206,7 @@ model StudentProfile {
   gender           Gender?
   department       Department
   program          Program
-  batch            String           // e.g. 2015, 2016
+  batch            String // e.g. 2015, 2016
   enrollmentStatus EnrollmentStatus @default(ACTIVE)
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -207,15 +218,17 @@ model StudentProfile {
 }
 
 model MentorProfile {
-  id         String        @id @default(cuid())
-  userId     String        @unique
-  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title      AcademicTitle
-  firstName  String
-  middleName String?
-  lastName   String
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  id              String        @id @default(cuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           AcademicTitle
+  firstName       String
+  middleName      String?
+  lastName        String
+  capacityEnabled Boolean       @default(false)
+  maximumStudents Int?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@map("mentor_profiles")
 }
@@ -234,9 +247,10 @@ model Company {
   partnershipStatus PartnershipStatus @default(ACTIVE)
 
   registeredById String?
-  registeredBy   User?   @relation("CompanyRegistrar", fields: [registeredById], references: [id])
-  members        User[]  @relation("CompanyMembers")
+  registeredBy   User?             @relation("CompanyRegistrar", fields: [registeredById], references: [id])
+  members        User[]            @relation("CompanyMembers")
   capacities     CompanyCapacity[]
+  placements     Placement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -274,4 +288,33 @@ model CompanyCapacity {
   @@index([status, academicYear])
   @@index([createdById])
   @@map("company_capacities")
+}
+
+model Placement {
+  id                  String          @id @default(cuid())
+  studentId           String
+  student             User            @relation("PlacementStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  companyId           String
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  mentorId            String?
+  mentor              User?           @relation("PlacementMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+  supervisorId        String?
+  supervisor          User?           @relation("PlacementSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  academicYear        String
+  startDate           DateTime
+  endDate             DateTime
+  status              PlacementStatus @default(ASSIGNED)
+  assignmentLetterUrl String?
+  assignedById        String
+  assignedBy          User            @relation("PlacementAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([studentId])
+  @@index([companyId])
+  @@index([mentorId])
+  @@index([supervisorId])
+  @@index([status])
+  @@index([mentorId, status, academicYear])
+  @@map("placements")
 }

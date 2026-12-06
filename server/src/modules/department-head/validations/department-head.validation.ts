@@ -6,8 +6,43 @@ const companyIdParamSchema = z.object({
 
 export const companyParamsSchema = companyIdParamSchema;
 
+export const mentorParamsSchema = z.object({
+  mentorId: z.string().trim().min(1, 'Mentor ID is required'),
+});
+
 export const opportunityParamsSchema = companyIdParamSchema.extend({
   opportunityId: z.string().trim().min(1, 'Opportunity ID is required'),
+});
+
+export const mentorListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(['ACTIVE', 'INACTIVE', 'PENDING_PASSWORD_CHANGE']).optional(),
+});
+
+export const mentorAssignedStudentsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(100).optional(),
+  academicYear: z.string().trim().min(1).max(32).optional(),
+  status: z.enum(['ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED']).optional(),
+  currentOnly: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+});
+
+export const mentorWorkloadQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(100).optional(),
+  accountStatus: z.enum(['ACTIVE', 'INACTIVE', 'PENDING_PASSWORD_CHANGE']).optional(),
+});
+
+export const updateMentorCapacitySchema = z.object({
+  capacityEnabled: z.boolean(),
+  maximumStudents: z.number().int().positive().max(2_147_483_647).optional(),
 });
 
 export const companyListQuerySchema = z.object({
@@ -71,6 +106,7 @@ export const updateCapacityStatusSchema = z.object({
 export type CompanyIdParamDTO = z.infer<typeof companyParamsSchema>;
 export type OpportunityParamsDTO = z.infer<typeof opportunityParamsSchema>;
 export type CompanyListQueryDTO = z.infer<typeof companyListQuerySchema>;
+export type UpdateMentorCapacityInputDTO = z.infer<typeof updateMentorCapacitySchema>;
 export type UpdateCompanyStatusDTO = z.infer<typeof updateCompanyStatusSchema>;
 export type UpdateCompanyProfileDTO = z.infer<typeof updateCompanyProfileSchema>;
 export type CreateCompanyCapacityDTO = z.infer<typeof createCompanyCapacitySchema>;
