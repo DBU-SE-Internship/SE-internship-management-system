@@ -19,9 +19,15 @@ function mapCapacity(capacity: {
   title: string;
   description: string;
   specialization: string;
+  internshipType: CompanyCapacityDTO['internshipType'];
+  availablePositions: string[];
   academicYear: string;
   totalSlots: number;
   remainingSlots: number;
+  maleCapacity: number | null;
+  femaleCapacity: number | null;
+  minimumGpa: number | null;
+  requiredSkills: string[];
   criteria: string;
   applicationDeadline: Date;
   duration: string;
@@ -36,9 +42,15 @@ function mapCapacity(capacity: {
     title: capacity.title,
     description: capacity.description,
     specialization: capacity.specialization,
+    internshipType: capacity.internshipType,
+    availablePositions: capacity.availablePositions,
     academicYear: capacity.academicYear,
     capacity: capacity.totalSlots,
     remainingSlots: capacity.remainingSlots,
+    maleCapacity: capacity.maleCapacity,
+    femaleCapacity: capacity.femaleCapacity,
+    minimumGpa: capacity.minimumGpa,
+    requiredSkills: capacity.requiredSkills,
     criteria: capacity.criteria,
     applicationDeadline: capacity.applicationDeadline.toISOString(),
     duration: capacity.duration,
@@ -152,10 +164,17 @@ export async function createCompanyCapacity(
       companyId,
       title: dto.title,
       description: dto.description,
-      specialization: dto.specialization,
+      specialization:
+        dto.specialization ?? dto.availablePositions.join(', '),
+      internshipType: dto.internshipType,
+      availablePositions: dto.availablePositions,
       academicYear: dto.academicYear,
       totalSlots: dto.capacity,
       remainingSlots: dto.capacity,
+      maleCapacity: dto.maleCapacity ?? null,
+      femaleCapacity: dto.femaleCapacity ?? null,
+      minimumGpa: dto.minimumGpa ?? null,
+      requiredSkills: dto.requiredSkills,
       criteria: dto.description,
       applicationDeadline: new Date(`${dto.applicationDeadline}T00:00:00.000Z`),
       duration: dto.duration,
@@ -178,7 +197,13 @@ export async function updateCompanyCapacity(
 ): Promise<CompanyCapacityDTO> {
   const current = await prisma.companyCapacity.findFirst({
     where: { id: capacityId, companyId },
-    select: { id: true, totalSlots: true, remainingSlots: true },
+    select: {
+      id: true,
+      totalSlots: true,
+      remainingSlots: true,
+      maleCapacity: true,
+      femaleCapacity: true,
+    },
   });
   if (!current) {
     throw new AppError('Internship opportunity not found for this company.', 404, 'NOT_FOUND');
@@ -203,10 +228,28 @@ export async function updateCompanyCapacity(
     data: {
       title: dto.title,
       description: dto.description,
-      specialization: dto.specialization,
+      ...(dto.specialization !== undefined
+        ? { specialization: dto.specialization }
+        : {}),
+      ...(dto.internshipType !== undefined
+        ? { internshipType: dto.internshipType }
+        : {}),
+      ...(dto.availablePositions !== undefined
+        ? { availablePositions: dto.availablePositions }
+        : {}),
       academicYear: dto.academicYear,
       totalSlots: dto.capacity,
       remainingSlots: dto.capacity - reservedSlots,
+      ...(dto.maleCapacity !== undefined
+        ? { maleCapacity: dto.maleCapacity }
+        : {}),
+      ...(dto.femaleCapacity !== undefined
+        ? { femaleCapacity: dto.femaleCapacity }
+        : {}),
+      ...(dto.minimumGpa !== undefined ? { minimumGpa: dto.minimumGpa } : {}),
+      ...(dto.requiredSkills !== undefined
+        ? { requiredSkills: dto.requiredSkills }
+        : {}),
       criteria: dto.description,
       applicationDeadline: new Date(`${dto.applicationDeadline}T00:00:00.000Z`),
       duration: dto.duration,

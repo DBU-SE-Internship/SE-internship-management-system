@@ -1,5 +1,5 @@
 export type SupervisionVisitStatus =
-  | 'PENDING'
+  | 'SCHEDULED'
   | 'CONFIRMED'
   | 'RESCHEDULE_REQUESTED'
   | 'COMPLETED'
@@ -27,6 +27,7 @@ export interface UpcomingSupervisionVisit {
   companyName: string;
   scheduledAt: string;
   purpose: string;
+  location: string;
   status: SupervisionVisitStatus;
 }
 

@@ -53,7 +53,7 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
     });
 
     // Sign in as seeded Department Head
-    const loginRes = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const loginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

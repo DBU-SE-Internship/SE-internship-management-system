@@ -1,65 +1,138 @@
-name: CI
+name: CI - Quality, Types, Dead Code & Build
 
 on:
   push:
-    branches: [develop]
+    branches: ["main", "develop", "development"]
   pull_request:
-    branches: [develop]
+    branches: ["main", "develop", "development"]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+permissions:
+  contents: read
 
-      - uses: actions/setup-node@v4
+jobs:
+  backend-quality:
+    name: Backend ESLint, TypeScript & Build (server)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: |
-            server/package-lock.json
-            client/package-lock.json
+          cache-dependency-path: server/package-lock.json
 
       - name: Install server dependencies
-        working-directory: server
-        run: npm ci
-
-      - name: Install client dependencies
-        working-directory: client
         run: npm ci
 
       - name: Validate Prisma schema
-        working-directory: server
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/seims_ci?schema=public
         run: npx prisma validate
 
       - name: Generate Prisma client
-        working-directory: server
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/seims_ci?schema=public
         run: npm run prisma:generate
 
-      - name: Lint client
-        working-directory: client
+      - name: ESLint validation (server)
         run: npm run lint
 
-      - name: Type-check server
-        working-directory: server
+      - name: TypeScript validation (server)
         run: npm run type-check
 
-      - name: Type-check client
-        working-directory: client
-        run: npx tsc --noEmit
-
       - name: Build server
-        working-directory: server
         run: npm run build
+
+  frontend-quality:
+    name: Frontend ESLint, TypeScript & Build (client)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: ESLint validation (client)
+        run: npm run lint
+
+      - name: TypeScript validation (client)
+        run: npm run type-check
 
       - name: Build client
-        working-directory: client
         run: npm run build
+
+  dead-code-knip:
+    name: Dead Code Detection - Knip (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [server, client]
+    defaults:
+      run:
+        working-directory: ${{ matrix.workspace }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ matrix.workspace }}/package-lock.json
+
+      - name: Install ${{ matrix.workspace }} dependencies
+        run: npm ci
+
+      - name: Run Knip dead-code analysis (${{ matrix.workspace }})
+        run: |
+          set +e
+          npx --yes knip@6 --no-progress | tee knip-report.txt
+          KNIP_EXIT=${PIPESTATUS[0]}
+          set -e
+          {
+            echo "### Knip Dead Code Report (${{ matrix.workspace }})"
+            echo '```text'
+            cat knip-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f knip-report.txt
+          exit "$KNIP_EXIT"
+
+  duplicate-code-jscpd:
+    name: Duplicate Code Detection - jscpd (5% threshold)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run jscpd duplicate-code check
+        run: npx --yes jscpd@5 . --config .jscpd.json

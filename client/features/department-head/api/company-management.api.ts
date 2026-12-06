@@ -4,7 +4,6 @@ import type {
   CompanyListFilters,
   CompanyListResult,
   CompanyStatus,
-  CreateInternshipOpportunityPayload,
   InternshipOpportunity,
   InternshipOpportunityStatus,
   ManagedCompanyDetails,
@@ -81,21 +80,6 @@ export async function updateCompanyOpportunity(
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
-    }
-  );
-  return response.data;
-}
-
-export async function createCompanyOpportunity(
-  companyId: string,
-  payload: CreateInternshipOpportunityPayload,
-  action: 'SAVE_DRAFT' | 'PUBLISH'
-): Promise<InternshipOpportunity> {
-  const response = await apiClient<InternshipOpportunity>(
-    `/companies/${encodeURIComponent(companyId)}/opportunities`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ ...payload, action }),
     }
   );
   return response.data;
