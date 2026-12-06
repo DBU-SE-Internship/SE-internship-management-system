@@ -109,30 +109,23 @@ export function CompanyRepOnboardingGate() {
               }
               title={
                 status.nextRequiredStep === 'COMPLETE_PROFILE'
-                  ? 'Action Required: Complete Your Company Profile'
-                  : 'Internship Management Locked Pending Verification'
+                  ? 'Complete Your Company Profile'
+                  : 'Verification Pending'
               }
             >
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <p>
-                  Company-side internship features (capacity announcements, supervisor
-                  provisioning, and intern management) remain restricted until all
-                  onboarding and verification checks pass:
+                  {status.nextRequiredStep === 'COMPLETE_PROFILE'
+                    ? 'Submit your company details so the Department Head can verify your profile and unlock internship tools.'
+                    : 'Internship tools unlock once the Department Head verifies your profile and active partnership.'}
                 </p>
-                <ul className="list-disc pl-5 text-xs space-y-1">
-                  {status.blockingReasons.map((reason) => (
-                    <li key={reason}>{reason}</li>
-                  ))}
-                </ul>
                 {status.nextRequiredStep === 'COMPLETE_PROFILE' && (
-                  <div className="pt-2">
-                    <Link
-                      href="/company-rep/profile"
-                      className={buttonVariants({ variant: 'primary', size: 'sm' })}
-                    >
-                      Complete Company Profile
-                    </Link>
-                  </div>
+                  <Link
+                    href="/company-rep/profile"
+                    className={buttonVariants({ variant: 'primary', size: 'sm' })}
+                  >
+                    Complete Profile
+                  </Link>
                 )}
               </div>
             </Alert>
