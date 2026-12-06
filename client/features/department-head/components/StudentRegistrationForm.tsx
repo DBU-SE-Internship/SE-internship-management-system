@@ -92,7 +92,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         lastName: values.lastName,
         gender: values.gender as StudentGender,
         email: values.email.toLowerCase(),
-        phoneNumber: values.phoneNumber,
+        phoneNumber: values.phoneNumber || undefined,
         department: values.department,
         program: values.program,
         batch: values.batch,
@@ -200,10 +200,9 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           label="Phone Number"
           type="tel"
           inputMode="tel"
-          required
           maxLength={13}
-          placeholder="+2519..."
-          hint="Valid formats: +2519..., +2517..., 09..., or 07..."
+          placeholder="+2519... (optional)"
+          hint="Optional. Valid formats: +2519..., +2517..., 09..., or 07..."
           error={errors.phoneNumber?.message}
           {...phoneField}
           onChange={(e) => {
@@ -214,6 +213,24 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
             e.target.value = sanitized;
             void phoneField.onChange(e);
           }}
+        />
+        <Input
+          label="CGPA"
+          type="number"
+          step="0.01"
+          min={0}
+          max={4}
+          inputMode="decimal"
+          placeholder="3.50"
+          hint="Scale: 0.00 to 4.00"
+          required
+          error={errors.cgpa?.message}
+          onKeyDown={(e) => {
+            if (['e', 'E', '+', '-'].includes(e.key)) {
+              e.preventDefault();
+            }
+          }}
+          {...register('cgpa')}
         />
         <Select
           label="Department"
@@ -251,24 +268,6 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           placeholder="Select status"
           error={errors.enrollmentStatus?.message}
           {...register('enrollmentStatus')}
-        />
-        <Input
-          label="CGPA"
-          type="number"
-          step="0.01"
-          min={0}
-          max={4}
-          inputMode="decimal"
-          placeholder="3.50"
-          hint="Scale: 0.00 to 4.00"
-          required
-          error={errors.cgpa?.message}
-          onKeyDown={(e) => {
-            if (['e', 'E', '+', '-'].includes(e.key)) {
-              e.preventDefault();
-            }
-          }}
-          {...register('cgpa')}
         />
       </div>
 

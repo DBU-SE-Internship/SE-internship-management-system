@@ -167,7 +167,9 @@ describe('Department Head Stakeholder Provisioning (/api/users)', () => {
       body: JSON.stringify({
         studentId: 'DBU9001002',
         firstName: 'Duplicate',
+        middleName: 'Kebede',
         lastName: 'Student',
+        gender: 'MALE',
         email: TEST_STUDENT_EMAIL,
         department: 'SE',
         program: 'REGULAR',

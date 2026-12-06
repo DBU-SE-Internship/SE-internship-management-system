@@ -48,17 +48,18 @@ export const registerStudentSchema = z.object({
     .min(1, 'First name is required')
     .max(100, 'First name is too long'),
   middleName: z
-    .string()
+    .string({ required_error: 'Middle name is required' })
     .trim()
-    .max(100, 'Middle name is too long')
-    .optional()
-    .transform((val) => val || undefined),
+    .min(1, 'Middle name is required')
+    .max(100, 'Middle name is too long'),
   lastName: z
     .string()
     .trim()
     .min(1, 'Last name is required')
     .max(100, 'Last name is too long'),
-  gender: z.enum(['MALE', 'FEMALE']).optional(),
+  gender: z.enum(['MALE', 'FEMALE'], {
+    required_error: 'Gender is required',
+  }),
   email: z
     .string()
     .trim()

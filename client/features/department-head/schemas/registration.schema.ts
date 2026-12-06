@@ -73,11 +73,11 @@ export const registerStudentSchema = z.object({
   phoneNumber: z
     .string()
     .trim()
-    .min(1, 'Phone number is required')
-    .regex(
-      ETHIOPIAN_PHONE_REGEX,
+    .refine(
+      (val) => val === '' || ETHIOPIAN_PHONE_REGEX.test(val),
       'Enter a valid Ethiopian phone number starting with +2519, +2517, 09, or 07'
-    ),
+    )
+    .optional(),
   department: z.enum(['SE', 'CS', 'DS', 'IS', 'IT'], {
     message: 'Department is required',
   }),
