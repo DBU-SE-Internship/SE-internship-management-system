@@ -20,3 +20,13 @@ build/
 
 # OS files
 .DS_Store
+.agents
+
+docs/modules/supervisor
+
+# Temporary local uploaded files (until cloud storage integration)
+uploads/
+server/uploads/
+
+# Local supervisor database seed script
+server/prisma/seed-supervisor.ts

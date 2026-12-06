@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { PORTAL_TYPES, ROLES } from '../../shared/constants/roles';
+import {
+  authenticateSession,
+  requireActiveAccount,
+} from '../../shared/middleware/auth.middleware';
+import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
+import companyApplicationRoutes from './routes/company-application.routes';
+import placementRoutes from './routes/placement.routes';
+
+const studentRoutes = Router();
+
+// All Student endpoints enforce active session, ACTIVE account status,
+// University Insider portal, and STUDENT role on the server (#18, #20, #23).
+studentRoutes.use(
+  authenticateSession,
+  requireActiveAccount,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.STUDENT])
+);
+
+studentRoutes.use(companyApplicationRoutes);
+studentRoutes.use(placementRoutes);
+
+export default studentRoutes;

@@ -1,0 +1,250 @@
+import { apiClient } from '@/lib/api-client';
+import type { ApiErrorResponse, ApiResponse, PaginatedResponse } from '@/types/api.types';
+import type {
+  AssignedStudentListItem,
+  AssignedStudentsQuery,
+  CancelTaskPayload,
+  CreateTaskPayload,
+  CreateTasksResult,
+  ReviewTaskPayload,
+  StudentDetails,
+  SupervisorDashboardSummary,
+  SupervisorProject,
+  SupervisorTaskDetail,
+  SupervisorTaskListItem,
+  SupervisorTasksQuery,
+  UpdateTaskPayload,
+  UpdateTaskScorePayload,
+  UploadedAttachment,
+} from '../types/supervisor.types';
+
+const RAW_SERVER_ORIGIN = (
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
+)
+  .replace(/\/$/, '')
+  .replace(/\/api$/, '');
+
+export function getSupervisorAttachmentDownloadUrl(
+  attachmentUrl: string
+): string {
+  if (/^https?:\/\//i.test(attachmentUrl)) {
+    return attachmentUrl;
+  }
+  const normalizedPath = attachmentUrl.startsWith('/')
+    ? attachmentUrl
+    : `/${attachmentUrl}`;
+  return `${RAW_SERVER_ORIGIN}${normalizedPath}`;
+}
+
+export async function uploadSupervisorTaskDocument(
+  file: File
+): Promise<UploadedAttachment> {
+  const response = await fetch(
+    `${RAW_SERVER_ORIGIN}/api/supervisor/tasks/attachments`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+      },
+      body: file,
+    }
+  );
+
+  const data = (await response.json()) as
+    | ApiResponse<UploadedAttachment>
+    | ApiErrorResponse;
+  if (!response.ok || !data.success) {
+    const errPayload = data as ApiErrorResponse;
+    throw new Error(
+      errPayload.error?.message || `Document upload failed (${response.status})`
+    );
+  }
+  return data.data;
+}
+
+/**
+ * Fetches the authenticated supervisor's aggregated dashboard summary (#89-#93).
+ */
+export async function fetchSupervisorDashboardSummary(): Promise<SupervisorDashboardSummary> {
+  const response = await apiClient<SupervisorDashboardSummary>('/supervisor/dashboard');
+  return response.data;
+}
+
+/**
+ * Fetches paginated assigned students for the authenticated supervisor (FR-2.1).
+ */
+export async function fetchAssignedStudents(
+  query: AssignedStudentsQuery = {}
+): Promise<PaginatedResponse<AssignedStudentListItem>> {
+  const params = new URLSearchParams();
+  if (query.page) params.set('page', String(query.page));
+  if (query.limit) params.set('limit', String(query.limit));
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.status) params.set('status', query.status);
+  if (query.sortBy) params.set('sortBy', query.sortBy);
+  if (query.order) params.set('order', query.order);
+
+  const qs = params.toString();
+  const endpoint = qs ? `/supervisor/students?${qs}` : '/supervisor/students';
+  const response = await apiClient<AssignedStudentListItem[]>(endpoint);
+  return response as unknown as PaginatedResponse<AssignedStudentListItem>;
+}
+
+/**
+ * Fetches permitted profile, placement, Academic Advisor contact, and activity
+ * summaries for a specific assigned student (FR-2.2 - FR-2.5).
+ */
+export async function fetchAssignedStudentDetails(
+  studentId: string
+): Promise<StudentDetails> {
+  const response = await apiClient<StudentDetails>(
+    `/supervisor/students/${encodeURIComponent(studentId)}`
+  );
+  return response.data;
+}
+
+export async function fetchSupervisorProjects(): Promise<SupervisorProject[]> {
+  const response = await apiClient<SupervisorProject[]>(
+    '/supervisor/tasks/projects'
+  );
+  return response.data;
+}
+
+/**
+ * Fetches paginated workplace tasks created by the authenticated supervisor (#114).
+ */
+export async function fetchSupervisorTasks(
+  query: SupervisorTasksQuery = {}
+): Promise<PaginatedResponse<SupervisorTaskListItem>> {
+  const params = new URLSearchParams();
+  if (query.page) params.set('page', String(query.page));
+  if (query.limit) params.set('limit', String(query.limit));
+  if (query.studentId) params.set('studentId', query.studentId);
+  if (query.status) params.set('status', query.status);
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.sortBy) params.set('sortBy', query.sortBy);
+  if (query.order) params.set('order', query.order);
+
+  const qs = params.toString();
+  const endpoint = qs ? `/supervisor/tasks?${qs}` : '/supervisor/tasks';
+  const response = await apiClient<SupervisorTaskListItem[]>(endpoint);
+  return response as unknown as PaginatedResponse<SupervisorTaskListItem>;
+}
+
+/**
+ * Fetches task details, versioned submissions, and single active evaluation.
+ */
+export async function fetchSupervisorTaskDetails(
+  taskId: string
+): Promise<SupervisorTaskDetail> {
+  const response = await apiClient<SupervisorTaskDetail>(
+    `/supervisor/tasks/${encodeURIComponent(taskId)}`
+  );
+  return response.data;
+}
+
+/**
+ * Creates a workplace task assigned to an owned student placement (FR-3.1).
+ */
+export async function createSupervisorTask(
+  payload: CreateTaskPayload
+): Promise<CreateTasksResult> {
+  const response = await apiClient<CreateTasksResult>('/supervisor/tasks', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+}
+
+/**
+ * Edits task details before final evaluation submission (FR-3.2).
+ */
+export async function updateSupervisorTask(
+  taskId: string,
+  payload: UpdateTaskPayload
+): Promise<SupervisorTaskDetail> {
+  const response = await apiClient<SupervisorTaskDetail>(
+    `/supervisor/tasks/${encodeURIComponent(taskId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+/**
+ * Hard-deletes a task that has zero submissions and zero evaluations (FR-3.3).
+ */
+export async function deleteSupervisorTask(
+  taskId: string
+): Promise<{ id: string }> {
+  const response = await apiClient<{ id: string }>(
+    `/supervisor/tasks/${encodeURIComponent(taskId)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+  return response.data;
+}
+
+/**
+ * Cancels a task while preserving history and excluding it from grading (FR-3.4).
+ */
+export async function cancelSupervisorTask(
+  taskId: string,
+  payload: CancelTaskPayload = {}
+): Promise<SupervisorTaskDetail> {
+  const response = await apiClient<SupervisorTaskDetail>(
+    `/supervisor/tasks/${encodeURIComponent(taskId)}/cancel`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+/**
+ * Reviews a submitted task with feedback and either returns for revision or
+ * approves and awards a bounded score (FR-3.6 - FR-3.8).
+ */
+export async function reviewSupervisorTask(
+  taskId: string,
+  payload: ReviewTaskPayload
+): Promise<SupervisorTaskDetail> {
+  const response = await apiClient<SupervisorTaskDetail>(
+    `/supervisor/tasks/${encodeURIComponent(taskId)}/review`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+/**
+ * Edits a reviewed task's awarded score while evaluation is DRAFT (FR-3.7).
+ */
+export async function updateSupervisorTaskScore(
+  taskId: string,
+  payload: UpdateTaskScorePayload
+): Promise<SupervisorTaskDetail> {
+  const response = await apiClient<SupervisorTaskDetail>(
+    `/supervisor/tasks/${encodeURIComponent(taskId)}/score`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export function getSupervisorErrorMessage(
+  err: unknown,
+  fallback: string
+): string {
+  return err instanceof Error ? err.message : fallback;
+}
