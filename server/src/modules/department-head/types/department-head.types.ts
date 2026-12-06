@@ -1,5 +1,7 @@
 import type {
   AcademicTitle,
+  EnrollmentStatus,
+  Gender,
   PlacementStatus as PrismaPlacementStatus,
 } from '@prisma/client';
 import type { PaginationMeta } from '../../../shared/types/common.types';
@@ -15,6 +17,46 @@ export type CapacityStatus =
 export type InternshipType = 'ACADEMIC' | 'PAID';
 export type PlacementStatus = PrismaPlacementStatus;
 export type CapacityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
+
+export type MentorAssignmentStatus = 'ASSIGNED' | 'NOT_ASSIGNED';
+
+export interface StudentListQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+  academicYear?: string;
+  mentorAssignmentStatus: 'ALL' | MentorAssignmentStatus;
+}
+
+export interface DepartmentHeadStudentListItemDTO {
+  id: string;
+  studentId: string;
+  fullName: string;
+  gender: Gender | null;
+  cgpa: number | null;
+  academicYear: string;
+  studentStatus: EnrollmentStatus;
+  accountStatus: UserStatus;
+  mentorAssignmentStatus: MentorAssignmentStatus;
+  assignedMentor: {
+    id: string;
+    name: string;
+  } | null;
+}
+
+export interface DepartmentHeadStudentProfileDTO
+  extends DepartmentHeadStudentListItemDTO {
+  profileId: string;
+  email: string;
+  phoneNumber: string | null;
+  department: string;
+  program: string;
+}
+
+export interface DepartmentHeadStudentListResultDTO {
+  items: DepartmentHeadStudentListItemDTO[];
+  pagination: PaginationMeta;
+}
 
 export interface MentorListQueryDTO {
   page: number;

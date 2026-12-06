@@ -10,6 +10,10 @@ import {
   updateManagedCompanyStatusHandler,
 } from '../controllers/companies.controller';
 import {
+  getDepartmentHeadStudentProfileHandler,
+  listDepartmentHeadStudentsHandler,
+} from '../controllers/students.controller';
+import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
@@ -20,6 +24,8 @@ import {
 import {
   companyListQuerySchema,
   companyParamsSchema,
+  studentListQuerySchema,
+  studentParamsSchema,
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
@@ -36,6 +42,16 @@ departmentHeadRoutes.use(
   requireRole([ROLES.DEPARTMENT_HEAD])
 );
 
+departmentHeadRoutes.get(
+  '/students',
+  validate({ query: studentListQuerySchema }),
+  listDepartmentHeadStudentsHandler
+);
+departmentHeadRoutes.get(
+  '/students/:studentId',
+  validate({ params: studentParamsSchema }),
+  getDepartmentHeadStudentProfileHandler
+);
 departmentHeadRoutes.get(
   '/mentors',
   validate({ query: mentorListQuerySchema }),

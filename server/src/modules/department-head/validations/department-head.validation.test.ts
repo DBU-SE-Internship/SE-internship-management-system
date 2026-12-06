@@ -6,6 +6,8 @@ import {
   mentorListQuerySchema,
   mentorParamsSchema,
   mentorWorkloadQuerySchema,
+  studentListQuerySchema,
+  studentParamsSchema,
   updateMentorCapacitySchema,
   updateCapacityStatusSchema,
   updateCompanyCapacitySchema,
@@ -57,6 +59,47 @@ describe('mentorParamsSchema', () => {
   it('requires a non-empty mentor identifier', () => {
     assert.equal(mentorParamsSchema.safeParse({ mentorId: 'mentor-user-id' }).success, true);
     assert.equal(mentorParamsSchema.safeParse({ mentorId: '  ' }).success, false);
+  });
+});
+
+describe('studentListQuerySchema', () => {
+  it('defaults pagination and mentor assignment status', () => {
+    assert.deepEqual(studentListQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+      mentorAssignmentStatus: 'ALL',
+    });
+    assert.equal(
+      studentListQuerySchema.safeParse({
+        search: 'DBU1601321',
+        academicYear: '2022',
+        mentorAssignmentStatus: 'NOT_ASSIGNED',
+        page: '2',
+        limit: '20',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects invalid filters and pagination', () => {
+    assert.equal(
+      studentListQuerySchema.safeParse({
+        mentorAssignmentStatus: 'PENDING',
+      }).success,
+      false
+    );
+    assert.equal(studentListQuerySchema.safeParse({ page: 0 }).success, false);
+    assert.equal(studentListQuerySchema.safeParse({ limit: 101 }).success, false);
+  });
+});
+
+describe('studentParamsSchema', () => {
+  it('requires a non-empty student identifier', () => {
+    assert.equal(
+      studentParamsSchema.safeParse({ studentId: 'DBU1601321' }).success,
+      true
+    );
+    assert.equal(studentParamsSchema.safeParse({ studentId: '  ' }).success, false);
   });
 });
 
