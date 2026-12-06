@@ -12,6 +12,10 @@ import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
 import { BatchYearPicker } from './BatchYearPicker';
+import {
+  InlineRegistrationBanner,
+  RegisterMoreToggle,
+} from './BulkRegistrationControls';
 import { provisionStudent } from '../api/department-head.api';
 import {
   registerStudentSchema,
@@ -48,11 +52,15 @@ interface StudentRegistrationFormProps {
 
 export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
+  const [registerMore, setRegisterMore] = useState(false);
+  const [lastCreated, setLastCreated] = useState<RegistrationSuccessPayload | null>(null);
 
   const {
     control,
     register,
     handleSubmit,
+    reset,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<StudentFormValues>({
     resolver: zodResolver(registerStudentSchema),
@@ -91,7 +99,27 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         enrollmentStatus: values.enrollmentStatus,
         cgpa: Number(values.cgpa),
       });
-      onSuccess({ stakeholderType: 'STUDENT', result });
+      const payload: RegistrationSuccessPayload = { stakeholderType: 'STUDENT', result };
+      if (registerMore) {
+        setLastCreated(payload);
+        reset({
+          studentId: '',
+          firstName: '',
+          middleName: '',
+          lastName: '',
+          gender: '' as unknown as StudentFormValues['gender'],
+          email: '',
+          phoneNumber: '',
+          cgpa: '',
+          department: values.department,
+          program: values.program,
+          batch: values.batch,
+          enrollmentStatus: values.enrollmentStatus,
+        });
+        setFocus('studentId');
+      } else {
+        onSuccess(payload);
+      }
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Registration failed. Please try again.';
@@ -108,6 +136,13 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
+
+      {lastCreated && (
+        <InlineRegistrationBanner
+          payload={lastCreated}
+          onDismiss={() => setLastCreated(null)}
+        />
+      )}
 
       {serverError && (
         <Alert variant="error" title="Registration failed">
@@ -237,7 +272,12 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
         />
       </div>
 
-      <div className="flex justify-end pt-2">
+      <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <RegisterMoreToggle
+          checked={registerMore}
+          onChange={setRegisterMore}
+          description="Keep department, program, batch, and enrollment status for the next student"
+        />
         <Button type="submit" variant="primary" isLoading={isSubmitting}>
           Register Student
         </Button>

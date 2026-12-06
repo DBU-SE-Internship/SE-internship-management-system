@@ -7,6 +7,10 @@ import type { RegistrationSuccessPayload } from '../types/department-head.types'
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import {
+  InlineRegistrationBanner,
+  RegisterMoreToggle,
+} from './BulkRegistrationControls';
 import { provisionCompany } from '../api/department-head.api';
 import {
   registerCompanySchema,
@@ -19,10 +23,14 @@ interface CompanyRegistrationFormProps {
 
 export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
+  const [registerMore, setRegisterMore] = useState(false);
+  const [lastCreated, setLastCreated] = useState<RegistrationSuccessPayload | null>(null);
 
   const {
     register,
     handleSubmit,
+    reset,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<CompanyFormValues>({
     resolver: zodResolver(registerCompanySchema),
@@ -61,7 +69,28 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         repEmail: values.repEmail.toLowerCase(),
         repPhoneNumber: values.repPhoneNumber || undefined,
       });
-      onSuccess({ stakeholderType: 'COMPANY', result });
+      const payload: RegistrationSuccessPayload = { stakeholderType: 'COMPANY', result };
+      if (registerMore) {
+        setLastCreated(payload);
+        reset({
+          companyName: '',
+          industrySector: values.industrySector,
+          tinNumber: '',
+          city: values.city,
+          region: values.region,
+          specificAddress: '',
+          website: '',
+          companyEmail: '',
+          repFirstName: '',
+          repMiddleName: '',
+          repLastName: '',
+          repEmail: '',
+          repPhoneNumber: '',
+        });
+        setFocus('companyName');
+      } else {
+        onSuccess(payload);
+      }
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Registration failed. Please try again.';
@@ -78,6 +107,13 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
+
+      {lastCreated && (
+        <InlineRegistrationBanner
+          payload={lastCreated}
+          onDismiss={() => setLastCreated(null)}
+        />
+      )}
 
       {serverError && (
         <Alert variant="error" title="Registration failed">
@@ -194,7 +230,12 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         </div>
       </div>
 
-      <div className="flex justify-end pt-2">
+      <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <RegisterMoreToggle
+          checked={registerMore}
+          onChange={setRegisterMore}
+          description="Keep industry sector, city, and region for the next company"
+        />
         <Button type="submit" variant="primary" isLoading={isSubmitting}>
           Register Company
         </Button>

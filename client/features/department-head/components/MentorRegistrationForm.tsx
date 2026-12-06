@@ -8,6 +8,10 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import {
+  InlineRegistrationBanner,
+  RegisterMoreToggle,
+} from './BulkRegistrationControls';
 import { provisionMentor } from '../api/department-head.api';
 import {
   registerMentorSchema,
@@ -28,10 +32,14 @@ interface MentorRegistrationFormProps {
 
 export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
+  const [registerMore, setRegisterMore] = useState(false);
+  const [lastCreated, setLastCreated] = useState<RegistrationSuccessPayload | null>(null);
 
   const {
     register,
     handleSubmit,
+    reset,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<MentorFormValues>({
     resolver: zodResolver(registerMentorSchema),
@@ -56,7 +64,21 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
         email: values.email.toLowerCase(),
         phoneNumber: values.phoneNumber || undefined,
       });
-      onSuccess({ stakeholderType: 'MENTOR', result });
+      const payload: RegistrationSuccessPayload = { stakeholderType: 'MENTOR', result };
+      if (registerMore) {
+        setLastCreated(payload);
+        reset({
+          title: values.title,
+          firstName: '',
+          middleName: '',
+          lastName: '',
+          email: '',
+          phoneNumber: '',
+        });
+        setFocus('firstName');
+      } else {
+        onSuccess(payload);
+      }
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Registration failed. Please try again.';
@@ -73,6 +95,13 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
+
+      {lastCreated && (
+        <InlineRegistrationBanner
+          payload={lastCreated}
+          onDismiss={() => setLastCreated(null)}
+        />
+      )}
 
       {serverError && (
         <Alert variant="error" title="Registration failed">
@@ -126,7 +155,12 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
         />
       </div>
 
-      <div className="flex justify-end pt-2">
+      <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <RegisterMoreToggle
+          checked={registerMore}
+          onChange={setRegisterMore}
+          description="Keep academic title for the next mentor"
+        />
         <Button type="submit" variant="primary" isLoading={isSubmitting}>
           Register Mentor
         </Button>
