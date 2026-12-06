@@ -1,87 +1,71 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { RegisterMentorDTO, RegistrationSuccessPayload, MentorTitle } from '../types/department-head.types';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import type { RegistrationSuccessPayload } from '../types/department-head.types';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
 import { provisionMentor } from '../api/department-head.api';
-
-// TODO (Task #57): Replace with react-hook-form + zod resolver once packages are installed.
+import {
+  registerMentorSchema,
+  type MentorFormValues,
+} from '../schemas/registration.schema';
 
 const TITLE_OPTIONS = [
-  { value: 'Dr',   label: 'Dr.' },
+  { value: 'Dr', label: 'Dr.' },
   { value: 'Prof', label: 'Prof.' },
-  { value: 'Mr',   label: 'Mr.' },
-  { value: 'Ms',   label: 'Ms.' },
-  { value: 'Mrs',  label: 'Mrs.' },
+  { value: 'Mr', label: 'Mr.' },
+  { value: 'Ms', label: 'Ms.' },
+  { value: 'Mrs', label: 'Mrs.' },
 ];
 
 interface MentorRegistrationFormProps {
   onSuccess: (payload: RegistrationSuccessPayload) => void;
 }
 
-interface FormErrors {
-  title?: string;
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-}
-
-function validateMentorForm(data: Partial<RegisterMentorDTO>): FormErrors {
-  const errors: FormErrors = {};
-
-  if (!data.title) errors.title = 'Title is required.';
-  if (!data.firstName?.trim()) errors.firstName = 'First name is required.';
-  if (!data.lastName?.trim())  errors.lastName  = 'Last name is required.';
-
-  if (!data.email?.trim()) {
-    errors.email = 'Email address is required.';
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-    errors.email = 'Enter a valid email address.';
-  }
-
-  return errors;
-}
-
 export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProps) {
-  const [form, setForm] = useState<Partial<RegisterMentorDTO>>({});
-  const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleChange(field: keyof RegisterMentorDTO, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field as keyof FormErrors]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
-    }
-  }
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<MentorFormValues>({
+    resolver: zodResolver(registerMentorSchema),
+    defaultValues: {
+      title: 'Mr',
+      firstName: '',
+      middleName: '',
+      lastName: '',
+      email: '',
+      phoneNumber: '',
+    },
+  });
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function onSubmit(values: MentorFormValues) {
     setServerError(null);
-
-    const validationErrors = validateMentorForm(form);
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
-      const result = await provisionMentor(form as RegisterMentorDTO);
+      const result = await provisionMentor({
+        title: values.title,
+        firstName: values.firstName,
+        middleName: values.middleName || undefined,
+        lastName: values.lastName,
+        email: values.email.toLowerCase(),
+        phoneNumber: values.phoneNumber || undefined,
+      });
       onSuccess({ stakeholderType: 'MENTOR', result });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
+      const message =
+        err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setServerError(message);
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-6">
       <div>
         <h2 className="text-base font-semibold text-foreground">Academic Mentor Registration</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -102,47 +86,43 @@ export function MentorRegistrationForm({ onSuccess }: MentorRegistrationFormProp
           required
           options={TITLE_OPTIONS}
           placeholder="Select title"
-          value={form.title ?? ''}
-          onChange={(e) => handleChange('title', e.target.value as MentorTitle)}
-          error={errors.title}
+          error={errors.title?.message}
+          {...register('title')}
         />
         <Input
           label="First Name"
           placeholder="e.g. Girma"
           required
-          value={form.firstName ?? ''}
-          onChange={(e) => handleChange('firstName', e.target.value)}
-          error={errors.firstName}
+          error={errors.firstName?.message}
+          {...register('firstName')}
         />
         <Input
           label="Middle Name"
-          placeholder="e.g. Alemu (optional)"
-          value={form.middleName ?? ''}
-          onChange={(e) => handleChange('middleName', e.target.value)}
+          placeholder="e.g. Tadesse (optional)"
+          error={errors.middleName?.message}
+          {...register('middleName')}
         />
         <Input
           label="Last Name"
-          placeholder="e.g. Tesfaye"
+          placeholder="e.g. Alemu"
           required
-          value={form.lastName ?? ''}
-          onChange={(e) => handleChange('lastName', e.target.value)}
-          error={errors.lastName}
+          error={errors.lastName?.message}
+          {...register('lastName')}
         />
         <Input
           label="Email Address"
           type="email"
           placeholder="mentor@dbu.edu.et"
           required
-          value={form.email ?? ''}
-          onChange={(e) => handleChange('email', e.target.value)}
-          error={errors.email}
+          error={errors.email?.message}
+          {...register('email')}
         />
         <Input
           label="Phone Number"
           type="tel"
           placeholder="+251 9XX XXX XXX (optional)"
-          value={form.phoneNumber ?? ''}
-          onChange={(e) => handleChange('phoneNumber', e.target.value)}
+          error={errors.phoneNumber?.message}
+          {...register('phoneNumber')}
         />
       </div>
 
