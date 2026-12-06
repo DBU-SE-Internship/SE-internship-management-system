@@ -213,6 +213,7 @@ interface SidebarProps {
   userName: string;
   userEmail?: string;
   portalType?: string;
+  hasDefenseAccess?: boolean;
   collapsed: boolean;
   setCollapsed: (v: boolean) => void;
   mobileOpen: boolean;
@@ -224,13 +225,25 @@ export function Sidebar({
   userName,
   userEmail,
   portalType,
+  hasDefenseAccess = false,
   collapsed,
   setCollapsed,
   mobileOpen,
   setMobileOpen,
 }: SidebarProps) {
   const pathname = usePathname();
-  const items = NAV_ITEMS[role] ?? [];
+  const baseItems = NAV_ITEMS[role] ?? [];
+  const items =
+    role === 'MENTOR' && hasDefenseAccess
+      ? [
+          ...baseItems,
+          {
+            label: 'Defense Committee',
+            href: '/defense-committee',
+            icon: Icons.shield,
+          },
+        ]
+      : baseItems;
   const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {
