@@ -4,13 +4,6 @@ import React, { useState } from 'react';
 import { Alert } from '@/components/feedback/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import type {
@@ -158,23 +151,30 @@ export function CompanyProfileCompletionForm({
   }
 
   return (
-    <Card className="border-t-4 border-t-primary">
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <CardTitle>Complete Your Company Profile</CardTitle>
-            <CardDescription>
-              Review the details registered by the Department Head and provide any
-              missing required information to submit your company for verification.
-            </CardDescription>
-          </div>
-          <Badge variant="warning">Profile Incomplete</Badge>
+    <section
+      aria-labelledby="complete-profile-heading"
+      className="rounded-xl border border-border bg-card shadow-sm"
+    >
+      {/* Blue top accent bar — matches Department Head registration form card */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b-4 border-primary px-6 py-5">
+        <div>
+          <h2
+            id="complete-profile-heading"
+            className="text-lg font-semibold text-foreground"
+          >
+            Complete company profile
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Review the details registered by the Department Head and provide any missing
+            required information to submit your company for verification.
+          </p>
         </div>
-      </CardHeader>
+        <Badge variant="warning">Profile incomplete</Badge>
+      </div>
 
-      <CardContent>
+      <div className="px-6 py-6">
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
-          <Alert variant="info" title="Verification Policy">
+          <Alert variant="info" title="Verification policy">
             Completing your company profile submits it for Department Head review.
             Internship management features remain locked until both your profile and
             university partnership are verified.
@@ -188,33 +188,33 @@ export function CompanyProfileCompletionForm({
 
           {/* Company Legal & Profile Information */}
           <div className="space-y-4">
-            <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
-              Company Information
+            <h3 className="border-b border-border pb-2 text-base font-semibold text-foreground">
+              Company information
             </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Input
-                label="Company Name"
+                label="Company name"
                 required
                 value={form.name}
                 onChange={(e) => handleChange('name', e.target.value)}
                 error={errors.name}
               />
               <Input
-                label="Commercial Registration / TIN"
+                label="TIN / registration number"
                 required
                 value={form.tinNumber}
                 onChange={(e) => handleChange('tinNumber', e.target.value)}
                 error={errors.tinNumber}
               />
               <Input
-                label="Industry Sector"
+                label="Industry sector"
                 required
                 value={form.industrySector}
                 onChange={(e) => handleChange('industrySector', e.target.value)}
                 error={errors.industrySector}
               />
               <Select
-                label="Company Size"
+                label="Company size"
                 placeholder="Select company size (optional)"
                 options={COMPANY_SIZE_OPTIONS}
                 value={form.companySize ?? ''}
@@ -236,7 +236,7 @@ export function CompanyProfileCompletionForm({
               />
               <div className="sm:col-span-2">
                 <Input
-                  label="Office Address"
+                  label="Address"
                   placeholder="Sub-city, street, building, or office location"
                   required
                   value={form.address}
@@ -245,7 +245,7 @@ export function CompanyProfileCompletionForm({
                 />
               </div>
               <Input
-                label="Official Website"
+                label="Website"
                 type="url"
                 placeholder="https://company.com"
                 required
@@ -254,7 +254,7 @@ export function CompanyProfileCompletionForm({
                 error={errors.website}
               />
               <Input
-                label="Company Contact Email"
+                label="Contact email"
                 type="email"
                 placeholder="internships@company.com"
                 required
@@ -263,7 +263,7 @@ export function CompanyProfileCompletionForm({
                 error={errors.contactEmail}
               />
               <Input
-                label="Company Contact Phone"
+                label="Contact phone"
                 type="tel"
                 placeholder="+251 11 XXX XXXX"
                 required
@@ -276,7 +276,7 @@ export function CompanyProfileCompletionForm({
                   htmlFor="company-description"
                   className="text-sm font-medium text-foreground"
                 >
-                  Company Overview
+                  Company overview
                 </label>
                 <textarea
                   id="company-description"
@@ -292,37 +292,37 @@ export function CompanyProfileCompletionForm({
 
           {/* Representative Contact Information */}
           <div className="space-y-4">
-            <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
-              Representative Contact Details
+            <h3 className="border-b border-border pb-2 text-base font-semibold text-foreground">
+              Representative contact details
             </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Input
-                label="Representative Name"
+                label="Representative name"
                 value={profile.representative?.name ?? ''}
                 disabled
                 hint="Managed by Department Head registration"
               />
               <Input
-                label="Official Representative Email"
+                label="Official representative email"
                 value={profile.representative?.email ?? ''}
                 disabled
                 hint="Login email cannot be changed here"
               />
               <Input
-                label="Representative Phone"
+                label="Representative phone"
                 type="tel"
                 placeholder="+251 9XX XXX XXX (optional)"
                 value={form.repPhoneNumber ?? ''}
                 onChange={(e) => handleChange('repPhoneNumber', e.target.value)}
               />
               <Input
-                label="Job Title / Position"
+                label="Job title / position"
                 placeholder="e.g. HR Manager, Engineering Lead"
                 value={form.repJobTitle ?? ''}
                 onChange={(e) => handleChange('repJobTitle', e.target.value)}
               />
               <Input
-                label="Department / Division"
+                label="Department / division"
                 placeholder="e.g. Software Engineering"
                 value={form.repDepartment ?? ''}
                 onChange={(e) => handleChange('repDepartment', e.target.value)}
@@ -330,13 +330,13 @@ export function CompanyProfileCompletionForm({
             </div>
           </div>
 
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end gap-3 border-t border-border pt-4">
             <Button type="submit" variant="primary" isLoading={isSubmitting}>
-              Complete & Submit Profile
+              Complete & submit profile
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
