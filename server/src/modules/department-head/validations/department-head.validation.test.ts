@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createCompanyCapacitySchema,
+  availableMentorListQuerySchema,
+  createStudentMentorAssignmentSchema,
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
@@ -100,6 +102,46 @@ describe('studentParamsSchema', () => {
       true
     );
     assert.equal(studentParamsSchema.safeParse({ studentId: '  ' }).success, false);
+  });
+});
+
+describe('availableMentorListQuerySchema', () => {
+  it('defaults pagination and accepts a name or staff-ID search', () => {
+    assert.deepEqual(availableMentorListQuerySchema.parse({}), {
+      page: 1,
+      limit: 10,
+    });
+    assert.equal(
+      availableMentorListQuerySchema.safeParse({
+        search: 'STAFF-MENTOR',
+        page: '2',
+        limit: '25',
+      }).success,
+      true
+    );
+  });
+
+  it('rejects invalid pagination and oversized search values', () => {
+    assert.equal(availableMentorListQuerySchema.safeParse({ page: 0 }).success, false);
+    assert.equal(
+      availableMentorListQuerySchema.safeParse({ search: 'x'.repeat(101) }).success,
+      false
+    );
+  });
+});
+
+describe('createStudentMentorAssignmentSchema', () => {
+  it('requires a non-empty mentor identifier', () => {
+    assert.equal(
+      createStudentMentorAssignmentSchema.safeParse({
+        mentorId: 'mentor-user-id',
+      }).success,
+      true
+    );
+    assert.equal(
+      createStudentMentorAssignmentSchema.safeParse({ mentorId: '  ' }).success,
+      false
+    );
   });
 });
 

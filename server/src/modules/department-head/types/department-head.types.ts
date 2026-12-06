@@ -3,6 +3,7 @@ import type {
   EnrollmentStatus,
   Gender,
   PlacementStatus as PrismaPlacementStatus,
+  StudentMentorAssignmentStatus,
 } from '@prisma/client';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { UserStatus } from '../../../shared/constants/roles';
@@ -56,6 +57,52 @@ export interface DepartmentHeadStudentProfileDTO
 export interface DepartmentHeadStudentListResultDTO {
   items: DepartmentHeadStudentListItemDTO[];
   pagination: PaginationMeta;
+}
+
+export interface AvailableMentorQueryDTO {
+  page: number;
+  limit: number;
+  search?: string;
+}
+
+export interface AvailableMentorDTO {
+  mentorId: string;
+  staffId: string;
+  fullName: string;
+  availabilityStatus: MentorAvailabilityStatus;
+  currentlyAssignedStudents: number;
+  workloadCapacity: number | null;
+  remainingCapacity: number | null;
+}
+
+export interface AvailableMentorResultDTO {
+  items: AvailableMentorDTO[];
+  pagination: PaginationMeta;
+}
+
+export interface CreateStudentMentorAssignmentDTO {
+  mentorId: string;
+}
+
+export interface StudentMentorAssignmentDTO {
+  id: string;
+  student: {
+    userId: string;
+    studentId: string;
+    fullName: string;
+  };
+  mentor: {
+    id: string;
+    staffId: string;
+    fullName: string;
+  };
+  assignedBy: {
+    id: string;
+    name: string;
+  };
+  status: StudentMentorAssignmentStatus;
+  assignedAt: string;
+  currentlyAssignedStudents: number;
 }
 
 export interface MentorListQueryDTO {

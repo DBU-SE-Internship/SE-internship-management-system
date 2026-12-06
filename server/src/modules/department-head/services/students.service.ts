@@ -10,16 +10,8 @@ import type {
 } from '../types/department-head.types';
 
 const currentMentorAssignmentWhere = {
-  status: { in: ['ASSIGNED', 'ACTIVE'] },
-  mentorId: { not: null },
-  mentor: {
-    is: {
-      role: ROLES.MENTOR,
-      portalType: PORTAL_TYPES.INSIDER,
-      mentorProfile: { isNot: null },
-    },
-  },
-} satisfies Prisma.PlacementWhereInput;
+  status: 'ACTIVE',
+} satisfies Prisma.StudentMentorAssignmentWhereInput;
 
 const studentListSelect = {
   id: true,
@@ -37,10 +29,9 @@ const studentListSelect = {
       id: true,
       name: true,
       status: true,
-      studentPlacements: {
+      studentMentorAssignments: {
         where: currentMentorAssignmentWhere,
         select: {
-          createdAt: true,
           mentor: {
             select: {
               id: true,
@@ -55,7 +46,7 @@ const studentListSelect = {
             },
           },
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ assignedAt: 'desc' }, { id: 'desc' }],
         take: 1,
       },
     },
@@ -94,7 +85,7 @@ function getFullName(student: {
 function mapAssignedMentor(
   student: StudentListRecord
 ): DepartmentHeadStudentListItemDTO['assignedMentor'] {
-  const mentor = student.user.studentPlacements[0]?.mentor;
+  const mentor = student.user.studentMentorAssignments[0]?.mentor;
   if (!mentor) return null;
 
   const profileName = mentor.mentorProfile
@@ -136,9 +127,9 @@ function buildStudentWhere(
     role: ROLES.STUDENT,
     portalType: PORTAL_TYPES.INSIDER,
     ...(query.mentorAssignmentStatus === 'ASSIGNED'
-      ? { studentPlacements: { some: currentMentorAssignmentWhere } }
+      ? { studentMentorAssignments: { some: currentMentorAssignmentWhere } }
       : query.mentorAssignmentStatus === 'NOT_ASSIGNED'
-        ? { studentPlacements: { none: currentMentorAssignmentWhere } }
+        ? { studentMentorAssignments: { none: currentMentorAssignmentWhere } }
         : {}),
   };
 

@@ -13,7 +13,6 @@ let departmentHeadId = '';
 let departmentHeadCookie = '';
 let studentCookie = '';
 let mentorId = '';
-let companyId = '';
 const testPrefix = `dh-student-api-${process.pid}-${Date.now()}`;
 const fixtureUserIds: string[] = [];
 
@@ -102,15 +101,20 @@ async function createStudentFixture(input: {
 async function cleanupFixtures(): Promise<void> {
   const ids = [...fixtureUserIds];
   if (ids.length > 0) {
+    await prisma.studentMentorAssignment.deleteMany({
+      where: {
+        OR: [
+          { studentId: { in: ids } },
+          { mentorId: { in: ids } },
+          { assignedById: { in: ids } },
+        ],
+      },
+    });
     await prisma.placement.deleteMany({
       where: { studentId: { in: ids } },
     });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     fixtureUserIds.length = 0;
-  }
-  if (companyId) {
-    await prisma.company.deleteMany({ where: { id: companyId } });
-    companyId = '';
   }
   departmentHeadId = '';
   mentorId = '';
@@ -162,16 +166,6 @@ describe('Department Head student management API', () => {
     mentorId = mentor.id;
     fixtureUserIds.push(mentorId);
 
-    const company = await prisma.company.create({
-      data: {
-        name: `${testPrefix} Company`,
-        industrySector: 'Software',
-        address: 'Test Address',
-      },
-      select: { id: true },
-    });
-    companyId = company.id;
-
     const assignedStudentId = await createStudentFixture({
       key: 'assigned',
       firstName: 'Aster',
@@ -201,26 +195,19 @@ describe('Department Head student management API', () => {
       batch: '2021',
     });
 
-    await prisma.placement.createMany({
+    await prisma.studentMentorAssignment.createMany({
       data: [
         {
           studentId: assignedStudentId,
-          companyId,
           mentorId,
-          academicYear: '2026/27',
-          startDate: new Date('2026-09-01T00:00:00.000Z'),
-          endDate: new Date('2027-06-30T00:00:00.000Z'),
           status: 'ACTIVE',
           assignedById: departmentHeadId,
         },
         {
           studentId: historicalStudentId,
-          companyId,
           mentorId,
-          academicYear: '2025/26',
-          startDate: new Date('2025-09-01T00:00:00.000Z'),
-          endDate: new Date('2026-06-30T00:00:00.000Z'),
-          status: 'COMPLETED',
+          status: 'ENDED',
+          endedAt: new Date('2026-06-30T00:00:00.000Z'),
           assignedById: departmentHeadId,
         },
       ],

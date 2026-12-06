@@ -25,6 +25,16 @@ function extractSessionCookie(setCookieHeaders: string[]): string {
 }
 
 async function cleanupFixtures(): Promise<void> {
+  if (fixtureUserIds.length > 0) {
+    await prisma.studentMentorAssignment.deleteMany({
+      where: {
+        OR: [
+          { studentId: { in: fixtureUserIds } },
+          ...(mentorId ? [{ mentorId }] : []),
+        ],
+      },
+    });
+  }
   if (mentorId) {
     await prisma.placement.deleteMany({ where: { mentorId } });
   }
@@ -113,6 +123,23 @@ async function createPlacement(input: {
   return placement.id;
 }
 
+async function createMentorAssignment(input: {
+  studentId: string;
+  status: 'ACTIVE' | 'ENDED';
+}): Promise<void> {
+  await prisma.studentMentorAssignment.create({
+    data: {
+      studentId: input.studentId,
+      mentorId,
+      assignedById: departmentHeadId,
+      status: input.status,
+      ...(input.status === 'ENDED'
+        ? { endedAt: new Date('2026-06-30T00:00:00.000Z') }
+        : {}),
+    },
+  });
+}
+
 describe('Department Head mentor assignment overview API', () => {
   before(async () => {
     await new Promise<void>((resolve) => {
@@ -125,7 +152,7 @@ describe('Department Head mentor assignment overview API', () => {
       });
     });
 
-    const loginResponse = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const loginResponse = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -209,6 +236,14 @@ describe('Department Head mentor assignment overview API', () => {
       studentId: studentWithoutProfile,
       academicYear: '2026/27',
       status: 'ACTIVE',
+    });
+    await createMentorAssignment({
+      studentId: firstStudent,
+      status: 'ACTIVE',
+    });
+    await createMentorAssignment({
+      studentId: secondStudent,
+      status: 'ENDED',
     });
   });
 
@@ -341,7 +376,7 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(body.error.code, 'NOT_FOUND');
   });
 
-  it('calculates workload and capacity availability from current placements', async () => {
+  it('calculates workload and capacity availability from active mentor assignments', async () => {
     const workloadUrl = `${baseUrl}/api/department-head/mentors/workload?${new URLSearchParams({
       search: `${testPrefix}-mentor`,
     })}`;
@@ -389,9 +424,9 @@ describe('Department Head mentor assignment overview API', () => {
         canAcceptAdditionalStudents: true,
       });
 
-      await prisma.placement.updateMany({
+      await prisma.studentMentorAssignment.updateMany({
         where: { mentorId, studentId: secondStudentId },
-        data: { status: 'ACTIVE' },
+        data: { status: 'ACTIVE', endedAt: null },
       });
       const updatedWorkload = await readWorkload();
       assert.equal(updatedWorkload.currentlyAssignedStudents, 2);
@@ -481,9 +516,12 @@ describe('Department Head mentor assignment overview API', () => {
       assert.equal(inactiveFilterBody.data.length, 0);
       assert.equal(inactiveFilterBody.pagination.totalItems, 0);
     } finally {
-      await prisma.placement.updateMany({
+      await prisma.studentMentorAssignment.updateMany({
         where: { mentorId, studentId: secondStudentId },
-        data: { status: 'COMPLETED' },
+        data: {
+          status: 'ENDED',
+          endedAt: new Date('2026-06-30T00:00:00.000Z'),
+        },
       });
       await prisma.placement.deleteMany({
         where: { id: duplicatePlacementId },
@@ -503,10 +541,9 @@ describe('Department Head mentor assignment overview API', () => {
           },
         },
       }),
-      prisma.placement.findMany({
+      prisma.studentMentorAssignment.findMany({
         where: {
-          mentorId: { not: null },
-          status: { in: ['ASSIGNED', 'ACTIVE'] },
+          status: 'ACTIVE',
           student: {
             is: {
               role: ROLES.STUDENT,
@@ -516,7 +553,6 @@ describe('Department Head mentor assignment overview API', () => {
           },
         },
         select: { studentId: true },
-        distinct: ['studentId'],
       }),
     ]);
     const body = (await response.json()) as {
