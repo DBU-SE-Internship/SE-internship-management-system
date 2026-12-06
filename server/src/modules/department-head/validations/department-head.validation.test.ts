@@ -21,7 +21,7 @@ const validCapacity = {
   description: 'Work with the engineering team on a supervised project.',
   internshipType: 'ACADEMIC',
   availablePositions: ['Frontend Developer', 'Backend Developer'],
-  academicYear: '2026/27',
+  academicYear: '2022',
   capacity: 5,
   maleCapacity: 3,
   femaleCapacity: 2,
@@ -155,7 +155,7 @@ describe('mentorAssignedStudentsQuerySchema', () => {
       mentorAssignedStudentsQuerySchema.safeParse({
         search: 'DBU-123',
         academicYear: '2026/27',
-        status: 'ACTIVE',
+        status: 'ENDED',
         currentOnly: 'true',
         page: '2',
         limit: '20',
@@ -166,7 +166,7 @@ describe('mentorAssignedStudentsQuerySchema', () => {
 
   it('rejects unsupported assignment statuses and invalid pagination', () => {
     assert.equal(
-      mentorAssignedStudentsQuerySchema.safeParse({ status: 'SUBMITTED' }).success,
+      mentorAssignedStudentsQuerySchema.safeParse({ status: 'COMPLETED' }).success,
       false
     );
     assert.equal(

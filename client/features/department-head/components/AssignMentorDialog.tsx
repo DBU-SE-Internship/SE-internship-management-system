@@ -7,12 +7,16 @@ import { LoadingSpinner } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { assignMentorToStudent } from '../api/student-management.api';
+import {
+  assignMentorToStudent,
+  reassignMentorForStudent,
+} from '../api/student-management.api';
 import { useAvailableMentors } from '../hooks/useStudentManagement';
 import type { DepartmentHeadStudent } from '../types/student-management.types';
 
 interface AssignMentorDialogProps {
   student: DepartmentHeadStudent;
+  mode?: 'assign' | 'reassign';
   onClose: () => void;
   onAssigned: () => void;
 }
@@ -23,6 +27,7 @@ function availabilityLabel(status: string): string {
 
 export function AssignMentorDialog({
   student,
+  mode = 'assign',
   onClose,
   onAssigned,
 }: AssignMentorDialogProps) {
@@ -33,7 +38,11 @@ export function AssignMentorDialog({
   const [mutationError, setMutationError] = useState<string | null>(null);
   const { mentors, pagination, isLoading, errorMessage, refresh } =
     useAvailableMentors(search, page, true);
-  const selectedMentor = mentors.find(
+  const selectableMentors = mentors.filter(
+    (mentor) =>
+      mode !== 'reassign' || mentor.mentorId !== student.assignedMentor?.id
+  );
+  const selectedMentor = selectableMentors.find(
     (mentor) => mentor.mentorId === selectedMentorId
   );
 
@@ -56,7 +65,11 @@ export function AssignMentorDialog({
     setMutationError(null);
     setIsSubmitting(true);
     try {
-      await assignMentorToStudent(student.studentId, selectedMentorId);
+      if (mode === 'reassign') {
+        await reassignMentorForStudent(student.studentId, selectedMentorId);
+      } else {
+        await assignMentorToStudent(student.studentId, selectedMentorId);
+      }
       onAssigned();
     } catch (error: unknown) {
       setMutationError(
@@ -85,7 +98,9 @@ export function AssignMentorDialog({
         <div className="flex items-start justify-between gap-4 border-b border-border p-5 sm:p-6">
           <div>
             <h2 id="assign-mentor-title" className="text-xl font-semibold text-foreground">
-              Assign an academic mentor
+              {mode === 'reassign'
+                ? 'Change academic mentor'
+                : 'Assign an academic mentor'}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {student.fullName} · {student.studentId}
@@ -105,7 +120,10 @@ export function AssignMentorDialog({
 
         <div className="space-y-4 p-5 sm:p-6">
           {mutationError && (
-            <Alert variant="error" title="Assignment failed">
+            <Alert
+              variant="error"
+              title={mode === 'reassign' ? 'Reassignment failed' : 'Assignment failed'}
+            >
               {mutationError}
             </Alert>
           )}
@@ -138,14 +156,22 @@ export function AssignMentorDialog({
             <div className="flex min-h-32 items-center justify-center">
               <LoadingSpinner label="Loading available mentors" />
             </div>
-          ) : mentors.length === 0 ? (
+          ) : selectableMentors.length === 0 ? (
             <EmptyState
-              title="No available mentors"
-              description="No active mentors match this search or have capacity for another student."
+              title={
+                mode === 'reassign'
+                  ? 'No other available mentors'
+                  : 'No available mentors'
+              }
+              description={
+                mode === 'reassign'
+                  ? 'No other active mentors match this search or have capacity for another student.'
+                  : 'No active mentors match this search or have capacity for another student.'
+              }
             />
           ) : (
             <div className="max-h-80 space-y-2 overflow-y-auto">
-              {mentors.map((mentor) => (
+              {selectableMentors.map((mentor) => (
                 <button
                   key={mentor.mentorId}
                   type="button"
@@ -241,7 +267,7 @@ export function AssignMentorDialog({
             isLoading={isSubmitting}
             disabled={!selectedMentor || isLoading}
           >
-            Confirm assignment
+            {mode === 'reassign' ? 'Confirm mentor change' : 'Confirm assignment'}
           </Button>
         </div>
       </form>

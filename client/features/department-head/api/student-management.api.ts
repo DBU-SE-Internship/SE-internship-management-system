@@ -88,6 +88,23 @@ export async function assignMentorToStudent(
   return response.data;
 }
 
+export async function reassignMentorForStudent(
+  studentId: string,
+  mentorId: string
+): Promise<StudentMentorAssignment> {
+  const response = await apiClient<
+    StudentMentorAssignment,
+    ApiResponse<StudentMentorAssignment>
+  >(
+    `/department-head/students/${encodeURIComponent(studentId)}/mentor-assignment/reassign`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ mentorId }),
+    }
+  );
+  return response.data;
+}
+
 export async function fetchStudentManagementOverview(): Promise<StudentManagementOverview> {
   const [allStudents, assignedStudents, unassignedStudents, availableMentors] =
     await Promise.all([

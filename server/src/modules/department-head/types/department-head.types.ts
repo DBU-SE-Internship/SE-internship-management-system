@@ -160,12 +160,12 @@ export interface MentorAssignedStudentsQueryDTO {
   limit: number;
   search?: string;
   academicYear?: string;
-  status?: PlacementStatus;
+  status?: StudentMentorAssignmentStatus;
   currentOnly?: boolean;
 }
 
 export interface MentorAssignedStudentDTO {
-  placementId: string;
+  assignmentId: string;
   student: {
     id: string;
     name: string;
@@ -176,21 +176,13 @@ export interface MentorAssignedStudentDTO {
     cgpa: number | null;
   };
   assignment: {
-    academicYear: string;
-    status: PlacementStatus;
-    startDate: string;
-    endDate: string;
-    assignmentLetterUrl: string | null;
-    createdAt: string;
-    updatedAt: string;
+    status: StudentMentorAssignmentStatus;
+    assignedAt: string;
+    endedAt: string | null;
     assignedBy: {
       id: string;
       name: string;
     };
-  };
-  company: {
-    id: string;
-    name: string;
   };
 }
 

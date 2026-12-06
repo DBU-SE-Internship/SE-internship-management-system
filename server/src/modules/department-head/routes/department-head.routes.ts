@@ -12,6 +12,7 @@ import {
 import {
   createStudentMentorAssignmentHandler,
   listAvailableMentorsHandler,
+  reassignStudentMentorAssignmentHandler,
 } from '../controllers/mentor-assignments.controller';
 import {
   getDepartmentHeadStudentProfileHandler,
@@ -65,6 +66,14 @@ departmentHeadRoutes.post(
     body: createStudentMentorAssignmentSchema,
   }),
   createStudentMentorAssignmentHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/mentor-assignment/reassign',
+  validate({
+    params: studentParamsSchema,
+    body: createStudentMentorAssignmentSchema,
+  }),
+  reassignStudentMentorAssignmentHandler
 );
 departmentHeadRoutes.get(
   '/mentors',

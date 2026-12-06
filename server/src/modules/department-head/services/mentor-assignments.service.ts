@@ -53,6 +53,18 @@ type AssignmentRecord = Prisma.StudentMentorAssignmentGetPayload<{
   select: typeof assignmentSelect;
 }>;
 
+type AssignmentTarget = {
+  studentUserId: string;
+  mentor: {
+    capacityEnabled: boolean;
+    maximumStudents: number | null;
+    user: {
+      id: string;
+      status: string;
+    };
+  };
+};
+
 function fullName(person: {
   firstName: string;
   middleName: string | null;
@@ -103,6 +115,102 @@ function isAssignmentConcurrencyConflict(error: unknown): boolean {
   );
 }
 
+async function findAssignmentTarget(
+  transaction: Prisma.TransactionClient,
+  studentId: string,
+  mentorId: string
+): Promise<AssignmentTarget> {
+  const [student, mentor] = await Promise.all([
+    transaction.studentProfile.findFirst({
+      where: {
+        studentId,
+        user: {
+          is: {
+            role: ROLES.STUDENT,
+            portalType: PORTAL_TYPES.INSIDER,
+          },
+        },
+      },
+      select: {
+        userId: true,
+      },
+    }),
+    transaction.mentorProfile.findFirst({
+      where: {
+        userId: mentorId,
+        user: {
+          is: {
+            role: ROLES.MENTOR,
+            portalType: PORTAL_TYPES.INSIDER,
+          },
+        },
+      },
+      select: {
+        capacityEnabled: true,
+        maximumStudents: true,
+        user: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  if (!student) {
+    throw new AppError('Student profile not found.', 404, 'NOT_FOUND');
+  }
+  if (!mentor) {
+    throw new AppError('Academic mentor not found.', 404, 'NOT_FOUND');
+  }
+  if (mentor.user.status !== USER_STATUSES.ACTIVE) {
+    throw new AppError(
+      'The selected mentor is not active.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  return { studentUserId: student.userId, mentor };
+}
+
+async function createAssignment(
+  transaction: Prisma.TransactionClient,
+  studentUserId: string,
+  mentor: AssignmentTarget['mentor'],
+  assignedById: string
+): Promise<StudentMentorAssignmentDTO> {
+  const currentlyAssignedStudents = await countCurrentAssignedStudents(
+    mentor.user.id,
+    transaction
+  );
+  const availability = toMentorAvailability(
+    mentor.capacityEnabled,
+    mentor.maximumStudents,
+    currentlyAssignedStudents
+  );
+  if (!availability.canAcceptAdditionalStudents) {
+    throw new AppError(
+      'The selected mentor has reached their supervision capacity.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  const assignment = await transaction.studentMentorAssignment.create({
+    data: {
+      studentId: studentUserId,
+      mentorId: mentor.user.id,
+      assignedById,
+      status: 'ACTIVE',
+    },
+    select: assignmentSelect,
+  });
+
+  return mapAssignment(assignment, currentlyAssignedStudents + 1);
+}
+
 export async function createStudentMentorAssignment(
   studentId: string,
   input: CreateStudentMentorAssignmentDTO,
@@ -111,62 +219,16 @@ export async function createStudentMentorAssignment(
   try {
     return await prisma.$transaction(
       async (transaction) => {
-        const [student, mentor] = await Promise.all([
-          transaction.studentProfile.findFirst({
-            where: {
-              studentId,
-              user: {
-                is: {
-                  role: ROLES.STUDENT,
-                  portalType: PORTAL_TYPES.INSIDER,
-                },
-              },
-            },
-            select: {
-              userId: true,
-            },
-          }),
-          transaction.mentorProfile.findFirst({
-            where: {
-              userId: input.mentorId,
-              user: {
-                is: {
-                  role: ROLES.MENTOR,
-                  portalType: PORTAL_TYPES.INSIDER,
-                },
-              },
-            },
-            select: {
-              capacityEnabled: true,
-              maximumStudents: true,
-              user: {
-                select: {
-                  id: true,
-                  status: true,
-                },
-              },
-            },
-          }),
-        ]);
-
-        if (!student) {
-          throw new AppError('Student profile not found.', 404, 'NOT_FOUND');
-        }
-        if (!mentor) {
-          throw new AppError('Academic mentor not found.', 404, 'NOT_FOUND');
-        }
-        if (mentor.user.status !== USER_STATUSES.ACTIVE) {
-          throw new AppError(
-            'The selected mentor is not active.',
-            409,
-            'CONFLICT'
-          );
-        }
+        const { studentUserId, mentor } = await findAssignmentTarget(
+          transaction,
+          studentId,
+          input.mentorId
+        );
 
         const existingAssignment =
           await transaction.studentMentorAssignment.findFirst({
             where: {
-              studentId: student.userId,
+              studentId: studentUserId,
               status: 'ACTIVE',
             },
             select: { id: true },
@@ -179,34 +241,78 @@ export async function createStudentMentorAssignment(
           );
         }
 
-        const currentlyAssignedStudents = await countCurrentAssignedStudents(
-          mentor.user.id,
-          transaction
+        return createAssignment(
+          transaction,
+          studentUserId,
+          mentor,
+          assignedById
         );
-        const availability = toMentorAvailability(
-          mentor.capacityEnabled,
-          mentor.maximumStudents,
-          currentlyAssignedStudents
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+  } catch (error) {
+    if (isAssignmentConcurrencyConflict(error)) {
+      throw new AppError(
+        'The assignment conflicts with a concurrent update. Refresh the workload and try again.',
+        409,
+        'CONFLICT'
+      );
+    }
+    throw error;
+  }
+}
+
+export async function reassignStudentMentorAssignment(
+  studentId: string,
+  input: CreateStudentMentorAssignmentDTO,
+  assignedById: string
+): Promise<StudentMentorAssignmentDTO> {
+  try {
+    return await prisma.$transaction(
+      async (transaction) => {
+        const { studentUserId, mentor } = await findAssignmentTarget(
+          transaction,
+          studentId,
+          input.mentorId
         );
-        if (!availability.canAcceptAdditionalStudents) {
+        const existingAssignment =
+          await transaction.studentMentorAssignment.findFirst({
+            where: {
+              studentId: studentUserId,
+              status: 'ACTIVE',
+            },
+            select: { id: true, mentorId: true },
+          });
+
+        if (!existingAssignment) {
           throw new AppError(
-            'The selected mentor has reached their supervision capacity.',
+            'The student does not have an active mentor assignment to change.',
+            409,
+            'CONFLICT'
+          );
+        }
+        if (existingAssignment.mentorId === mentor.user.id) {
+          throw new AppError(
+            'Select a different mentor to change the assignment.',
             409,
             'CONFLICT'
           );
         }
 
-        const assignment = await transaction.studentMentorAssignment.create({
+        await transaction.studentMentorAssignment.update({
+          where: { id: existingAssignment.id },
           data: {
-            studentId: student.userId,
-            mentorId: mentor.user.id,
-            assignedById,
-            status: 'ACTIVE',
+            status: 'ENDED',
+            endedAt: new Date(),
           },
-          select: assignmentSelect,
         });
 
-        return mapAssignment(assignment, currentlyAssignedStudents + 1);
+        return createAssignment(
+          transaction,
+          studentUserId,
+          mentor,
+          assignedById
+        );
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );

@@ -217,26 +217,6 @@ describe('Department Head mentor assignment overview API', () => {
       role: ROLES.STUDENT,
     });
 
-    await createPlacement({
-      studentId: firstStudent,
-      academicYear: '2026/27',
-      status: 'ASSIGNED',
-    });
-    await createPlacement({
-      studentId: secondStudent,
-      academicYear: '2025/26',
-      status: 'COMPLETED',
-    });
-    await createPlacement({
-      studentId: nonStudentWithProfile,
-      academicYear: '2026/27',
-      status: 'ACTIVE',
-    });
-    await createPlacement({
-      studentId: studentWithoutProfile,
-      academicYear: '2026/27',
-      status: 'ACTIVE',
-    });
     await createMentorAssignment({
       studentId: firstStudent,
       status: 'ACTIVE',
@@ -244,6 +224,14 @@ describe('Department Head mentor assignment overview API', () => {
     await createMentorAssignment({
       studentId: secondStudent,
       status: 'ENDED',
+    });
+    await createMentorAssignment({
+      studentId: nonStudentWithProfile,
+      status: 'ACTIVE',
+    });
+    await createMentorAssignment({
+      studentId: studentWithoutProfile,
+      status: 'ACTIVE',
     });
   });
 
@@ -264,7 +252,7 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(response.status, 401);
   });
 
-  it('returns only valid student assignments with search, filters, and pagination', async () => {
+  it('lists mentor assignments with search, filters, and pagination independently of placements', async () => {
     const query = new URLSearchParams({
       search: testPrefix,
       limit: '1',
@@ -278,13 +266,11 @@ describe('Department Head mentor assignment overview API', () => {
       data: Array<{
         student: { studentId: string; name: string; department: string; batch: string; cgpa: number | null };
         assignment: {
-          academicYear: string;
           status: string;
-          startDate: string;
-          endDate: string;
+          assignedAt: string;
+          endedAt: string | null;
           assignedBy: { id: string; name: string };
         };
-        company: { id: string; name: string };
       }>;
       pagination: { totalItems: number; hasNextPage: boolean; hasPrevPage: boolean };
     };
@@ -300,10 +286,8 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(firstBody.data[0].student.department, 'SE');
     assert.equal(firstBody.data[0].student.batch, '2022');
     assert.equal(firstBody.data[0].student.cgpa, null);
-    assert.ok(firstBody.data[0].assignment.startDate);
-    assert.ok(firstBody.data[0].assignment.endDate);
+    assert.ok(firstBody.data[0].assignment.assignedAt);
     assert.equal(firstBody.data[0].assignment.assignedBy.id, departmentHeadId);
-    assert.equal(firstBody.data[0].company.id, companyId);
     assert.equal(firstBody.pagination.totalItems, 2);
     assert.equal(firstBody.pagination.hasNextPage, true);
     assert.equal(firstBody.pagination.hasPrevPage, false);
@@ -328,22 +312,23 @@ describe('Department Head mentor assignment overview API', () => {
     assert.equal(secondPageBody.pagination.hasPrevPage, true);
 
     query.set('page', '1');
-    query.set('academicYear', '2025/26');
-    query.set('status', 'COMPLETED');
+    query.set('academicYear', '2022');
+    query.set('status', 'ENDED');
     query.delete('limit');
     const secondResponse = await fetch(
       `${baseUrl}/api/department-head/mentors/${mentorId}/assigned-students?${query}`,
       { headers: { Cookie: departmentHeadCookie } }
     );
     const secondBody = (await secondResponse.json()) as {
-      data: Array<{ student: { studentId: string }; assignment: { status: string } }>;
+      data: Array<{ student: { studentId: string }; assignment: { status: string; endedAt: string | null } }>;
       pagination: { totalItems: number };
     };
 
     assert.equal(secondResponse.status, 200);
     assert.equal(secondBody.pagination.totalItems, 1);
     assert.equal(secondBody.data[0].student.studentId, `${testPrefix}-DBU-B`);
-    assert.equal(secondBody.data[0].assignment.status, 'COMPLETED');
+    assert.equal(secondBody.data[0].assignment.status, 'ENDED');
+    assert.ok(secondBody.data[0].assignment.endedAt);
 
     const currentResponse = await fetch(
       `${baseUrl}/api/department-head/mentors/${mentorId}/assigned-students?${new URLSearchParams({
@@ -358,7 +343,7 @@ describe('Department Head mentor assignment overview API', () => {
     };
     assert.equal(currentResponse.status, 200);
     assert.equal(currentBody.pagination.totalItems, 1);
-    assert.equal(currentBody.data[0].assignment.status, 'ASSIGNED');
+    assert.equal(currentBody.data[0].assignment.status, 'ACTIVE');
   });
 
   it('returns 404 when the requested mentor does not exist or is not a mentor', async () => {

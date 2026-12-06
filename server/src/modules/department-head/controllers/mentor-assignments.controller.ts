@@ -4,6 +4,7 @@ import { ApiResponse } from '../../../shared/utils/apiResponse';
 import { AppError } from '../../../shared/utils/AppError';
 import {
   createStudentMentorAssignment,
+  reassignStudentMentorAssignment,
 } from '../services/mentor-assignments.service';
 import { listAvailableMentors } from '../services/mentor-workload.service';
 import {
@@ -47,6 +48,25 @@ export async function createStudentMentorAssignmentHandler(
       getAuthenticatedUser(req).id
     );
     ApiResponse.created(res, assignment, 'Mentor assigned successfully.');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function reassignStudentMentorAssignmentHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { studentId } = studentParamsSchema.parse(req.params);
+    const input = createStudentMentorAssignmentSchema.parse(req.body);
+    const assignment = await reassignStudentMentorAssignment(
+      studentId,
+      input,
+      getAuthenticatedUser(req).id
+    );
+    ApiResponse.created(res, assignment, 'Mentor reassigned successfully.');
   } catch (error) {
     next(error);
   }

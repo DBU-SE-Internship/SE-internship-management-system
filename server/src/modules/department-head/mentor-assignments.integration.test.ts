@@ -135,6 +135,23 @@ async function assign(
   );
 }
 
+async function reassign(
+  studentCode: string,
+  mentorId: string
+): Promise<Response> {
+  return fetch(
+    `${baseUrl}/api/department-head/students/${encodeURIComponent(studentCode)}/mentor-assignment/reassign`,
+    {
+      method: 'POST',
+      headers: {
+        Cookie: departmentHeadCookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ mentorId }),
+    }
+  );
+}
+
 async function cleanupFixtures(): Promise<void> {
   const ids = [...fixtureUserIds];
   if (ids.length > 0) {
@@ -238,6 +255,16 @@ describe('Department Head mentor assignment APIs', () => {
       }
     );
     assert.equal(assignmentResponse.status, 401);
+
+    const reassignResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(studentCode)}/mentor-assignment/reassign`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mentorId: noLimitMentorId }),
+      }
+    );
+    assert.equal(reassignResponse.status, 401);
   });
 
   it('lists only active mentors who can accept assignments with current workload', async () => {
@@ -419,5 +446,70 @@ describe('Department Head mentor assignment APIs', () => {
       }),
       1
     );
+  });
+
+  it('reassigns an active student and preserves the previous assignment history', async () => {
+    const studentCode = studentCodes.get('already-assigned');
+    assert.ok(studentCode);
+    const previousAssignment = await prisma.studentMentorAssignment.findFirst({
+      where: {
+        student: { is: { identifier: studentCode } },
+        mentorId: fullMentorId,
+        status: 'ACTIVE',
+      },
+      select: { id: true },
+    });
+    assert.ok(previousAssignment);
+
+    const fullMentorResponse = await reassign(studentCode, limitedMentorId);
+    assert.equal(fullMentorResponse.status, 409);
+    const unchangedAssignment = await prisma.studentMentorAssignment.findFirst({
+      where: {
+        student: { is: { identifier: studentCode } },
+        status: 'ACTIVE',
+      },
+      select: { mentorId: true },
+    });
+    assert.equal(unchangedAssignment?.mentorId, fullMentorId);
+
+    const sameMentorResponse = await reassign(studentCode, fullMentorId);
+    assert.equal(sameMentorResponse.status, 409);
+
+    const targetWorkloadBefore = await prisma.studentMentorAssignment.count({
+      where: { mentorId: noLimitMentorId, status: 'ACTIVE' },
+    });
+    const response = await reassign(studentCode, noLimitMentorId);
+    const body = (await response.json()) as {
+      success: boolean;
+      data: {
+        mentor: { id: string };
+        assignedBy: { id: string };
+        status: string;
+        currentlyAssignedStudents: number;
+      };
+    };
+    assert.equal(response.status, 201);
+    assert.equal(body.success, true);
+    assert.equal(body.data.mentor.id, noLimitMentorId);
+    assert.equal(body.data.assignedBy.id, departmentHeadId);
+    assert.equal(body.data.status, 'ACTIVE');
+    assert.equal(
+      body.data.currentlyAssignedStudents,
+      targetWorkloadBefore + 1
+    );
+
+    const history = await prisma.studentMentorAssignment.findMany({
+      where: { student: { is: { identifier: studentCode } } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, mentorId: true, status: true, endedAt: true },
+    });
+    assert.equal(history.length, 2);
+    assert.equal(history[0].id, previousAssignment.id);
+    assert.equal(history[0].mentorId, fullMentorId);
+    assert.equal(history[0].status, 'ENDED');
+    assert.ok(history[0].endedAt);
+    assert.equal(history[1].mentorId, noLimitMentorId);
+    assert.equal(history[1].status, 'ACTIVE');
+    assert.equal(history[1].endedAt, null);
   });
 });

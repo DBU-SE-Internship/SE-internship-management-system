@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
@@ -10,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatEnum } from '@/lib/utils';
 import { useDepartmentHeadStudent } from '../hooks/useStudentManagement';
 import type { DepartmentHeadStudentProfile } from '../types/student-management.types';
+import { AssignMentorDialog } from './AssignMentorDialog';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
 
 function ProfileField({
@@ -48,6 +50,18 @@ function AssignmentStatusBadge({
 export function StudentDetailsPage({ studentId }: { studentId: string }) {
   const { student, isLoading, errorMessage, refresh } =
     useDepartmentHeadStudent(studentId);
+  const [isAssignmentDialogOpen, setIsAssignmentDialogOpen] = useState(false);
+  const [assignmentNotice, setAssignmentNotice] = useState<string | null>(null);
+
+  function handleAssignmentComplete() {
+    setAssignmentNotice(
+      student?.mentorAssignmentStatus === 'ASSIGNED'
+        ? "The student's mentor was changed successfully."
+        : 'An academic mentor was assigned successfully.'
+    );
+    setIsAssignmentDialogOpen(false);
+    refresh();
+  }
 
   return (
     <div className="space-y-6">
@@ -77,6 +91,11 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
         />
       ) : (
         <>
+          {assignmentNotice && (
+            <Alert variant="success" title="Mentor assignment updated">
+              {assignmentNotice}
+            </Alert>
+          )}
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -118,18 +137,43 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
             </CardContent>
           </Card>
 
-          {student.assignedMentor && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Mentor details</CardTitle>
-              </CardHeader>
-              <CardContent>
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle className="text-base">Mentor assignment</CardTitle>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setAssignmentNotice(null);
+                    setIsAssignmentDialogOpen(true);
+                  }}
+                >
+                  {student.assignedMentor ? 'Change mentor' : 'Assign mentor'}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {student.assignedMentor ? (
                 <dl className="grid gap-5 sm:grid-cols-2">
                   <ProfileField label="Mentor name" value={student.assignedMentor.name} />
                   <ProfileField label="Mentor account ID" value={student.assignedMentor.id} />
                 </dl>
-              </CardContent>
-            </Card>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No academic mentor is currently assigned to this student.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {isAssignmentDialogOpen && (
+            <AssignMentorDialog
+              student={student}
+              mode={student.assignedMentor ? 'reassign' : 'assign'}
+              onClose={() => setIsAssignmentDialogOpen(false)}
+              onAssigned={handleAssignmentComplete}
+            />
           )}
 
           <Link
