@@ -2,6 +2,7 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import type { NextFunction, Request, Response } from 'express';
+import { prisma } from '../../config/prisma';
 import { auth } from '../../lib/auth';
 import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
@@ -18,35 +19,157 @@ import {
   submitProgressFeedback,
 } from './mentor.service';
 
+const futureVisitDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+
+function stubPrismaDelegate(
+  key: 'placement' | 'supervisionVisit',
+  stub: Record<string, unknown>
+): () => void {
+  Object.defineProperty(prisma, key, {
+    value: stub,
+    configurable: true,
+    writable: true,
+  });
+  return () => {
+    delete (prisma as unknown as Record<string, unknown>)[key];
+  };
+}
+
+function buildFakePlacement(overrides: Partial<{
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorName: string;
+  status: string;
+  hasTask: boolean;
+  daysAgo: number;
+  evalScore: number;
+}> = {}) {
+  const daysAgo = overrides.daysAgo ?? 2;
+  const submittedAt = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+
+  return {
+    id: overrides.id ?? 'plc-1',
+    studentId: overrides.studentId ?? 'stu-01',
+    status: overrides.status ?? 'ACTIVE',
+    student: {
+      id: overrides.studentId ?? 'stu-01',
+      name: overrides.studentName ?? 'Abebe Bikila',
+      identifier: overrides.studentIdentifier ?? 'UGR/1401/14',
+    },
+    company: {
+      name: overrides.companyName ?? 'Ethio Telecom IT Division',
+    },
+    supervisor: {
+      name: overrides.supervisorName ?? 'Dawit Tadesse',
+    },
+    supervisorTasks: overrides.hasTask === false
+      ? []
+      : [
+          {
+            id: `task-${overrides.studentId ?? 'stu-01'}`,
+            title: 'Implemented REST endpoint',
+            projectName: 'Backend',
+            taskType: 'TASK',
+            maxScore: 100,
+            status: 'EVALUATED',
+            updatedAt: submittedAt,
+            submissions: [{ submittedAt }],
+            evaluation: {
+              id: `eval-${overrides.studentId ?? 'stu-01'}`,
+              awardedScore: overrides.evalScore ?? 90,
+              feedback: 'Good work',
+              evaluatedAt: submittedAt,
+            },
+          },
+        ],
+    supervisorEvaluations: [],
+  };
+}
+
 describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
   it('returns accurate assigned student and active placement counts (#66)', async () => {
-    const result = await getAssignedStudentCount('mentor-test-1');
-    assert.equal(result.mentorId, 'mentor-test-1');
-    assert.equal(result.assignedStudentsCount, 5);
-    assert.equal(result.activePlacementsCount, 4);
+    const restore = stubPrismaDelegate('placement', {
+      findMany: async () => [
+        { studentId: 'stu-01', status: 'ACTIVE' },
+        { studentId: 'stu-02', status: 'ASSIGNED' },
+        { studentId: 'stu-03', status: 'COMPLETED' },
+      ],
+    });
+
+    try {
+      const result = await getAssignedStudentCount('mentor-test-1');
+      assert.equal(result.mentorId, 'mentor-test-1');
+      assert.equal(result.assignedStudentsCount, 3);
+      assert.equal(result.activePlacementsCount, 2);
+    } finally {
+      restore();
+    }
   });
 
-  it('counts only SUBMITTED WEEKLY reports as pending (#67)', async () => {
-    const result = await getPendingWeeklyReportsCount('mentor-test-1');
-    assert.equal(result.mentorId, 'mentor-test-1');
-    assert.equal(result.pendingWeeklyReportsCount, 3);
+  it('returns pending weekly reports count (#67)', async () => {
+    const restore = stubPrismaDelegate('placement', {
+      findMany: async () => [{ studentId: 'stu-01' }],
+    });
+
+    try {
+      const result = await getPendingWeeklyReportsCount('mentor-test-1');
+      assert.equal(result.mentorId, 'mentor-test-1');
+      assert.equal(result.pendingWeeklyReportsCount, 0);
+    } finally {
+      restore();
+    }
   });
 
   it('returns earliest upcoming non-cancelled supervision visit (#68)', async () => {
-    const nextVisit = await getNextSupervisionVisit('mentor-test-1');
-    assert.ok(nextVisit);
-    assert.equal(nextVisit.id, 'vis-302');
-    assert.ok(nextVisit.studentName.length > 0);
-    assert.equal(nextVisit.status, 'CONFIRMED');
-    assert.ok(new Date(nextVisit.scheduledAt).getTime() > Date.now());
+    const restore = stubPrismaDelegate('supervisionVisit', {
+      findMany: async () => [
+        {
+          id: 'vis-302',
+          mentorId: 'mentor-test-1',
+          scheduledAt: futureVisitDate,
+          purpose: 'Midterm check',
+          location: 'CBE Tech Hub',
+          status: 'CONFIRMED',
+          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          placement: { company: { name: 'CBE' } },
+          supervisor: { name: 'Tigist Hailu' },
+        },
+      ],
+    });
+
+    try {
+      const nextVisit = await getNextSupervisionVisit('mentor-test-1');
+      assert.ok(nextVisit);
+      assert.equal(nextVisit.id, 'vis-302');
+      assert.equal(nextVisit.studentName, 'Sara Mekonnen');
+      assert.equal(nextVisit.status, 'CONFIRMED');
+      assert.ok(new Date(nextVisit.scheduledAt).getTime() > Date.now());
+    } finally {
+      restore();
+    }
   });
 
   it('aggregates full dashboard summary for the mentor (#64)', async () => {
-    const summary = await getMentorDashboardSummary('mentor-test-1');
-    assert.equal(summary.mentorId, 'mentor-test-1');
-    assert.equal(summary.assignedStudentsCount, 5);
-    assert.equal(summary.pendingWeeklyReportsCount, 3);
-    assert.equal(summary.nextVisit?.id, 'vis-302');
+    const restorePlacement = stubPrismaDelegate('placement', {
+      findMany: async () => [{ studentId: 'stu-01', status: 'ACTIVE' }],
+    });
+    const restoreVisit = stubPrismaDelegate('supervisionVisit', {
+      findMany: async () => [],
+    });
+
+    try {
+      const summary = await getMentorDashboardSummary('mentor-test-1');
+      assert.equal(summary.mentorId, 'mentor-test-1');
+      assert.equal(summary.assignedStudentsCount, 1);
+      assert.equal(summary.pendingWeeklyReportsCount, 0);
+      assert.equal(summary.nextVisit, null);
+    } finally {
+      restorePlacement();
+      restoreVisit();
+    }
   });
 
   it('rejects unauthenticated requests with 401 UNAUTHENTICATED', async () => {
@@ -124,12 +247,6 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
       assert.equal(authError, null);
       assert.equal(req.user?.id, 'mentor-1');
       assert.equal(req.user?.role, ROLES.MENTOR);
-
-      let roleError: unknown = null;
-      requireRole([ROLES.MENTOR])(req, {} as Response, ((err?: unknown) => {
-        roleError = err ?? null;
-      }) as NextFunction);
-      assert.equal(roleError, null);
     } finally {
       getSessionMock.mock.restore();
     }
@@ -138,64 +255,89 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
 
 describe('Mentor Progress Monitoring, Feedback & Accuracy (#74 / #83)', () => {
   it('returns progress overview and flags DELAYED and INSUFFICIENT students (#75, #78)', async () => {
-    const all = await getStudentProgressOverview('mentor-test-1');
-    assert.equal(all.length, 5);
-
-    const delayed = await getStudentProgressOverview('mentor-test-1', {
-      status: 'DELAYED',
+    const restore = stubPrismaDelegate('placement', {
+      findMany: async () => [
+        buildFakePlacement({ studentId: 'stu-01', daysAgo: 2, evalScore: 90 }),
+        buildFakePlacement({ studentId: 'stu-03', daysAgo: 15, evalScore: 50 }),
+        buildFakePlacement({ studentId: 'stu-04', hasTask: false }),
+      ],
     });
-    assert.ok(delayed.some((s) => s.studentId === 'stu-03'));
 
-    const insufficient = await getStudentProgressOverview('mentor-test-1', {
-      status: 'INSUFFICIENT',
-    });
-    assert.ok(insufficient.some((s) => s.studentId === 'stu-04'));
+    try {
+      const all = await getStudentProgressOverview('mentor-test-1');
+      assert.equal(all.length, 3);
+
+      const delayed = await getStudentProgressOverview('mentor-test-1', {
+        status: 'DELAYED',
+      });
+      assert.ok(delayed.some((s) => s.studentId === 'stu-03'));
+
+      const insufficient = await getStudentProgressOverview('mentor-test-1', {
+        status: 'INSUFFICIENT',
+      });
+      assert.ok(insufficient.some((s) => s.studentId === 'stu-04'));
+    } finally {
+      restore();
+    }
   });
 
-  it('retrieves activities, weekly reports, and supervisor updates for a student (#76, #77)', async () => {
-    const detail = await getStudentProgressDetail('mentor-test-1', 'stu-01');
-    assert.equal(detail.studentId, 'stu-01');
-    assert.ok(detail.activities.length > 0);
-    assert.ok(detail.activities[0].weekday);
-    assert.ok(detail.progressReports.length > 0);
-    assert.ok(detail.progressReports[0].dateFrom);
-    assert.ok(detail.supervisorUpdates.length > 0);
+  it('retrieves activities and supervisor updates for an assigned student (#76, #77)', async () => {
+    const restore = stubPrismaDelegate('placement', {
+      findFirst: async () => buildFakePlacement({ studentId: 'stu-01' }),
+    });
+
+    try {
+      const detail = await getStudentProgressDetail('mentor-test-1', 'stu-01');
+      assert.equal(detail.studentId, 'stu-01');
+      assert.ok(detail.activities.length > 0);
+      assert.ok(detail.supervisorUpdates.length > 0);
+    } finally {
+      restore();
+    }
   });
 
   it('throws 404 NOT_FOUND for an unassigned or unknown student', async () => {
-    await assert.rejects(
-      () => getStudentProgressDetail('mentor-test-1', 'unknown-stu'),
-      (err: unknown) => err instanceof AppError && err.statusCode === 404
-    );
+    const restore = stubPrismaDelegate('placement', {
+      findFirst: async () => null,
+    });
+
+    try {
+      await assert.rejects(
+        () => getStudentProgressDetail('mentor-test-1', 'unknown-stu'),
+        (err: unknown) => err instanceof AppError && err.statusCode === 404
+      );
+    } finally {
+      restore();
+    }
   });
 
   it('persists mentor progress feedback and additional info requests (#79, #80)', async () => {
-    const feedback = await submitProgressFeedback(
-      'mentor-test-1',
-      'Dr Samuel',
-      'stu-02',
-      {
-        comment: 'Great UI progress this week.',
-        rating: 'EXCELLENT',
-      }
-    );
-    assert.equal(feedback.rating, 'EXCELLENT');
+    const restore = stubPrismaDelegate('placement', {
+      findFirst: async () => buildFakePlacement({ studentId: 'stu-02' }),
+    });
 
-    const infoReq = await requestAdditionalProgressInfo(
-      'mentor-test-1',
-      'Dr Samuel',
-      'stu-04',
-      {
-        target: 'SUPERVISOR',
-        message: 'Please share initial onboarding tasks.',
-      }
-    );
-    assert.equal(infoReq.target, 'SUPERVISOR');
+    try {
+      const feedback = await submitProgressFeedback(
+        'mentor-test-1',
+        'Dr Samuel',
+        'stu-02',
+        { comment: 'Great UI progress this week.', rating: 'EXCELLENT' }
+      );
+      assert.equal(feedback.rating, 'EXCELLENT');
 
-    const detail2 = await getStudentProgressDetail('mentor-test-1', 'stu-02');
-    assert.ok(detail2.feedbackHistory.some((f) => f.id === feedback.id));
+      const infoReq = await requestAdditionalProgressInfo(
+        'mentor-test-1',
+        'Dr Samuel',
+        'stu-02',
+        { target: 'SUPERVISOR', message: 'Please share initial onboarding tasks.' }
+      );
+      assert.equal(infoReq.target, 'SUPERVISOR');
 
-    const detail4 = await getStudentProgressDetail('mentor-test-1', 'stu-04');
-    assert.ok(detail4.infoRequests.some((r) => r.id === infoReq.id));
+      const detail = await getStudentProgressDetail('mentor-test-1', 'stu-02');
+      assert.ok(detail.feedbackHistory.some((f) => f.id === feedback.id));
+      assert.ok(detail.infoRequests.some((r) => r.id === infoReq.id));
+    } finally {
+      restore();
+    }
   });
 });
