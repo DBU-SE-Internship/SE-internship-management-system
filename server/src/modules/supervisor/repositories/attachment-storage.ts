@@ -13,7 +13,7 @@ interface StoredAttachmentMetadata {
   storedFileName: string;
 }
 
-export interface SaveLocalAttachmentInput {
+interface SaveLocalAttachmentInput {
   attachmentName: string;
   attachmentMimeType: string;
   attachmentSizeBytes: number;

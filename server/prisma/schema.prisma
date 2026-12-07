@@ -557,18 +557,24 @@ model Attendance {
 }
 
 model SupervisorEvaluation {
-  id                String           @id @default(cuid())
-  placementId       String
-  supervisorId      String
-  studentId         String
-  totalMaxScore     Float
-  totalAwardedScore Float
-  percentage        Float?
-  comment           String?          @db.Text
-  status            EvaluationStatus @default(DRAFT)
-  submittedAt       DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  id                       String           @id @default(cuid())
+  placementId              String
+  supervisorId             String
+  studentId                String
+  finalProjectWeight       Float            @default(50)
+  dailyContributionsWeight Float            @default(40)
+  attendanceWeight         Float            @default(10)
+  finalProjectScore        Float?
+  dailyContributionsScore  Float?
+  attendanceScore          Float?
+  totalMaxScore            Float
+  totalAwardedScore        Float
+  percentage               Float?
+  comment                  String?          @db.Text
+  status                   EvaluationStatus @default(DRAFT)
+  submittedAt              DateTime?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
 
   placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
   supervisor User      @relation("SupervisorFinalEval", fields: [supervisorId], references: [id], onDelete: Restrict)

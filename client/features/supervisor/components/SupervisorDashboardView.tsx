@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useSupervisorDashboard } from '../hooks/useSupervisorDashboard';
 import { AbsenceWarningsCard } from './AbsenceWarningsCard';
@@ -44,14 +45,22 @@ export function SupervisorDashboardView() {
               and upcoming Academic Advisor visits.
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void refresh()}
-            isLoading={isLoading}
-          >
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/supervisor/evaluations"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Evaluations &amp; Grading
+            </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refresh()}
+              isLoading={isLoading}
+            >
+              Refresh
+            </Button>
+          </div>
         </div>
 
         {error && (

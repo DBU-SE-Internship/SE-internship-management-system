@@ -71,7 +71,7 @@ interface EditTaskFormProps extends TaskFormBaseProps {
   onSubmit: (payload: UpdateTaskPayload) => Promise<void>;
 }
 
-export type TaskFormProps = CreateTaskFormProps | EditTaskFormProps;
+type TaskFormProps = CreateTaskFormProps | EditTaskFormProps;
 
 interface FormFieldErrors {
   studentId?: string;

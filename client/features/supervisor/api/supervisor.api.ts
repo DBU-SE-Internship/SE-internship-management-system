@@ -6,9 +6,12 @@ import type {
   CancelTaskPayload,
   CreateTaskPayload,
   CreateTasksResult,
+  EvaluationActionPayload,
   ReviewTaskPayload,
   StudentDetails,
   SupervisorDashboardSummary,
+  SupervisorEvaluationDetail,
+  SupervisorEvaluationListItem,
   SupervisorProject,
   SupervisorTaskDetail,
   SupervisorTaskListItem,
@@ -236,6 +239,52 @@ export async function updateSupervisorTaskScore(
     `/supervisor/tasks/${encodeURIComponent(taskId)}/score`,
     {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function fetchSupervisorEvaluations(): Promise<
+  SupervisorEvaluationListItem[]
+> {
+  const response = await apiClient<SupervisorEvaluationListItem[]>(
+    '/supervisor/evaluations'
+  );
+  return response.data;
+}
+
+export async function fetchSupervisorEvaluationDetail(
+  studentId: string
+): Promise<SupervisorEvaluationDetail> {
+  const response = await apiClient<SupervisorEvaluationDetail>(
+    `/supervisor/evaluations/${encodeURIComponent(studentId)}`
+  );
+  return response.data;
+}
+
+export async function saveSupervisorEvaluationDraft(
+  studentId: string,
+  payload: EvaluationActionPayload
+): Promise<SupervisorEvaluationDetail> {
+  const response = await apiClient<SupervisorEvaluationDetail>(
+    `/supervisor/evaluations/${encodeURIComponent(studentId)}/draft`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function submitSupervisorEvaluation(
+  studentId: string,
+  payload: EvaluationActionPayload
+): Promise<SupervisorEvaluationDetail> {
+  const response = await apiClient<SupervisorEvaluationDetail>(
+    `/supervisor/evaluations/${encodeURIComponent(studentId)}/submit`,
+    {
+      method: 'POST',
       body: JSON.stringify(payload),
     }
   );

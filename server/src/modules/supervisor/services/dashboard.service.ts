@@ -39,7 +39,7 @@ function buildDashboardSummaryDTO(params: {
   };
 }
 
-export class SupervisorDashboardService {
+class SupervisorDashboardService {
   constructor(private readonly repository: ISupervisorDashboardRepository) {}
 
   /**

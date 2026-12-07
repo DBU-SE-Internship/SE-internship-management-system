@@ -21,7 +21,7 @@ import type {
   SupervisorTaskType,
 } from '../types/tasks.types';
 
-export interface CreateTaskPersistenceData {
+interface CreateTaskPersistenceData {
   placementId: string;
   supervisorId: string;
   studentId: string;
@@ -39,7 +39,7 @@ export interface CreateTaskPersistenceData {
   attachmentSizeBytes: number | null;
 }
 
-export interface CreateSubmissionPersistenceData {
+interface CreateSubmissionPersistenceData {
   taskId: string;
   studentId: string;
   version: number;
@@ -52,7 +52,7 @@ export interface CreateSubmissionPersistenceData {
   liveDemoUrl: string | null;
 }
 
-export interface UpsertTaskEvaluationData {
+interface UpsertTaskEvaluationData {
   taskId: string;
   placementId: string;
   supervisorId: string;
@@ -61,7 +61,7 @@ export interface UpsertTaskEvaluationData {
   feedback: string;
 }
 
-export interface SaveAttachmentPersistenceData {
+interface SaveAttachmentPersistenceData {
   attachmentName: string;
   attachmentMimeType: string;
   attachmentSizeBytes: number;
@@ -69,7 +69,7 @@ export interface SaveAttachmentPersistenceData {
   content: Buffer;
 }
 
-export interface CreateProjectPersistenceData {
+interface CreateProjectPersistenceData {
   supervisorId: string;
   title: string;
   description: string | null;
@@ -199,7 +199,7 @@ function mapEvaluation(evaluation: {
   };
 }
 
-export class PrismaSupervisorTaskRepository implements ISupervisorTaskRepository {
+class PrismaSupervisorTaskRepository implements ISupervisorTaskRepository {
   async findProjectsBySupervisor(
     supervisorId: string
   ): Promise<SupervisorProjectRecord[]> {

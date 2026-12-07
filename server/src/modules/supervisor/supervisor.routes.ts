@@ -8,6 +8,7 @@ import { requirePortal, requireRole } from '../../shared/middleware/rbac.middlew
 import { validate } from '../../shared/middleware/validate';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
 import dashboardRoutes from './routes/dashboard.routes';
+import evaluationsRoutes from './routes/evaluations.routes';
 import studentTasksRoutes from './routes/student-tasks.routes';
 import studentsRoutes from './routes/students.routes';
 import tasksRoutes from './routes/tasks.routes';
@@ -48,6 +49,7 @@ supervisorPortalRoutes.use(requireRole([ROLES.SUPERVISOR]));
 supervisorPortalRoutes.use('/dashboard', dashboardRoutes);
 supervisorPortalRoutes.use('/students', studentsRoutes);
 supervisorPortalRoutes.use('/tasks', tasksRoutes);
+supervisorPortalRoutes.use('/evaluations', evaluationsRoutes);
 
 supervisorRoutes.use('/', supervisorPortalRoutes);
 
