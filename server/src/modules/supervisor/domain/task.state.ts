@@ -162,9 +162,10 @@ export const TASK_STATE_POLICY = {
     evaluationSummary: EvaluationSummaryRecord | undefined
   ): boolean {
     return (
-      task.status === 'REVIEWED' &&
-      Boolean(evaluation) &&
-      !this.isEvaluationSubmitted(evaluationSummary)
+      task.status !== 'CANCELLED' &&
+      !this.isEvaluationSubmitted(evaluationSummary) &&
+      ((task.status === 'REVIEWED' && Boolean(evaluation)) ||
+        task.taskType === 'PROJECT')
     );
   },
 
@@ -181,7 +182,11 @@ export const TASK_STATE_POLICY = {
         'CONFLICT'
       );
     }
-    if (!evaluation && task.status !== 'REVIEWED') {
+    if (
+      task.taskType !== 'PROJECT' &&
+      !evaluation &&
+      task.status !== 'REVIEWED'
+    ) {
       throw new AppError(
         'Review and approve a submission before editing the task score.',
         409,

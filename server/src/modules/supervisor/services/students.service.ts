@@ -11,12 +11,12 @@ import type {
   StudentDetailsDTO,
 } from '../types/students.types';
 
-export interface PaginatedAssignedStudentsResult {
+interface PaginatedAssignedStudentsResult {
   items: AssignedStudentListItemDTO[];
   pagination: PaginationMeta;
 }
 
-export class SupervisorStudentsService {
+class SupervisorStudentsService {
   constructor(private readonly repository: ISupervisorPlacementRepository) {}
 
   /**
