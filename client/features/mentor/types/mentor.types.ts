@@ -19,6 +19,93 @@ export interface NextSupervisionVisit {
   status: SupervisionVisitStatus;
 }
 
+export interface SupervisionVisit extends NextSupervisionVisit {
+  placementId: string;
+  supervisorId: string;
+  supervisorNote: string | null;
+  proposedRescheduleAt: string | null;
+  respondedAt: string | null;
+  observations: string | null;
+  recommendations: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisitSchedulableStudent {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  companyName: string;
+  supervisorId: string | null;
+  supervisorName: string;
+}
+
+export interface CreateSupervisionVisitPayload {
+  studentId: string;
+  scheduledAt: string;
+  purpose: string;
+  location: string;
+}
+
+export interface UpdateSupervisionVisitPayload {
+  action: 'RESCHEDULE' | 'CANCEL';
+  scheduledAt?: string;
+  purpose?: string;
+  location?: string;
+}
+
+export interface CompleteSupervisionVisitPayload {
+  observations: string;
+  recommendations: string;
+}
+
+export interface ChatContactConversation {
+  conversationId: string | null;
+  peerId: string;
+  peerName: string;
+  peerRole: 'SUPERVISOR' | 'STUDENT';
+  companyName: string;
+  studentNames: string[];
+  placementId: string;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+  lastMessageText: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+}
+
+export interface ChatUploadedAttachment {
+  attachmentName: string;
+  attachmentUrl: string;
+  attachmentType: string;
+  attachmentSize: number;
+}
+
+export interface DirectMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  isRead: boolean;
+  readAt: string | null;
+  editedAt: string | null;
+  deletedForAllAt: string | null;
+  replyToId: string | null;
+  replyToPreview: {
+    id: string;
+    senderName: string;
+    content: string;
+  } | null;
+  forwardedFromId: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentType: string | null;
+  attachmentSize: number | null;
+  createdAt: string;
+}
+
 export interface MentorDashboardSummary {
   mentorId: string;
   assignedStudentsCount: number;
