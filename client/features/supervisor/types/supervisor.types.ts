@@ -551,3 +551,118 @@ export interface AttendanceSummariesResponse {
   flaggedCount: number;
   summaries: StudentAttendanceSummary[];
 }
+
+export type VisitDecision = 'CONFIRMED' | 'RESCHEDULE_REQUESTED';
+
+export interface SupervisorVisitItem {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  advisorId: string;
+  advisorName: string;
+  advisorEmail: string;
+  advisorPhoneNumber: string | null;
+  companyName: string;
+  scheduledAt: string;
+  purpose: string;
+  location: string;
+  status: SupervisionVisitStatus;
+  supervisorNote: string | null;
+  proposedRescheduleAt: string | null;
+  respondedAt: string | null;
+  observations: string | null;
+  recommendations: string | null;
+  canRespond: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupervisorVisitsQuery {
+  status?: SupervisionVisitStatus;
+  studentId?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface RespondToVisitPayload {
+  decision: VisitDecision;
+  supervisorNote?: string;
+  proposedRescheduleAt?: string;
+}
+
+interface ChatContactStudentItem {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+}
+
+export interface ChatContactItem {
+  advisorId: string;
+  advisorName: string;
+  advisorEmail: string;
+  advisorPhoneNumber: string | null;
+  students: ChatContactStudentItem[];
+  conversationId: string | null;
+  lastMessagePreview: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+}
+
+interface ChatMessageReplyPreview {
+  id: string;
+  senderName: string;
+  content: string;
+  attachmentName: string | null;
+  isDeletedForAll: boolean;
+}
+
+export interface DirectChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: string;
+  content: string;
+  isRead: boolean;
+  readAt: string | null;
+  editedAt: string | null;
+  deletedForAllAt: string | null;
+  forwardedFromId: string | null;
+  replyToId: string | null;
+  replyTo: ChatMessageReplyPreview | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentType: string | null;
+  attachmentSize: number | null;
+  createdAt: string;
+}
+
+export interface OpenConversationResult {
+  conversationId: string;
+  peerId: string;
+  peerName: string;
+  peerEmail: string;
+  placementId: string | null;
+  lastMessageAt: string | null;
+}
+
+export interface ChatUploadedAttachment {
+  attachmentName: string;
+  attachmentUrl: string;
+  attachmentType: string;
+  attachmentSize: number;
+}
+
+export interface SendChatMessagePayload {
+  content: string;
+  replyToId?: string;
+  attachmentName?: string;
+  attachmentUrl?: string;
+  attachmentType?: string;
+  attachmentSize?: number;
+}
