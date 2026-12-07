@@ -37,8 +37,3 @@ export const studentIdParamsSchema = z
     studentId: z.string().trim().min(1, 'Student ID is required'),
   })
   .strict();
-
-export type ListAssignedStudentsQueryDTO = z.infer<
-  typeof listAssignedStudentsQuerySchema
->;
-export type StudentIdParamsDTO = z.infer<typeof studentIdParamsSchema>;

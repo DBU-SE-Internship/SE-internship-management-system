@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
+import { loginRateLimiter } from '../../shared/middleware/rateLimiter';
 import { validate } from '../../shared/middleware/validate';
 import {
   changePasswordHandler,
@@ -11,7 +12,12 @@ import { changePasswordSchema, portalLoginSchema } from './auth.validation';
 
 const router = Router();
 
-router.post('/login', validate({ body: portalLoginSchema }), loginHandler);
+router.post(
+  '/login',
+  loginRateLimiter,
+  validate({ body: portalLoginSchema }),
+  loginHandler
+);
 router.post('/logout', authenticateSession, logoutHandler);
 router.get('/me', authenticateSession, getMeHandler);
 router.post(

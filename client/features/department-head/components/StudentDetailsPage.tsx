@@ -1,0 +1,189 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { Alert } from '@/components/feedback/alert';
+import { EmptyState } from '@/components/feedback/empty-state';
+import { PageLoader } from '@/components/feedback/loading-spinner';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatEnum } from '@/lib/utils';
+import { useDepartmentHeadStudent } from '../hooks/useStudentManagement';
+import type { DepartmentHeadStudentProfile } from '../types/student-management.types';
+import { AssignMentorDialog } from './AssignMentorDialog';
+import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
+
+function ProfileField({
+  label,
+  value,
+}: {
+  label: string;
+  value: string | number | null;
+}) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="break-words text-sm font-medium text-foreground">
+        {value ?? 'Not recorded'}
+      </dd>
+    </div>
+  );
+}
+
+function AssignmentStatusBadge({
+  student,
+}: {
+  student: DepartmentHeadStudentProfile;
+}) {
+  return (
+    <Badge
+      variant={student.mentorAssignmentStatus === 'ASSIGNED' ? 'success' : 'outline'}
+    >
+      {student.mentorAssignmentStatus === 'ASSIGNED' ? 'Assigned' : 'Not assigned'}
+    </Badge>
+  );
+}
+
+export function StudentDetailsPage({ studentId }: { studentId: string }) {
+  const { student, isLoading, errorMessage, refresh } =
+    useDepartmentHeadStudent(studentId);
+  const [isAssignmentDialogOpen, setIsAssignmentDialogOpen] = useState(false);
+  const [assignmentNotice, setAssignmentNotice] = useState<string | null>(null);
+
+  function handleAssignmentComplete() {
+    setAssignmentNotice(
+      student?.mentorAssignmentStatus === 'ASSIGNED'
+        ? "The student's mentor was changed successfully."
+        : 'An academic mentor was assigned successfully.'
+    );
+    setIsAssignmentDialogOpen(false);
+    refresh();
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <DepartmentHeadBackLink href="/department-head/students" label="students" />
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Student Profile
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Personal, academic, and mentor assignment information.
+        </p>
+      </div>
+
+      {isLoading ? (
+        <PageLoader message="Loading student profile..." />
+      ) : errorMessage ? (
+        <Alert variant="error" title="Could not load student profile">
+          <p>{errorMessage}</p>
+          <Button className="mt-3" size="sm" variant="outline" onClick={refresh}>
+            Retry
+          </Button>
+        </Alert>
+      ) : !student ? (
+        <EmptyState
+          title="Student profile not found"
+          description="The student record may have been removed or the ID is incorrect."
+        />
+      ) : (
+        <>
+          {assignmentNotice && (
+            <Alert variant="success" title="Mentor assignment updated">
+              {assignmentNotice}
+            </Alert>
+          )}
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardTitle>{student.fullName}</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Student ID: {student.studentId}
+                  </p>
+                </div>
+                <Badge
+                  variant={student.studentStatus === 'ACTIVE' ? 'success' : 'warning'}
+                >
+                  {formatEnum(student.studentStatus)}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+                <ProfileField label="Gender" value={student.gender ? formatEnum(student.gender) : null} />
+                <ProfileField label="Email" value={student.email} />
+                <ProfileField label="Phone number" value={student.phoneNumber} />
+                <ProfileField label="Department" value={formatEnum(student.department)} />
+                <ProfileField label="Program" value={formatEnum(student.program)} />
+                <ProfileField label="Academic year / batch" value={student.academicYear} />
+                <ProfileField label="Cumulative GPA" value={student.cgpa} />
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Mentor assignment
+                  </dt>
+                  <dd>
+                    <AssignmentStatusBadge student={student} />
+                  </dd>
+                </div>
+                <ProfileField
+                  label="Assigned mentor"
+                  value={student.assignedMentor?.name ?? 'Not assigned'}
+                />
+              </dl>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle className="text-base">Mentor assignment</CardTitle>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setAssignmentNotice(null);
+                    setIsAssignmentDialogOpen(true);
+                  }}
+                >
+                  {student.assignedMentor ? 'Change mentor' : 'Assign mentor'}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {student.assignedMentor ? (
+                <dl className="grid gap-5 sm:grid-cols-2">
+                  <ProfileField label="Mentor name" value={student.assignedMentor.name} />
+                  <ProfileField label="Mentor account ID" value={student.assignedMentor.id} />
+                </dl>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No academic mentor is currently assigned to this student.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {isAssignmentDialogOpen && (
+            <AssignMentorDialog
+              student={student}
+              mode={student.assignedMentor ? 'reassign' : 'assign'}
+              onClose={() => setIsAssignmentDialogOpen(false)}
+              onAssigned={handleAssignmentComplete}
+            />
+          )}
+
+          <Link
+            className={buttonVariants({ variant: 'outline' })}
+            href="/department-head/students"
+          >
+            Back to student list
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}

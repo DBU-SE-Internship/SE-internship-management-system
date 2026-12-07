@@ -6,10 +6,8 @@ export type MentorAccountStatus =
   | 'PENDING_PASSWORD_CHANGE';
 
 export type MentorAssignmentStatus =
-  | 'ASSIGNED'
   | 'ACTIVE'
-  | 'COMPLETED'
-  | 'TERMINATED';
+  | 'ENDED';
 
 export type MentorAcademicTitle = 'Dr' | 'Prof' | 'Mr' | 'Ms' | 'Mrs';
 
@@ -109,7 +107,7 @@ export interface MentorAssignedStudentsFilters {
 }
 
 export interface MentorAssignedStudent {
-  placementId: string;
+  assignmentId: string;
   student: {
     id: string;
     name: string;
@@ -120,21 +118,13 @@ export interface MentorAssignedStudent {
     cgpa: number | null;
   };
   assignment: {
-    academicYear: string;
     status: MentorAssignmentStatus;
-    startDate: string;
-    endDate: string;
-    assignmentLetterUrl: string | null;
-    createdAt: string;
-    updatedAt: string;
+    assignedAt: string;
+    endedAt: string | null;
     assignedBy: {
       id: string;
       name: string;
     };
-  };
-  company: {
-    id: string;
-    name: string;
   };
 }
 

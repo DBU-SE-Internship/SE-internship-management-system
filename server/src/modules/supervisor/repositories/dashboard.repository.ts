@@ -5,7 +5,7 @@ import {
   formatStudentDisplayName,
 } from './placement.mapper';
 
-export interface SupervisorPlacementRecord {
+interface SupervisorPlacementRecord {
   id: string;
   supervisorId: string;
   studentId: string;
@@ -15,14 +15,14 @@ export interface SupervisorPlacementRecord {
   status: PlacementStatus;
 }
 
-export interface SupervisorTaskRecord {
+interface SupervisorTaskRecord {
   id: string;
   placementId: string;
   supervisorId: string;
   status: 'ASSIGNED' | 'SUBMITTED' | 'REVIEWED' | 'RETURNED' | 'CANCELLED';
 }
 
-export interface SupervisorAttendanceRecord {
+interface SupervisorAttendanceRecord {
   id: string;
   placementId: string;
   supervisorId: string;
@@ -30,7 +30,7 @@ export interface SupervisorAttendanceRecord {
   status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 }
 
-export interface SupervisorVisitRecord {
+interface SupervisorVisitRecord {
   id: string;
   placementId: string;
   supervisorId: string;
@@ -46,7 +46,7 @@ export interface SupervisorVisitRecord {
   status: SupervisionVisitStatus;
 }
 
-export interface SupervisorMessageThreadRecord {
+interface SupervisorMessageThreadRecord {
   conversationId: string;
   supervisorId: string;
   unreadCount: number;
@@ -73,7 +73,7 @@ export interface ISupervisorDashboardRepository {
   ): Promise<SupervisorMessageThreadRecord[]>;
 }
 
-export class PrismaSupervisorDashboardRepository
+class PrismaSupervisorDashboardRepository
   implements ISupervisorDashboardRepository
 {
   async findPlacementsBySupervisor(

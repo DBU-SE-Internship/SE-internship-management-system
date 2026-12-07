@@ -2,10 +2,12 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { after, before, describe, it } from 'node:test';
+import express from 'express';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { auth } from '../../lib/auth';
 import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
+import { createRateLimiter } from '../../shared/middleware/rateLimiter';
 
 let server: Server;
 let baseUrl = '';
@@ -278,5 +280,38 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
       }),
     });
     assert.equal(newLogin.status, 200);
+  });
+
+  it('enforces rate limiting with 429 TOO_MANY_REQUESTS and Retry-After header', async () => {
+    const rateApp = express();
+    const limiter = createRateLimiter({ windowMs: 60_000, max: 2 });
+    rateApp.post('/limited', limiter, (_req, res) => {
+      res.status(200).json({ success: true });
+    });
+
+    const limitedServer = await new Promise<Server>((resolve) => {
+      const s = rateApp.listen(0, () => resolve(s));
+    });
+
+    try {
+      const addr = limitedServer.address();
+      assert.ok(addr && typeof addr === 'object');
+      const limitedUrl = `http://127.0.0.1:${addr.port}/limited`;
+
+      const r1 = await fetch(limitedUrl, { method: 'POST' });
+      const r2 = await fetch(limitedUrl, { method: 'POST' });
+      const r3 = await fetch(limitedUrl, { method: 'POST' });
+
+      assert.equal(r1.status, 200);
+      assert.equal(r2.status, 200);
+      assert.equal(r3.status, 429);
+      assert.ok(r3.headers.get('retry-after'), 'Retry-After header must be set');
+      const body = (await r3.json()) as { error: { code: string } };
+      assert.equal(body.error.code, 'TOO_MANY_REQUESTS');
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        limitedServer.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
   });
 });

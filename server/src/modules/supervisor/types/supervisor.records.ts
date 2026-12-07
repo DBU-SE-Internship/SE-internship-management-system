@@ -1,4 +1,4 @@
-import type { PlacementStatus, SupervisionVisitStatus } from './dashboard.types';
+import type { PlacementStatus } from './dashboard.types';
 import type {
   StudentEvaluationStatus,
   StudentFinalReportStatus,
@@ -126,22 +126,6 @@ export interface AttendanceRecord {
   remark: string | null;
 }
 
-export interface SupervisionVisitRecord {
-  id: string;
-  placementId: string;
-  supervisorId: string;
-  studentId: string;
-  studentName: string;
-  studentIdentifier: string;
-  advisorId: string;
-  advisorName: string;
-  companyName: string;
-  scheduledAt: string;
-  purpose: string;
-  location: string;
-  status: SupervisionVisitStatus;
-}
-
 export interface EvaluationSummaryRecord {
   placementId: string;
   status: StudentEvaluationStatus;
@@ -153,12 +137,6 @@ export interface FinalReportSummaryRecord {
   placementId: string;
   status: StudentFinalReportStatus;
   submittedAt: string | null;
-}
-
-export interface MessageThreadRecord {
-  conversationId: string;
-  supervisorId: string;
-  unreadCount: number;
 }
 
 export function recordBelongsToSupervisor(

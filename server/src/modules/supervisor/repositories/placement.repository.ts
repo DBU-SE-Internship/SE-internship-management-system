@@ -35,7 +35,7 @@ export interface ISupervisorPlacementRepository {
   ): Promise<FinalReportSummaryRecord[]>;
 }
 
-export class PrismaSupervisorPlacementRepository
+class PrismaSupervisorPlacementRepository
   implements ISupervisorPlacementRepository
 {
   async findPlacementsBySupervisor(

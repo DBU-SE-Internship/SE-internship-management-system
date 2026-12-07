@@ -183,6 +183,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'My Students',   href: '/supervisor/students',      icon: Icons.users },
     { label: 'Tasks',         href: '/supervisor/tasks',         icon: Icons.check },
     { label: 'Attendance',    href: '/supervisor/attendance',    icon: Icons.calendar },
+    { label: 'Evaluations (Grading)', href: '/supervisor/evaluations', icon: Icons.star },
     { label: 'Reports',       href: '/supervisor/reports',       icon: Icons.file },
     { label: 'Visits',        href: '/supervisor/visits',        icon: Icons.map },
     { label: 'Messages',      href: '/supervisor/messages',      icon: Icons.message },
@@ -213,6 +214,7 @@ interface SidebarProps {
   userName: string;
   userEmail?: string;
   portalType?: string;
+  hasDefenseAccess?: boolean;
   collapsed: boolean;
   setCollapsed: (v: boolean) => void;
   mobileOpen: boolean;
@@ -224,13 +226,25 @@ export function Sidebar({
   userName,
   userEmail,
   portalType,
+  hasDefenseAccess = false,
   collapsed,
   setCollapsed,
   mobileOpen,
   setMobileOpen,
 }: SidebarProps) {
   const pathname = usePathname();
-  const items = NAV_ITEMS[role] ?? [];
+  const baseItems = NAV_ITEMS[role] ?? [];
+  const items =
+    role === 'MENTOR' && hasDefenseAccess
+      ? [
+          ...baseItems,
+          {
+            label: 'Defense Committee',
+            href: '/defense-committee',
+            icon: Icons.shield,
+          },
+        ]
+      : baseItems;
   const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {

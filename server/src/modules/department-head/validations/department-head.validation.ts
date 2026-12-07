@@ -10,6 +10,30 @@ export const mentorParamsSchema = z.object({
   mentorId: z.string().trim().min(1, 'Mentor ID is required'),
 });
 
+export const studentParamsSchema = z.object({
+  studentId: z.string().trim().min(1, 'Student ID is required').max(64),
+});
+
+export const studentListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(100).optional(),
+  academicYear: z.string().trim().min(1).max(32).optional(),
+  mentorAssignmentStatus: z
+    .enum(['ALL', 'ASSIGNED', 'NOT_ASSIGNED'])
+    .default('ALL'),
+});
+
+export const availableMentorListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(100).optional(),
+});
+
+export const createStudentMentorAssignmentSchema = z.object({
+  mentorId: z.string().trim().min(1, 'Mentor ID is required').max(64),
+});
+
 export const opportunityParamsSchema = companyIdParamSchema.extend({
   opportunityId: z.string().trim().min(1, 'Opportunity ID is required'),
 });
@@ -26,7 +50,7 @@ export const mentorAssignedStudentsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(10),
   search: z.string().trim().max(100).optional(),
   academicYear: z.string().trim().min(1).max(32).optional(),
-  status: z.enum(['ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED']).optional(),
+  status: z.enum(['ACTIVE', 'ENDED']).optional(),
   currentOnly: z
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
@@ -184,7 +208,15 @@ export const updateCapacityStatusSchema = z.object({
 });
 
 export type CompanyIdParamDTO = z.infer<typeof companyParamsSchema>;
+export type StudentParamsDTO = z.infer<typeof studentParamsSchema>;
 export type OpportunityParamsDTO = z.infer<typeof opportunityParamsSchema>;
+export type StudentListQueryDTO = z.infer<typeof studentListQuerySchema>;
+export type AvailableMentorListQueryDTO = z.infer<
+  typeof availableMentorListQuerySchema
+>;
+export type CreateStudentMentorAssignmentInputDTO = z.infer<
+  typeof createStudentMentorAssignmentSchema
+>;
 export type CompanyListQueryDTO = z.infer<typeof companyListQuerySchema>;
 export type UpdateMentorCapacityInputDTO = z.infer<typeof updateMentorCapacitySchema>;
 export type UpdateCompanyStatusDTO = z.infer<typeof updateCompanyStatusSchema>;

@@ -10,6 +10,15 @@ import {
   updateManagedCompanyStatusHandler,
 } from '../controllers/companies.controller';
 import {
+  createStudentMentorAssignmentHandler,
+  listAvailableMentorsHandler,
+  reassignStudentMentorAssignmentHandler,
+} from '../controllers/mentor-assignments.controller';
+import {
+  getDepartmentHeadStudentProfileHandler,
+  listDepartmentHeadStudentsHandler,
+} from '../controllers/students.controller';
+import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
@@ -20,6 +29,10 @@ import {
 import {
   companyListQuerySchema,
   companyParamsSchema,
+  availableMentorListQuerySchema,
+  createStudentMentorAssignmentSchema,
+  studentListQuerySchema,
+  studentParamsSchema,
   mentorAssignedStudentsQuerySchema,
   mentorListQuerySchema,
   mentorParamsSchema,
@@ -28,6 +41,33 @@ import {
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
 } from '../validations/department-head.validation';
+import {
+  assignDefensePanelHandler,
+  createDefenseRoomHandler,
+  createDefenseScheduleHandler,
+  createExternalEvaluatorHandler,
+  createRubricCriterionHandler,
+  listConsolidatedScoresHandler,
+  listDefenseRoomsHandler,
+  listEligibleEvaluatorsHandler,
+  listRubricCriteriaHandler,
+  unlockDefenseEvaluationHandler,
+  updateExternalEvaluatorLifecycleHandler,
+  updateRubricCriterionHandler,
+} from '../controllers/defense-management.controller';
+import {
+  assignDefensePanelSchema,
+  createDefenseRoomSchema,
+  createDefenseScheduleSchema,
+  createExternalEvaluatorSchema,
+  createRubricCriterionSchema,
+  criterionParamsSchema,
+  evaluationParamsSchema,
+  evaluatorParamsSchema,
+  roomParamsSchema,
+  updateExternalEvaluatorLifecycleSchema,
+  updateRubricCriterionSchema,
+} from '../validations/defense-management.validation';
 
 const departmentHeadRoutes = Router();
 
@@ -37,9 +77,40 @@ departmentHeadRoutes.use(
 );
 
 departmentHeadRoutes.get(
+  '/students',
+  validate({ query: studentListQuerySchema }),
+  listDepartmentHeadStudentsHandler
+);
+departmentHeadRoutes.get(
+  '/students/:studentId',
+  validate({ params: studentParamsSchema }),
+  getDepartmentHeadStudentProfileHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/mentor-assignment',
+  validate({
+    params: studentParamsSchema,
+    body: createStudentMentorAssignmentSchema,
+  }),
+  createStudentMentorAssignmentHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/mentor-assignment/reassign',
+  validate({
+    params: studentParamsSchema,
+    body: createStudentMentorAssignmentSchema,
+  }),
+  reassignStudentMentorAssignmentHandler
+);
+departmentHeadRoutes.get(
   '/mentors',
   validate({ query: mentorListQuerySchema }),
   listAcademicMentorsHandler
+);
+departmentHeadRoutes.get(
+  '/mentors/available',
+  validate({ query: availableMentorListQuerySchema }),
+  listAvailableMentorsHandler
 );
 departmentHeadRoutes.get(
   '/mentors/overview',
@@ -87,6 +158,55 @@ departmentHeadRoutes.patch(
   '/companies/:companyId/status',
   validate({ params: companyParamsSchema, body: updateCompanyStatusSchema }),
   updateManagedCompanyStatusHandler
+);
+
+// Defense Committee Management Routes
+departmentHeadRoutes.get(
+  '/defense-committee/members',
+  listEligibleEvaluatorsHandler
+);
+departmentHeadRoutes.post(
+  '/defense-committee/members',
+  validate({ body: createExternalEvaluatorSchema }),
+  createExternalEvaluatorHandler
+);
+departmentHeadRoutes.patch(
+  '/defense-committee/members/:userId/lifecycle',
+  validate({ params: evaluatorParamsSchema, body: updateExternalEvaluatorLifecycleSchema }),
+  updateExternalEvaluatorLifecycleHandler
+);
+departmentHeadRoutes.get('/defense-rooms', listDefenseRoomsHandler);
+departmentHeadRoutes.post(
+  '/defense-rooms',
+  validate({ body: createDefenseRoomSchema }),
+  createDefenseRoomHandler
+);
+departmentHeadRoutes.put(
+  '/defense-rooms/:roomId/panel',
+  validate({ params: roomParamsSchema, body: assignDefensePanelSchema }),
+  assignDefensePanelHandler
+);
+departmentHeadRoutes.post(
+  '/defense-schedules',
+  validate({ body: createDefenseScheduleSchema }),
+  createDefenseScheduleHandler
+);
+departmentHeadRoutes.get('/defense-rubric', listRubricCriteriaHandler);
+departmentHeadRoutes.post(
+  '/defense-rubric',
+  validate({ body: createRubricCriterionSchema }),
+  createRubricCriterionHandler
+);
+departmentHeadRoutes.patch(
+  '/defense-rubric/:criterionId',
+  validate({ params: criterionParamsSchema, body: updateRubricCriterionSchema }),
+  updateRubricCriterionHandler
+);
+departmentHeadRoutes.get('/defense-scores', listConsolidatedScoresHandler);
+departmentHeadRoutes.patch(
+  '/defense-scores/:evaluationId/unlock',
+  validate({ params: evaluationParamsSchema }),
+  unlockDefenseEvaluationHandler
 );
 
 export default departmentHeadRoutes;

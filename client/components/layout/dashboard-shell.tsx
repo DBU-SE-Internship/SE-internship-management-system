@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { PortalType, Role, UserStatus } from '@/types/auth.types';
+import { fetchDefenseAccess } from '@/features/defense-committee/api/defense-committee.api';
 import { signOut, useSession } from '@/lib/auth-client';
 import { DashboardLayout, DashboardLayoutSkeleton } from './dashboard-layout';
 import { ROLE_DASHBOARD_HOME } from './nav-config';
@@ -69,7 +70,19 @@ interface SessionUserShape {
   status?: UserStatus;
 }
 
-function isPathAllowedForRole(pathname: string, role: Role): boolean {
+function isPathAllowedForRole(
+  pathname: string,
+  role: Role,
+  hasDefenseAccess = false
+): boolean {
+  if (
+    role === 'MENTOR' &&
+    hasDefenseAccess &&
+    (pathname === '/defense-committee' ||
+      pathname.startsWith('/defense-committee/'))
+  ) {
+    return true;
+  }
   const expectedPrefix = ROLE_DASHBOARD_HOME[role];
   if (!expectedPrefix) return false;
   return pathname === expectedPrefix || pathname.startsWith(`${expectedPrefix}/`);
@@ -84,8 +97,28 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const router = useRouter();
   const { data: session, isPending, isRefetching, refetch } = useSession();
   const [hasCheckedServerSession, setHasCheckedServerSession] = useState(false);
+  const [hasDefenseAccess, setHasDefenseAccess] = useState(false);
+  const [defenseAccessLoaded, setDefenseAccessLoaded] = useState(false);
 
   const sessionUser = session?.user as unknown as SessionUserShape | undefined;
+
+  useEffect(() => {
+    if (!sessionUser || sessionUser.role !== 'MENTOR') return;
+    let active = true;
+    fetchDefenseAccess()
+      .then((res) => {
+        if (active) setHasDefenseAccess(res.hasAccess);
+      })
+      .catch(() => {
+        if (active) setHasDefenseAccess(false);
+      })
+      .finally(() => {
+        if (active) setDefenseAccessLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionUser]);
 
   useEffect(() => {
     if (isPending || isRefetching) return;
@@ -129,7 +162,19 @@ export function DashboardShell({ children }: DashboardShellProps) {
       return;
     }
 
-    if (sessionUser.role && !isPathAllowedForRole(pathname, sessionUser.role)) {
+    if (
+      sessionUser.role === 'MENTOR' &&
+      !defenseAccessLoaded &&
+      (pathname === '/defense-committee' ||
+        pathname.startsWith('/defense-committee/'))
+    ) {
+      return;
+    }
+
+    if (
+      sessionUser.role &&
+      !isPathAllowedForRole(pathname, sessionUser.role, hasDefenseAccess)
+    ) {
       router.replace(ROLE_DASHBOARD_HOME[sessionUser.role]);
     }
   }, [
@@ -137,6 +182,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
     isRefetching,
     sessionUser,
     hasCheckedServerSession,
+    hasDefenseAccess,
+    defenseAccessLoaded,
     refetch,
     pathname,
     router,
@@ -148,12 +195,20 @@ export function DashboardShell({ children }: DashboardShellProps) {
     !sessionUser ||
     sessionUser.status === 'PENDING_PASSWORD_CHANGE' ||
     sessionUser.status === 'INACTIVE' ||
-    !isPathAllowedForRole(pathname, sessionUser.role)
+    (sessionUser.role === 'MENTOR' &&
+      !defenseAccessLoaded &&
+      (pathname === '/defense-committee' ||
+        pathname.startsWith('/defense-committee/'))) ||
+    !isPathAllowedForRole(pathname, sessionUser.role, hasDefenseAccess)
   ) {
     return <DashboardLayoutSkeleton />;
   }
 
-  const pageTitle = PAGE_TITLES[pathname] ?? 'Dashboard';
+  const pageTitle = pathname.startsWith('/department-head/students/')
+    ? 'Student Details'
+    : pathname.startsWith('/defense-committee/evaluations/')
+      ? 'Candidate Evaluation'
+      : PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
     <DashboardLayout
@@ -161,6 +216,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       userName={sessionUser.name}
       userEmail={sessionUser.email}
       portalType={sessionUser.portalType}
+      hasDefenseAccess={hasDefenseAccess}
       pageTitle={pageTitle}
     >
       {children}

@@ -10,20 +10,10 @@ import type {
 
 const assignedStudentSelect = {
   id: true,
-  academicYear: true,
   status: true,
-  startDate: true,
-  endDate: true,
-  assignmentLetterUrl: true,
-  createdAt: true,
-  updatedAt: true,
+  assignedAt: true,
+  endedAt: true,
   assignedBy: {
-    select: {
-      id: true,
-      name: true,
-    },
-  },
-  company: {
     select: {
       id: true,
       name: true,
@@ -46,28 +36,28 @@ const assignedStudentSelect = {
       },
     },
   },
-} satisfies Prisma.PlacementSelect;
+} satisfies Prisma.StudentMentorAssignmentSelect;
 
-type AssignedStudentRecord = Prisma.PlacementGetPayload<{
+type AssignedStudentRecord = Prisma.StudentMentorAssignmentGetPayload<{
   select: typeof assignedStudentSelect;
 }>;
 
 function mapAssignedStudent(
-  placement: AssignedStudentRecord
+  assignment: AssignedStudentRecord
 ): MentorAssignedStudentDTO {
-  const profile = placement.student.studentProfile;
+  const profile = assignment.student.studentProfile;
   if (!profile) {
     throw new AppError(
-      'An assignment references a student without a student profile.',
+      'A mentor assignment references a student without a student profile.',
       500,
       'INTERNAL_SERVER_ERROR'
     );
   }
 
   return {
-    placementId: placement.id,
+    assignmentId: assignment.id,
     student: {
-      id: placement.student.id,
+      id: assignment.student.id,
       name: [profile.firstName, profile.middleName, profile.lastName]
         .filter((name): name is string => Boolean(name))
         .join(' '),
@@ -78,16 +68,11 @@ function mapAssignedStudent(
       cgpa: null,
     },
     assignment: {
-      academicYear: placement.academicYear,
-      status: placement.status,
-      startDate: placement.startDate.toISOString(),
-      endDate: placement.endDate.toISOString(),
-      assignmentLetterUrl: placement.assignmentLetterUrl,
-      createdAt: placement.createdAt.toISOString(),
-      updatedAt: placement.updatedAt.toISOString(),
-      assignedBy: placement.assignedBy,
+      status: assignment.status,
+      assignedAt: assignment.assignedAt.toISOString(),
+      endedAt: assignment.endedAt?.toISOString() ?? null,
+      assignedBy: assignment.assignedBy,
     },
-    company: placement.company,
   };
 }
 
@@ -110,36 +95,36 @@ export async function listMentorAssignedStudents(
   }
 
   const search = query.search?.trim();
-  const where: Prisma.PlacementWhereInput = {
+  const profileSearchWhere: Prisma.StudentProfileWhereInput = {
+    OR: [
+      { firstName: { contains: search ?? '', mode: 'insensitive' } },
+      { middleName: { contains: search ?? '', mode: 'insensitive' } },
+      { lastName: { contains: search ?? '', mode: 'insensitive' } },
+      { studentId: { contains: search ?? '', mode: 'insensitive' } },
+    ],
+  };
+  const where: Prisma.StudentMentorAssignmentWhereInput = {
     mentorId,
     ...(query.status
       ? { status: query.status }
       : query.currentOnly
-        ? { status: { in: ['ASSIGNED', 'ACTIVE'] } }
+        ? { status: 'ACTIVE' }
         : {}),
-    ...(query.academicYear ? { academicYear: query.academicYear } : {}),
     student: {
       is: {
         role: ROLES.STUDENT,
         portalType: PORTAL_TYPES.INSIDER,
-        studentProfile: { isNot: null },
+        studentProfile: {
+          is: {
+            ...(query.academicYear ? { batch: query.academicYear } : {}),
+          },
+        },
         ...(search
           ? {
               OR: [
                 { name: { contains: search, mode: 'insensitive' } },
                 { identifier: { contains: search, mode: 'insensitive' } },
-                {
-                  studentProfile: {
-                    is: {
-                      OR: [
-                        { firstName: { contains: search, mode: 'insensitive' } },
-                        { middleName: { contains: search, mode: 'insensitive' } },
-                        { lastName: { contains: search, mode: 'insensitive' } },
-                        { studentId: { contains: search, mode: 'insensitive' } },
-                      ],
-                    },
-                  },
-                },
+                { studentProfile: { is: profileSearchWhere } },
               ],
             }
           : {}),
@@ -148,14 +133,14 @@ export async function listMentorAssignedStudents(
   };
 
   const [records, totalItems] = await prisma.$transaction([
-    prisma.placement.findMany({
+    prisma.studentMentorAssignment.findMany({
       where,
       select: assignedStudentSelect,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ assignedAt: 'desc' }, { id: 'desc' }],
       skip: (query.page - 1) * query.limit,
       take: query.limit,
     }),
-    prisma.placement.count({ where }),
+    prisma.studentMentorAssignment.count({ where }),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalItems / query.limit));
 
