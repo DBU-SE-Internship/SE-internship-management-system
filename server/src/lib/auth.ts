@@ -57,6 +57,11 @@ export const auth = betterAuth({
         required: false,
         input: true,
       },
+      accessExpiresAt: {
+        type: 'date',
+        required: false,
+        input: true,
+      },
     },
   },
   hooks: {

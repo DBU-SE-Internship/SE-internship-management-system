@@ -10,6 +10,7 @@ interface DashboardLayoutProps {
   userName: string;
   userEmail?: string;
   portalType?: string;
+  hasDefenseAccess?: boolean;
   pageTitle: string;
   children: React.ReactNode;
 }
@@ -19,6 +20,7 @@ export function DashboardLayout({
   userName,
   userEmail,
   portalType,
+  hasDefenseAccess,
   pageTitle,
   children,
 }: DashboardLayoutProps) {
@@ -32,6 +34,7 @@ export function DashboardLayout({
         userName={userName}
         userEmail={userEmail}
         portalType={portalType}
+        hasDefenseAccess={hasDefenseAccess}
         collapsed={collapsed}
         setCollapsed={setCollapsed}
         mobileOpen={mobileOpen}
