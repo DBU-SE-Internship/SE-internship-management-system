@@ -3,10 +3,17 @@ import type { ApiErrorResponse, ApiResponse, PaginatedResponse } from '@/types/a
 import type {
   AssignedStudentListItem,
   AssignedStudentsQuery,
+  AttendanceHistoryItem,
+  AttendanceHistoryQuery,
+  AttendanceSummariesResponse,
+  AttendanceWarningAlert,
   CancelTaskPayload,
   CreateTaskPayload,
   CreateTasksResult,
+  DailyAttendanceSheet,
   EvaluationActionPayload,
+  RecordAttendancePayload,
+  RecordAttendanceResult,
   ReviewTaskPayload,
   StudentDetails,
   SupervisorDashboardSummary,
@@ -16,6 +23,7 @@ import type {
   SupervisorTaskDetail,
   SupervisorTaskListItem,
   SupervisorTasksQuery,
+  UpdateAttendancePayload,
   UpdateTaskPayload,
   UpdateTaskScorePayload,
   UploadedAttachment,
@@ -287,6 +295,71 @@ export async function submitSupervisorEvaluation(
       method: 'POST',
       body: JSON.stringify(payload),
     }
+  );
+  return response.data;
+}
+
+export async function fetchDailyAttendanceSheet(
+  date?: string
+): Promise<DailyAttendanceSheet> {
+  const endpoint = date
+    ? `/supervisor/attendance/sheet?date=${encodeURIComponent(date)}`
+    : '/supervisor/attendance/sheet';
+  const response = await apiClient<DailyAttendanceSheet>(endpoint);
+  return response.data;
+}
+
+export async function recordSupervisorAttendance(
+  payload: RecordAttendancePayload
+): Promise<RecordAttendanceResult> {
+  const response = await apiClient<RecordAttendanceResult>(
+    '/supervisor/attendance',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function updateSupervisorAttendanceRecord(
+  attendanceId: string,
+  payload: UpdateAttendancePayload
+): Promise<{
+  record: AttendanceHistoryItem;
+  triggeredWarning: AttendanceWarningAlert | null;
+}> {
+  const response = await apiClient<{
+    record: AttendanceHistoryItem;
+    triggeredWarning: AttendanceWarningAlert | null;
+  }>(`/supervisor/attendance/${encodeURIComponent(attendanceId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+}
+
+export async function fetchSupervisorAttendanceHistory(
+  query: AttendanceHistoryQuery = {}
+): Promise<PaginatedResponse<AttendanceHistoryItem>> {
+  const params = new URLSearchParams();
+  if (query.page) params.set('page', String(query.page));
+  if (query.limit) params.set('limit', String(query.limit));
+  if (query.studentId) params.set('studentId', query.studentId);
+  if (query.status) params.set('status', query.status);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.order) params.set('order', query.order);
+
+  const qs = params.toString();
+  const endpoint = qs ? `/supervisor/attendance?${qs}` : '/supervisor/attendance';
+  const response = await apiClient<AttendanceHistoryItem[]>(endpoint);
+  return response as unknown as PaginatedResponse<AttendanceHistoryItem>;
+}
+
+export async function fetchSupervisorAttendanceSummaries(): Promise<AttendanceSummariesResponse> {
+  const response = await apiClient<AttendanceSummariesResponse>(
+    '/supervisor/attendance/summaries'
   );
   return response.data;
 }
