@@ -33,7 +33,7 @@ export const ALLOWED_ATTACHMENT_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/octet-stream',
 ]);
-export const ALLOWED_ATTACHMENT_EXTENSIONS = ['.pdf', '.doc', '.docx'];
+const ALLOWED_ATTACHMENT_EXTENSIONS = ['.pdf', '.doc', '.docx'];
 
 export function hasAllowedAttachmentExtension(fileName: string): boolean {
   const lower = fileName.toLowerCase();
@@ -281,14 +281,3 @@ export const submitStudentTaskSchema = z
   .superRefine((data, ctx) => {
     validateAttachmentFields(data, ctx);
   });
-
-export type ListTasksQueryDTO = z.infer<typeof listTasksQuerySchema>;
-export type TaskIdParamsDTO = z.infer<typeof taskIdParamsSchema>;
-export type AttachmentIdParamsDTO = z.infer<typeof attachmentIdParamsSchema>;
-export type CreateTaskDTO = z.infer<typeof createTaskSchema>;
-export type UpdateTaskDTO = z.infer<typeof updateTaskSchema>;
-export type CancelTaskDTO = z.infer<typeof cancelTaskSchema>;
-export type ReviewTaskDTO = z.infer<typeof reviewTaskSchema>;
-export type UpdateTaskScoreDTO = z.infer<typeof updateTaskScoreSchema>;
-export type ListStudentTasksQueryDTO = z.infer<typeof listStudentTasksQuerySchema>;
-export type SubmitStudentTaskDTO = z.infer<typeof submitStudentTaskSchema>;

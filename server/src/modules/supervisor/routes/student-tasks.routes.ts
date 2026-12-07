@@ -5,6 +5,7 @@ import {
   submitStudentTaskHandler,
   uploadTaskAttachmentHandler,
 } from '../controllers/tasks.controller';
+import { getStudentEvaluationViewHandler } from '../controllers/evaluations.controller';
 import {
   listStudentTasksQuerySchema,
   submitStudentTaskSchema,
@@ -30,5 +31,7 @@ studentTasksRoutes.post(
   validate({ params: taskIdParamsSchema, body: submitStudentTaskSchema }),
   submitStudentTaskHandler
 );
+
+studentTasksRoutes.get('/evaluation', getStudentEvaluationViewHandler);
 
 export default studentTasksRoutes;

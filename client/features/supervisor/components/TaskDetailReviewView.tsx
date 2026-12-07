@@ -544,15 +544,20 @@ export function TaskDetailReviewView({
             <Card>
               <form onSubmit={(e) => void handleScoreEditSubmit(e)}>
                 <CardHeader>
-                  <CardTitle>Edit Task Score</CardTitle>
+                  <CardTitle>
+                    {task.taskType === 'PROJECT' && !task.activeEvaluation
+                      ? 'Grade Final Project'
+                      : 'Edit Task Score'}
+                  </CardTitle>
                   <CardDescription>
-                    Adjust the awarded score (0 – {task.maxScore}) while the
-                    final Supervisor evaluation remains in DRAFT.
+                    {task.taskType === 'PROJECT' && !task.activeEvaluation
+                      ? `Assign the student's project mark (0 – ${task.maxScore}) directly while the final Supervisor evaluation remains in DRAFT.`
+                      : `Adjust the awarded score (0 – ${task.maxScore}) while the final Supervisor evaluation remains in DRAFT.`}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <Input
-                    label={`New Awarded Score (0 – ${task.maxScore})`}
+                    label={`${task.activeEvaluation ? 'New Awarded Score' : 'Awarded Score'} (0 – ${task.maxScore})`}
                     type="number"
                     min={0}
                     max={task.maxScore}
@@ -568,7 +573,7 @@ export function TaskDetailReviewView({
                   />
                   <div className="flex justify-end">
                     <Button type="submit" variant="outline" isLoading={actionBusy}>
-                      Update Score
+                      {task.activeEvaluation ? 'Update Score' : 'Save Project Score'}
                     </Button>
                   </div>
                 </CardContent>

@@ -17,6 +17,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { ROLE_DASHBOARD_HOME } from '@/components/layout/nav-config';
 import { useSession } from '@/lib/auth-client';
 import type { Role, UserStatus } from '@/types/auth.types';
@@ -72,12 +73,27 @@ export function LoginForm() {
   };
 
   return (
-    <Card className="w-full max-w-md border-t-4 border-t-primary">
-      <CardHeader>
-        <div className="mb-1">
-          <Badge variant="primary">SEIMS Sign In</Badge>
+    <Card className="w-full max-w-md rounded-2xl border border-border border-t-4 border-t-primary bg-card shadow-lg">
+      <CardHeader className="space-y-2 pb-4">
+        <div className="flex items-center justify-between">
+          <Badge variant="primary">SEIMS Unified Portal</Badge>
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-light text-primary">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+          </span>
         </div>
-        <CardTitle>Sign In to SEIMS</CardTitle>
+        <CardTitle className="text-xl">Sign In to SEIMS</CardTitle>
         <CardDescription>
           Enter your institutional or partner credentials to access your
           dashboard.
@@ -102,8 +118,7 @@ export function LoginForm() {
             {...register('email')}
           />
 
-          <Input
-            type="password"
+          <PasswordInput
             label="Password"
             placeholder="Enter your password"
             autoComplete="current-password"
@@ -122,17 +137,17 @@ export function LoginForm() {
           </div>
         </CardContent>
 
-        <CardFooter className="flex flex-col gap-3">
+        <CardFooter className="flex flex-col gap-3 border-t border-border/70 pt-5">
           <Button
             type="submit"
             variant="primary"
-            className="w-full"
+            className="h-10 w-full"
             isLoading={isSubmitting}
           >
             Sign In
           </Button>
 
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-xs leading-relaxed text-muted-foreground">
             Accounts are provisioned by the Department Head or Company
             Representative.
           </p>

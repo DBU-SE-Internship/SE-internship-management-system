@@ -62,11 +62,11 @@ export const PLACEMENT_WITH_RELATIONS_INCLUDE = {
   },
 } satisfies Prisma.PlacementInclude;
 
-export type PlacementWithRelations = Prisma.PlacementGetPayload<{
+type PlacementWithRelations = Prisma.PlacementGetPayload<{
   include: typeof PLACEMENT_WITH_RELATIONS_INCLUDE;
 }>;
 
-export function formatDepartmentDisplay(departmentCode: string | undefined): string {
+function formatDepartmentDisplay(departmentCode: string | undefined): string {
   if (!departmentCode) {
     return DEPARTMENT_LABELS.SE;
   }
@@ -153,7 +153,7 @@ export const TASK_WITH_RELATIONS_INCLUDE = {
   },
 } satisfies Prisma.SupervisorTaskInclude;
 
-export type SupervisorTaskWithRelations = Prisma.SupervisorTaskGetPayload<{
+type SupervisorTaskWithRelations = Prisma.SupervisorTaskGetPayload<{
   include: typeof TASK_WITH_RELATIONS_INCLUDE;
 }>;
 

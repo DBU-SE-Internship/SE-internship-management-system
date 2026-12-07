@@ -40,12 +40,12 @@ import {
   MAX_ATTACHMENT_SIZE_BYTES,
 } from '../validations/tasks.validation';
 
-export interface PaginatedTasksResult {
+interface PaginatedTasksResult {
   items: SupervisorTaskListItemDTO[];
   pagination: PaginationMeta;
 }
 
-export class SupervisorTasksService {
+class SupervisorTasksService {
   constructor(
     private readonly taskRepo: ISupervisorTaskRepository,
     private readonly placementRepo: ISupervisorPlacementRepository
@@ -612,6 +612,9 @@ export class SupervisorTasksService {
     });
 
     const updated = await this.taskRepo.updateTask(task.id, {
+      ...(task.taskType === 'PROJECT' && task.status !== 'REVIEWED'
+        ? { status: 'REVIEWED' as const }
+        : {}),
       awardedScore: dto.awardedScore,
     });
 

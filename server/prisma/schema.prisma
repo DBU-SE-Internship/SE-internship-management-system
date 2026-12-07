@@ -145,6 +145,20 @@ enum SupervisionVisitStatus {
   CANCELLED
 }
 
+enum DefenseScheduleStatus {
+  SCHEDULED
+  IN_PROGRESS
+  EVALUATED
+  ABSENT
+  RESCHEDULED
+}
+
+enum DefensePanelRole {
+  CHAIR
+  MEMBER
+  SECRETARY
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -163,12 +177,13 @@ model User {
   identifier String @unique
 
   // Custom SEIMS Domain Fields
-  role        Role       @default(STUDENT)
-  portalType  PortalType @default(INSIDER)
-  status      UserStatus @default(PENDING_PASSWORD_CHANGE)
-  phoneNumber String?
-  companyId   String?
-  company     Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
+  role            Role       @default(STUDENT)
+  portalType      PortalType @default(INSIDER)
+  status          UserStatus @default(PENDING_PASSWORD_CHANGE)
+  phoneNumber     String?
+  companyId       String?
+  accessExpiresAt DateTime?
+  company         Company?   @relation("CompanyMembers", fields: [companyId], references: [id])
 
   // Closed Onboarding Audit Trail
   createdById      String?
@@ -210,6 +225,10 @@ model User {
   conversationsAsParticipantOne Conversation[]          @relation("ConversationParticipantOne")
   conversationsAsParticipantTwo Conversation[]          @relation("ConversationParticipantTwo")
   sentDirectMessages            DirectMessage[]         @relation("SentDirectMessages")
+  createdDefenseRooms           DefenseRoom[]           @relation("DefenseRoomCreator")
+  defensePanelMemberships       DefensePanelMember[]    @relation("DefensePanelUser")
+  defenseSchedules              DefenseSchedule[]       @relation("DefenseScheduleStudent")
+  defenseEvaluations            DefenseEvaluation[]     @relation("DefenseEvaluationEvaluator")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -557,18 +576,24 @@ model Attendance {
 }
 
 model SupervisorEvaluation {
-  id                String           @id @default(cuid())
-  placementId       String
-  supervisorId      String
-  studentId         String
-  totalMaxScore     Float
-  totalAwardedScore Float
-  percentage        Float?
-  comment           String?          @db.Text
-  status            EvaluationStatus @default(DRAFT)
-  submittedAt       DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  id                       String           @id @default(cuid())
+  placementId              String
+  supervisorId             String
+  studentId                String
+  finalProjectWeight       Float            @default(50)
+  dailyContributionsWeight Float            @default(40)
+  attendanceWeight         Float            @default(10)
+  finalProjectScore        Float?
+  dailyContributionsScore  Float?
+  attendanceScore          Float?
+  totalMaxScore            Float
+  totalAwardedScore        Float
+  percentage               Float?
+  comment                  String?          @db.Text
+  status                   EvaluationStatus @default(DRAFT)
+  submittedAt              DateTime?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
 
   placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
   supervisor User      @relation("SupervisorFinalEval", fields: [supervisorId], references: [id], onDelete: Restrict)
@@ -671,4 +696,112 @@ model DirectMessage {
   @@index([conversationId, createdAt])
   @@index([senderId])
   @@map("direct_messages")
+}
+
+// -----------------------------------------------------------------------------
+// DEFENSE COMMITTEE & EVALUATION MODELS
+// -----------------------------------------------------------------------------
+
+model DefenseRoom {
+  id               String   @id @default(cuid())
+  name             String
+  buildingLocation String
+  date             DateTime
+  sessionWindow    String
+  createdById      String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  createdBy    User                 @relation("DefenseRoomCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  panelMembers DefensePanelMember[]
+  schedules    DefenseSchedule[]
+
+  @@index([date])
+  @@index([createdById])
+  @@map("defense_rooms")
+}
+
+model DefensePanelMember {
+  id              String           @id @default(cuid())
+  roomId          String
+  userId          String
+  panelRole       DefensePanelRole @default(MEMBER)
+  accessExpiresAt DateTime?
+  assignedAt      DateTime         @default(now())
+
+  room DefenseRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User        @relation("DefensePanelUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+  @@map("defense_panel_members")
+}
+
+model DefenseSchedule {
+  id                 String                @id @default(cuid())
+  roomId             String
+  studentId          String
+  projectTitle       String
+  scheduledStartTime DateTime
+  scheduledEndTime   DateTime
+  status             DefenseScheduleStatus @default(SCHEDULED)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  room        DefenseRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  student     User                @relation("DefenseScheduleStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  evaluations DefenseEvaluation[]
+
+  @@index([roomId, scheduledStartTime])
+  @@index([studentId])
+  @@map("defense_schedules")
+}
+
+model DefenseRubricCriterion {
+  id           String   @id @default(cuid())
+  name         String
+  description  String   @db.Text
+  maxScore     Float
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  scores DefenseEvaluationScore[]
+
+  @@index([isActive, displayOrder])
+  @@map("defense_rubric_criteria")
+}
+
+model DefenseEvaluation {
+  id          String    @id @default(cuid())
+  scheduleId  String
+  evaluatorId String
+  totalScore  Float
+  remarks     String?   @db.Text
+  isFinalized Boolean   @default(false)
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  schedule  DefenseSchedule          @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  evaluator User                     @relation("DefenseEvaluationEvaluator", fields: [evaluatorId], references: [id], onDelete: Restrict)
+  scores    DefenseEvaluationScore[]
+
+  @@unique([scheduleId, evaluatorId])
+  @@index([evaluatorId])
+  @@map("defense_evaluations")
+}
+
+model DefenseEvaluationScore {
+  id           String @id @default(cuid())
+  evaluationId String
+  criterionId  String
+  score        Float
+
+  evaluation DefenseEvaluation      @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  criterion  DefenseRubricCriterion @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, criterionId])
+  @@map("defense_evaluation_scores")
 }

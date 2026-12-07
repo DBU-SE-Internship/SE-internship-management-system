@@ -31,11 +31,26 @@ export async function login(
       portalType: true,
       status: true,
       companyId: true,
+      accessExpiresAt: true,
     },
   });
 
   if (!user) {
     throw new AppError('Invalid email or password.', 401, 'UNAUTHENTICATED');
+  }
+
+  if (user.accessExpiresAt && user.accessExpiresAt <= new Date()) {
+    if (user.status !== USER_STATUSES.INACTIVE) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { status: USER_STATUSES.INACTIVE },
+      });
+    }
+    throw new AppError(
+      'Your defense evaluation access period has expired. Please contact the Department Head.',
+      403,
+      'FORBIDDEN'
+    );
   }
 
   if (user.status === USER_STATUSES.INACTIVE) {

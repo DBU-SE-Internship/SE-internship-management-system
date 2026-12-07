@@ -4,7 +4,7 @@ export type StudentSex = 'MALE' | 'FEMALE';
 export type StudentEvaluationStatus = 'DRAFT' | 'SUBMITTED';
 export type StudentFinalReportStatus = 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
 
-export interface AcademicAdvisorContactDTO {
+interface AcademicAdvisorContactDTO {
   id: string;
   name: string;
   identifier: string;
@@ -34,7 +34,7 @@ export interface AssignedStudentListItemDTO {
   finalReportStatus: StudentFinalReportStatus;
 }
 
-export interface StudentTasksOverviewDTO {
+interface StudentTasksOverviewDTO {
   totalActiveTasks: number;
   assignedCount: number;
   submittedCount: number;
@@ -51,7 +51,7 @@ export interface StudentTasksOverviewDTO {
   }>;
 }
 
-export interface StudentAttendanceOverviewDTO {
+interface StudentAttendanceOverviewDTO {
   totalDaysRecorded: number;
   presentDays: number;
   absentDays: number;

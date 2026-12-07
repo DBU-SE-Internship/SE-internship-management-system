@@ -44,10 +44,10 @@ export interface SupervisorDashboardSummary {
   lastUpdatedAt: string;
 }
 
-export type StudentSex = 'MALE' | 'FEMALE';
+type StudentSex = 'MALE' | 'FEMALE';
 export type PlacementStatus = 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
-export type StudentEvaluationStatus = 'DRAFT' | 'SUBMITTED';
-export type StudentFinalReportStatus = 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
+type StudentEvaluationStatus = 'DRAFT' | 'SUBMITTED';
+type StudentFinalReportStatus = 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
 export type SupervisorTaskStatus =
   | 'ASSIGNED'
   | 'SUBMITTED'
@@ -56,7 +56,7 @@ export type SupervisorTaskStatus =
   | 'CANCELLED';
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 
-export interface AcademicAdvisorContact {
+interface AcademicAdvisorContact {
   id: string;
   name: string;
   identifier: string;
@@ -189,7 +189,7 @@ export interface UploadedAttachment {
   attachmentSizeBytes: number;
 }
 
-export interface TaskSubmissionItem {
+interface TaskSubmissionItem {
   id: string;
   taskId: string;
   studentId: string;
@@ -208,7 +208,7 @@ export interface TaskSubmissionItem {
   submittedAt: string;
 }
 
-export interface TaskEvaluationItem {
+interface TaskEvaluationItem {
   id: string;
   taskId: string;
   placementId: string;
@@ -317,4 +317,114 @@ export interface ReviewTaskPayload {
 export interface UpdateTaskScorePayload {
   awardedScore: number;
   feedback?: string;
+}
+
+interface EvaluationTaskBreakdownItem {
+  id: string;
+  taskType: SupervisorTaskType;
+  projectName: string | null;
+  title: string;
+  status: SupervisorTaskStatus;
+  maxScore: number;
+  awardedScore: number;
+  effectiveScore: number;
+  isUnsubmittedOrUnreviewed: boolean;
+  dueDate: string | null;
+}
+
+export interface WeightedTaskComponent {
+  weight: number;
+  rawMaxScore: number;
+  rawAwardedScore: number;
+  weightedScore: number;
+  tasksCount: number;
+  reviewedCount: number;
+  scoringSource?: 'DIRECT_EVALUATION' | 'PROJECT_TASKS';
+  directScore?: number | null;
+  tasks: EvaluationTaskBreakdownItem[];
+}
+
+interface WeightedAttendanceComponent {
+  weight: number;
+  totalDays: number;
+  presentDays: number;
+  excusedDays: number;
+  lateDays: number;
+  absentDays: number;
+  effectiveAttendedDays: number;
+  weightedScore: number;
+  scoringSource?: 'DIRECT_EVALUATION' | 'ATTENDANCE_RECORDS';
+  directScore?: number | null;
+}
+
+interface ExcludedCancelledTask {
+  id: string;
+  taskType: SupervisorTaskType;
+  projectName: string | null;
+  title: string;
+  maxScore: number;
+  cancelReason: string | null;
+}
+
+export interface SupervisorEvaluationListItem {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  placementStatus: PlacementStatus;
+  finalProjectWeight: number;
+  dailyContributionsWeight: number;
+  attendanceWeight: number;
+  finalProjectScore: number;
+  dailyContributionsScore: number;
+  attendanceScore: number;
+  totalPercentage: number;
+  rawTasksMaxScore: number;
+  rawTasksAwardedScore: number;
+  status: StudentEvaluationStatus;
+  submittedAt: string | null;
+}
+
+export interface SupervisorEvaluationDetail {
+  placementId: string;
+  student: {
+    id: string;
+    name: string;
+    identifier: string;
+    department: string;
+    academicYear: string;
+  };
+  status: StudentEvaluationStatus;
+  comment: string | null;
+  submittedAt: string | null;
+  canSaveDraft: boolean;
+  canSubmit: boolean;
+  submitBlockedReason: string | null;
+  weights: {
+    finalProjectWeight: number;
+    dailyContributionsWeight: number;
+    attendanceWeight: number;
+  };
+  directFinalProjectScore: number | null;
+  directDailyContributionsScore: number | null;
+  directAttendanceScore: number | null;
+  breakdown: {
+    finalProject: WeightedTaskComponent;
+    dailyContributions: WeightedTaskComponent;
+    attendance: WeightedAttendanceComponent;
+  };
+  cancelledTasks: ExcludedCancelledTask[];
+  rawTasksMaxScore: number;
+  rawTasksAwardedScore: number;
+  totalPercentage: number;
+}
+
+export interface EvaluationActionPayload {
+  comment?: string | null;
+  finalProjectWeight?: number;
+  dailyContributionsWeight?: number;
+  attendanceWeight?: number;
+  finalProjectScore?: number | null;
+  dailyContributionsScore?: number | null;
+  attendanceScore?: number | null;
 }
