@@ -68,6 +68,7 @@ import {
   updateExternalEvaluatorLifecycleSchema,
   updateRubricCriterionSchema,
 } from '../validations/defense-management.validation';
+import placementManagementRoutes from './placement-management.routes';
 
 const departmentHeadRoutes = Router();
 
@@ -208,5 +209,7 @@ departmentHeadRoutes.patch(
   validate({ params: evaluationParamsSchema }),
   unlockDefenseEvaluationHandler
 );
+
+departmentHeadRoutes.use('/placements', placementManagementRoutes);
 
 export default departmentHeadRoutes;
