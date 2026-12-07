@@ -7,11 +7,11 @@ export default function AuthLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="flex min-h-screen flex-col bg-muted/40 text-foreground">
-      <header className="border-b-2 border-b-secondary bg-primary text-primary-foreground">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-muted/40 text-foreground">
+      <header className="relative z-10 border-b-2 border-b-secondary bg-primary text-primary-foreground shadow-xs">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-secondary text-sm font-bold text-secondary-foreground">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-secondary text-sm font-bold text-secondary-foreground shadow-xs">
               DBU
             </span>
             <div className="flex flex-col">
@@ -26,14 +26,23 @@ export default function AuthLayout({
 
           <Link
             href="/"
-            className="text-xs font-medium text-primary-foreground/90 hover:underline"
+            className="rounded-md px-3 py-1.5 text-xs font-medium text-primary-foreground/90 transition-colors hover:bg-white/10 hover:text-primary-foreground"
           >
-            Back to Home
+            ← Back to Home
           </Link>
         </div>
       </header>
 
-      <main className="flex flex-1 items-center justify-center p-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-24 -left-28 h-80 w-80 rounded-full bg-primary-light/60 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-28 bottom-12 h-80 w-80 rounded-full bg-secondary-light/70 blur-3xl"
+      />
+
+      <main className="relative z-10 flex flex-1 items-center justify-center p-6">
         {children}
       </main>
     </div>
