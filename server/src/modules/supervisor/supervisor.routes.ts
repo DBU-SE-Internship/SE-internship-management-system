@@ -6,12 +6,18 @@ import {
 } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
+import {
+  getFlaggedAttendanceForDepartmentHeadHandler,
+  getMentorStudentProgressHandler,
+} from './controllers/attendance.controller';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
+import attendanceRoutes from './routes/attendance.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import evaluationsRoutes from './routes/evaluations.routes';
 import studentTasksRoutes from './routes/student-tasks.routes';
 import studentsRoutes from './routes/students.routes';
 import tasksRoutes from './routes/tasks.routes';
+import { studentIdParamsSchema } from './validations/students.validation';
 import { attachmentIdParamsSchema } from './validations/tasks.validation';
 
 const supervisorRoutes = Router();
@@ -41,6 +47,23 @@ supervisorRoutes.use(
   studentTasksRoutes
 );
 
+// FR-7.1 & FR-5.5 (#156): Academic Advisor read-only workplace progress & attendance
+supervisorRoutes.get(
+  '/mentor/students/:studentId/progress',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.MENTOR]),
+  validate({ params: studentIdParamsSchema }),
+  getMentorStudentProgressHandler
+);
+
+// FR-5.4 (#154): Department Head flagged 5-day ABSENT students list
+supervisorRoutes.get(
+  '/department-head/attendance/flagged',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  getFlaggedAttendanceForDepartmentHeadHandler
+);
+
 // Workplace Supervisor portal routes
 const supervisorPortalRoutes = Router();
 supervisorPortalRoutes.use(requirePortal(PORTAL_TYPES.OUTSIDER));
@@ -50,6 +73,7 @@ supervisorPortalRoutes.use('/dashboard', dashboardRoutes);
 supervisorPortalRoutes.use('/students', studentsRoutes);
 supervisorPortalRoutes.use('/tasks', tasksRoutes);
 supervisorPortalRoutes.use('/evaluations', evaluationsRoutes);
+supervisorPortalRoutes.use('/attendance', attendanceRoutes);
 
 supervisorRoutes.use('/', supervisorPortalRoutes);
 
