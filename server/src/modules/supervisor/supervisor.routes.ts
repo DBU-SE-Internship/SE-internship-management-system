@@ -10,13 +10,17 @@ import {
   getFlaggedAttendanceForDepartmentHeadHandler,
   getMentorStudentProgressHandler,
 } from './controllers/attendance.controller';
+import { downloadSupervisorChatAttachmentHandler } from './controllers/messages.controller';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
 import attendanceRoutes from './routes/attendance.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import evaluationsRoutes from './routes/evaluations.routes';
+import messagesRoutes from './routes/messages.routes';
 import studentTasksRoutes from './routes/student-tasks.routes';
 import studentsRoutes from './routes/students.routes';
 import tasksRoutes from './routes/tasks.routes';
+import visitsRoutes from './routes/visits.routes';
+import { chatAttachmentParamsSchema } from './validations/messages.validation';
 import { studentIdParamsSchema } from './validations/students.validation';
 import { attachmentIdParamsSchema } from './validations/tasks.validation';
 
@@ -37,6 +41,14 @@ supervisorRoutes.get(
   ]),
   validate({ params: attachmentIdParamsSchema }),
   downloadTaskAttachmentHandler
+);
+
+// Download supervisor-mentor chat attachments
+supervisorRoutes.get(
+  '/messages/attachments/:fileName',
+  requireRole([ROLES.SUPERVISOR, ROLES.MENTOR]),
+  validate({ params: chatAttachmentParamsSchema }),
+  downloadSupervisorChatAttachmentHandler
 );
 
 // FR-3.5 (#120, #121): Student-facing supervisor task retrieval & submissions
@@ -74,6 +86,8 @@ supervisorPortalRoutes.use('/students', studentsRoutes);
 supervisorPortalRoutes.use('/tasks', tasksRoutes);
 supervisorPortalRoutes.use('/evaluations', evaluationsRoutes);
 supervisorPortalRoutes.use('/attendance', attendanceRoutes);
+supervisorPortalRoutes.use('/visits', visitsRoutes);
+supervisorPortalRoutes.use('/messages', messagesRoutes);
 
 supervisorRoutes.use('/', supervisorPortalRoutes);
 
