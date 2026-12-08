@@ -213,6 +213,11 @@ enum SubmissionReviewStatus {
   RETURNED
 }
 
+enum SupervisorServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
 enum EvaluationStatus {
   DRAFT
   SUBMITTED
@@ -287,6 +292,7 @@ model User {
   studentProfile                StudentProfile?
   mentorProfile                 MentorProfile?
   companyRepProfile             CompanyRepProfile?
+  industrySupervisorProfile     IndustrySupervisorProfile?
   registeredCompanies           Company[]                        @relation("CompanyRegistrar")
   verifiedCompanies             Company[]                        @relation("CompanyVerifier")
   companyAuditLogs              CompanyAuditLog[]                @relation("CompanyAuditActor")
@@ -516,6 +522,7 @@ model Company {
   placements             Placement[]
   placementHistories     PlacementHistory[]
   placementNotifications CompanyPlacementNotification[]
+  industrySupervisors    IndustrySupervisorProfile[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1219,4 +1226,29 @@ model CompanyPlacementNotification {
   @@index([companyId, isRead, createdAt])
   @@index([studentId])
   @@map("company_placement_notifications")
+}
+
+// -----------------------------------------------------------------------------
+// INDUSTRY SUPERVISOR PROFILES (FR-05)
+// -----------------------------------------------------------------------------
+
+model IndustrySupervisorProfile {
+  id                String                  @id @default(cuid())
+  userId            String                  @unique
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId         String
+  company           Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fullName          String
+  corporateEmail    String
+  technicalPosition String
+  department        String
+  serviceStatus     SupervisorServiceStatus @default(ACTIVE)
+  deactivatedAt     DateTime?
+  reactivatedAt     DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@index([companyId, serviceStatus])
+  @@index([corporateEmail])
+  @@map("industry_supervisor_profiles")
 }
