@@ -17,7 +17,8 @@
 | Version | 1.0 |
 | Status | Implemented (Auth & Identity domain only) |
 | Branch | `docs/database-design-686` |
-| Last verified against | `server/prisma/schema.prisma` + generated PostgreSQL DDL |
+| Last verified against | `server/prisma/schema.prisma` + generated PostgreSQL DDL + live `seims_db` inspection |
+| Review status | Self-verified against schema and database; independent project-lead review pending |
 | Related documents | [`DATABASE_SCHEMA_PLAN.md`](../DATABASE_SCHEMA_PLAN.md), [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`TECH_STACK.md`](../TECH_STACK.md) |
 
 ---
@@ -43,11 +44,12 @@ The database is currently implemented in a single Prisma schema file: `server/pr
 | Area | Status |
 | :--- | :--- |
 | Prisma schema | Implemented |
-| PostgreSQL enum types | 3 (`Role`, `PortalType`, `UserStatus`) |
-| PostgreSQL tables | 4 (`users`, `sessions`, `accounts`, `verifications`) |
-| Foreign keys | 3 |
-| Unique constraints | 3 |
-| Secondary indexes | 7 |
+| Prisma-defined enum types | 3 (`Role`, `PortalType`, `UserStatus`) |
+| Prisma-defined tables (schema-as-code) | 4 (`users`, `sessions`, `accounts`, `verifications`) |
+| Materialized in local PostgreSQL (`seims_db`, schema `public`) | 0 tables / 0 enums at time of writing (schema not yet applied) |
+| Foreign keys (Prisma-defined) | 3 |
+| Unique constraints (Prisma-defined) | 3 |
+| Secondary indexes (Prisma-defined) | 7 |
 | Committed migration files | None yet (`server/prisma/migrations/` does not exist) |
 | ORM client generation | `prisma generate` |
 | Seed data | `server/prisma/seed.ts` (provisions the initial Department Head through Better Auth) |
@@ -68,6 +70,8 @@ npm run prisma:seed            # seed initial Department Head (optional)
 ```
 
 The verification method used for this document (generating Prisma's target DDL from an empty database) confirms exactly the tables, columns, constraints, and indexes listed below.
+
+> **Defined vs. materialized:** At the time of writing, the checked local development database (`seims_db`, schema `public`) contained **0 tables and 0 enum types** because the schema had not yet been applied. This document therefore describes the **authoritative Prisma-defined schema** — the exact objects the migration above creates — and explicitly distinguishes it from the current materialized state. After running a migration (or `db push`), the materialized database matches the DDL in [Appendix B](#appendix-b--generated-postgresql-ddl).
 
 ---
 
@@ -430,6 +434,7 @@ This document was verified against the implementation as follows:
    - 3 foreign keys with the exact `ON DELETE`/`ON UPDATE` actions;
    - All column types, nullability, and defaults.
 3. Cross-checked domain intent with `docs/DATABASE_SCHEMA_PLAN.md` (auth domain marked initialized) and `docs/ARCHITECTURE.md`.
+4. Inspected the running PostgreSQL instance (`seims_db`) via `information_schema` / `pg_dump`; it contained 0 tables and 0 enums, confirming the schema is defined in Prisma but not yet materialized locally. This document therefore documents the Prisma-defined schema as the authoritative source and states the materialized status explicitly.
 
 If the Prisma schema changes, regenerate the DDL and update this document and the ERD in the same PR.
 
@@ -585,6 +590,25 @@ ALTER TABLE "sessions" ADD CONSTRAINT "sessions_userId_fkey" FOREIGN KEY ("userI
 -- AddForeignKey
 ALTER TABLE "accounts" ADD CONSTRAINT "accounts_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ```
+
+---
+
+## Appendix C — Acceptance Criteria Traceability (Issue #686)
+
+| # | Acceptance Criterion | Where Addressed | Status |
+| :-: | :--- | :--- | :--- |
+| 1 | Comprehensive database design document in Markdown | This file | Met |
+| 2 | All implemented entities and tables documented | §4 Table Inventory, §8 Data Dictionary | Met |
+| 3 | Attributes and corresponding data types documented | §8 Data Dictionary | Met |
+| 4 | Primary keys, foreign keys, unique constraints, indexes identified | §10 Constraints and Indexes | Met |
+| 5 | Relationships documented with cardinalities | §7, §9, ERD | Met |
+| 6 | Entity Relationship Diagram prepared | §5, `diagrams/ERD.md`, `diagrams/ERD.mmd` | Met |
+| 7 | Data dictionary included | §8 | Met |
+| 8 | Important constraints and design decisions explained | §10–§12 | Met |
+| 9 | Accurately reflects current Prisma schema and PostgreSQL database | §2.1, §14, Appendix B | Met (Prisma-defined schema documented; materialized state stated) |
+| 10 | No proposed/unimplemented entities presented as existing | §2, Appendix A | Met |
+| 11 | Document and ERD reviewed for accuracy and completeness | §14 self-verification | Self-verified; independent review pending |
+| 12 | All documentation files committed to the repository | Branch `docs/database-design-686` | Met (committed; see Git history) |
 
 ---
 
