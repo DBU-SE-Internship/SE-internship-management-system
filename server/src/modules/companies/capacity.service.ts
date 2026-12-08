@@ -4,6 +4,7 @@ import type { PaginationMeta } from '../../shared/types/common.types';
 import type { AuthenticatedUser } from '../../shared/types/express';
 import { AppError } from '../../shared/utils/AppError';
 import { publishCapacityNotification } from './capacity.notifications';
+import { recordCriteriaPreservedOnResubmitInTx } from './criteria.service';
 import type {
   ApprovedCapacityOpportunity,
   CapacityHistoryAction,
@@ -363,6 +364,24 @@ export async function updateMyCapacityDraft(
   const currentStatus = existing.status as CapacityStatus;
   const nextTotalCapacity = dto.totalCapacity ?? existing.totalSlots;
 
+  if (dto.totalCapacity !== undefined) {
+    const criteria = await prisma.companyCapacityCriteria.findUnique({
+      where: { capacityId },
+      select: { reservedSlotsCount: true, allocationPreferenceType: true },
+    });
+    if (
+      criteria?.allocationPreferenceType === 'FEMALE_RESERVED_SLOTS' &&
+      criteria.reservedSlotsCount !== null &&
+      dto.totalCapacity < criteria.reservedSlotsCount
+    ) {
+      throw new AppError(
+        `Total capacity (${dto.totalCapacity}) cannot be less than reserved allocation slots (${criteria.reservedSlotsCount}).`,
+        400,
+        'VALIDATION_ERROR'
+      );
+    }
+  }
+
   const updated = await prisma.$transaction(async (tx: TxClient) => {
     await tx.companyCapacity.update({
       where: { id: capacityId },
@@ -549,6 +568,8 @@ export async function resubmitMyCapacityAnnouncement(
           'Revised capacity announcement resubmitted to Department Head for review.',
       },
     });
+
+    await recordCriteriaPreservedOnResubmitInTx(tx, capacityId, user.id);
 
     return tx.companyCapacity.findUniqueOrThrow({
       where: { id: capacityId },

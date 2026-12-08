@@ -50,6 +50,37 @@ import {
   updateCompanyProfileSchema,
   updatePartnershipVerificationSchema,
 } from './companies.validation';
+import {
+  addCertificationsHandler,
+  addPrerequisiteCoursesHandler,
+  addTechnicalSkillsHandler,
+  authorizeAllocationPolicyHandler,
+  getMyCapacityCriteriaHandler,
+  removeCertificationHandler,
+  removePrerequisiteCourseHandler,
+  removeTechnicalSkillHandler,
+  updateAcademicEligibilityHandler,
+  updateAllocationPreferenceHandler,
+  updateCertificationHandler,
+  updatePrerequisiteCourseHandler,
+  updateTechnicalSkillHandler,
+  updateWorkModalityHandler,
+} from './criteria.controller';
+import {
+  addCertificationsSchema,
+  addPrerequisiteCoursesSchema,
+  addSkillsSchema,
+  authorizeAllocationPolicySchema,
+  certificationIdParamsSchema,
+  courseIdParamsSchema,
+  skillIdParamsSchema,
+  updateAcademicEligibilitySchema,
+  updateAllocationPreferenceSchema,
+  updateCertificationSchema,
+  updatePrerequisiteCourseSchema,
+  updateSkillSchema,
+  updateWorkModalitySchema,
+} from './criteria.validation';
 
 const router = Router();
 
@@ -199,6 +230,167 @@ router.get(
 );
 
 // ---------------------------------------------------------------------------
+// Student Selection Criteria Management (#376–#383 — OUTSIDER Portal)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/me/capacities/:capacityId/criteria',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: capacityIdParamsSchema }),
+  getMyCapacityCriteriaHandler
+);
+
+router.put(
+  '/me/capacities/:capacityId/criteria/academic',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: updateAcademicEligibilitySchema,
+  }),
+  updateAcademicEligibilityHandler
+);
+
+router.post(
+  '/me/capacities/:capacityId/criteria/skills',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: addSkillsSchema,
+  }),
+  addTechnicalSkillsHandler
+);
+
+router.patch(
+  '/me/capacities/:capacityId/criteria/skills/:skillId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: skillIdParamsSchema,
+    body: updateSkillSchema,
+  }),
+  updateTechnicalSkillHandler
+);
+
+router.delete(
+  '/me/capacities/:capacityId/criteria/skills/:skillId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: skillIdParamsSchema }),
+  removeTechnicalSkillHandler
+);
+
+router.post(
+  '/me/capacities/:capacityId/criteria/certifications',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: addCertificationsSchema,
+  }),
+  addCertificationsHandler
+);
+
+router.patch(
+  '/me/capacities/:capacityId/criteria/certifications/:certificationId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: certificationIdParamsSchema,
+    body: updateCertificationSchema,
+  }),
+  updateCertificationHandler
+);
+
+router.delete(
+  '/me/capacities/:capacityId/criteria/certifications/:certificationId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: certificationIdParamsSchema }),
+  removeCertificationHandler
+);
+
+router.post(
+  '/me/capacities/:capacityId/criteria/courses',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: addPrerequisiteCoursesSchema,
+  }),
+  addPrerequisiteCoursesHandler
+);
+
+router.patch(
+  '/me/capacities/:capacityId/criteria/courses/:courseId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: courseIdParamsSchema,
+    body: updatePrerequisiteCourseSchema,
+  }),
+  updatePrerequisiteCourseHandler
+);
+
+router.delete(
+  '/me/capacities/:capacityId/criteria/courses/:courseId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: courseIdParamsSchema }),
+  removePrerequisiteCourseHandler
+);
+
+router.put(
+  '/me/capacities/:capacityId/criteria/work-modality',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: updateWorkModalitySchema,
+  }),
+  updateWorkModalityHandler
+);
+
+router.put(
+  '/me/capacities/:capacityId/criteria/allocation-preference',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: capacityIdParamsSchema,
+    body: updateAllocationPreferenceSchema,
+  }),
+  updateAllocationPreferenceHandler
+);
+
+// ---------------------------------------------------------------------------
 // Student-Facing Approved Capacity Announcements (#369 — INSIDER Portal)
 // ---------------------------------------------------------------------------
 
@@ -243,6 +435,18 @@ router.patch(
     body: reviewCapacitySchema,
   }),
   reviewCapacityHandler
+);
+
+router.patch(
+  '/capacities/:capacityId/criteria/allocation-policy',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({
+    params: capacityIdParamsSchema,
+    body: authorizeAllocationPolicySchema,
+  }),
+  authorizeAllocationPolicyHandler
 );
 
 // ---------------------------------------------------------------------------

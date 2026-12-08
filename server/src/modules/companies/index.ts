@@ -12,6 +12,23 @@ export {
   reviewCapacityAnnouncement,
 } from './capacity.service';
 export {
+  authorizeAllocationPreferencePolicy,
+  configureUniversityCriteriaPolicy,
+  getApprovedCapacitySelectionCriteria,
+  getCapacitySelectionCriteriaForDepartmentHead,
+  getUniversityCriteriaPolicy,
+} from './criteria.service';
+export type {
+  AcademicEligibilityDTO,
+  AllocationPreferenceDTO,
+  CapacitySelectionCriteriaDetail,
+  CertificationRequirementItemDTO,
+  CriteriaHistoryEntryDTO,
+  PrerequisiteCourseItemDTO,
+  TechnicalSkillItemDTO,
+  WorkModality,
+} from './criteria.types';
+export {
   assertCompanyInternshipAccess,
   assertVerifiedCompanyPartnership,
   buildCompanyRepInvitationPayload,

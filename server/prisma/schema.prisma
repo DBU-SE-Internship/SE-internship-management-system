@@ -115,6 +115,47 @@ enum CapacityHistoryAction {
   RESUBMITTED
 }
 
+enum CriteriaRequirementType {
+  MANDATORY
+  PREFERRED
+}
+
+enum WorkModality {
+  ON_SITE
+  HYBRID
+  REMOTE
+}
+
+enum AllocationPreferenceType {
+  NONE
+  FEMALE_RESERVED_SLOTS
+}
+
+enum PolicyAuthorizationStatus {
+  NOT_APPLICABLE
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum CriteriaChangeSection {
+  ACADEMIC_ELIGIBILITY
+  TECHNICAL_SKILLS
+  CERTIFICATIONS
+  PREREQUISITE_COURSES
+  WORK_MODALITY
+  ALLOCATION_PREFERENCE
+}
+
+enum CriteriaChangeAction {
+  CREATED
+  UPDATED
+  REMOVED
+  POLICY_APPROVED
+  POLICY_REJECTED
+  PRESERVED_ON_RESUBMIT
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -155,8 +196,10 @@ model User {
   createdCapacities      CompanyCapacity[]        @relation("CapacityCreator")
   publishedCapacities    CompanyCapacity[]        @relation("CapacityPublisher")
   approvedCapacities     CompanyCapacity[]        @relation("CapacityApprover")
-  reviewedCapacities     CompanyCapacity[]        @relation("CapacityReviewer")
-  capacityHistoryActions CompanyCapacityHistory[] @relation("CapacityHistoryActor")
+  reviewedCapacities            CompanyCapacity[]                @relation("CapacityReviewer")
+  capacityHistoryActions        CompanyCapacityHistory[]         @relation("CapacityHistoryActor")
+  authorizedCriteriaAllocations CompanyCapacityCriteria[]        @relation("CriteriaAllocationAuthorizer")
+  criteriaHistoryActions        CompanyCapacityCriteriaHistory[] @relation("CriteriaHistoryActor")
 
   // Better Auth Core Relations
   sessions      Session[]
@@ -348,6 +391,11 @@ model CompanyCapacity {
   reviewedAt          DateTime?
   reviewFeedback      String?
   histories           CompanyCapacityHistory[]
+  selectionCriteria   CompanyCapacityCriteria?
+  technicalSkills     CompanyCapacitySkill[]
+  certifications      CompanyCapacityCertification[]
+  prerequisiteCourses CompanyCapacityPrerequisiteCourse[]
+  criteriaHistories   CompanyCapacityCriteriaHistory[]
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
@@ -394,4 +442,98 @@ model CompanyCapacityHistory {
   @@index([actorId])
   @@index([action])
   @@map("company_capacity_histories")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT SELECTION CRITERIA MODELS (FR-03 / #375)
+// -----------------------------------------------------------------------------
+
+model CompanyCapacityCriteria {
+  id                            String                    @id @default(cuid())
+  capacityId                    String                    @unique
+  capacity                      CompanyCapacity           @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  minimumCgpa                   Float?
+  gradingScaleMax               Float                     @default(4.0)
+  academicEligibilityNote       String?                   @db.Text
+  workModality                  WorkModality?
+  allocationPreferenceType      AllocationPreferenceType  @default(NONE)
+  reservedSlotsCount            Int?
+  allocationPolicyCode          String?
+  allocationPolicyJustification String?                   @db.Text
+  allocationAuthorizationStatus PolicyAuthorizationStatus @default(NOT_APPLICABLE)
+  allocationAuthorizedById      String?
+  allocationAuthorizedBy        User?                     @relation("CriteriaAllocationAuthorizer", fields: [allocationAuthorizedById], references: [id], onDelete: SetNull)
+  allocationAuthorizedAt        DateTime?
+  allocationAuthorizationNote   String?                   @db.Text
+  createdAt                     DateTime                  @default(now())
+  updatedAt                     DateTime                  @updatedAt
+
+  @@index([workModality])
+  @@index([allocationAuthorizationStatus])
+  @@map("company_capacity_criteria")
+}
+
+model CompanyCapacitySkill {
+  id              String                  @id @default(cuid())
+  capacityId      String
+  capacity        CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  skillName       String
+  category        String?
+  requirementType CriteriaRequirementType @default(MANDATORY)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([capacityId, skillName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_skills")
+}
+
+model CompanyCapacityCertification {
+  id                  String                  @id @default(cuid())
+  capacityId          String
+  capacity            CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  certificationName   String
+  issuingOrganization String?
+  requirementType     CriteriaRequirementType @default(MANDATORY)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([capacityId, certificationName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_certifications")
+}
+
+model CompanyCapacityPrerequisiteCourse {
+  id              String                  @id @default(cuid())
+  capacityId      String
+  capacity        CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  courseCode      String?
+  courseName      String
+  requirementType CriteriaRequirementType @default(MANDATORY)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([capacityId, courseName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_prerequisite_courses")
+}
+
+model CompanyCapacityCriteriaHistory {
+  id                     String                @id @default(cuid())
+  capacityId             String
+  capacity               CompanyCapacity       @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  actorId                String?
+  actor                  User?                 @relation("CriteriaHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  section                CriteriaChangeSection
+  action                 CriteriaChangeAction
+  capacityStatusAtChange CapacityStatus
+  summary                String
+  previousValue          Json?
+  newValue               Json?
+  createdAt              DateTime              @default(now())
+
+  @@index([capacityId, createdAt])
+  @@index([actorId])
+  @@index([section])
+  @@map("company_capacity_criteria_histories")
 }
