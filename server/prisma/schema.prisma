@@ -297,10 +297,13 @@ model User {
   capacityHistoryActions        CompanyCapacityHistory[]         @relation("CapacityHistoryActor")
   authorizedCriteriaAllocations CompanyCapacityCriteria[]        @relation("CriteriaAllocationAuthorizer")
   criteriaHistoryActions        CompanyCapacityCriteriaHistory[] @relation("CriteriaHistoryActor")
-  studentPlacements             Placement[]                      @relation("PlacementStudent")
-  mentorPlacements              Placement[]                      @relation("PlacementMentor")
-  supervisedPlacements     Placement[]               @relation("PlacementSupervisor")
-  assignedPlacements       Placement[]               @relation("PlacementAssigner")
+  studentPlacements               Placement[]                      @relation("PlacementStudent")
+  mentorPlacements                Placement[]                      @relation("PlacementMentor")
+  supervisedPlacements            Placement[]                      @relation("PlacementSupervisor")
+  assignedPlacements              Placement[]                      @relation("PlacementAssigner")
+  placementHistoryActions         PlacementHistory[]               @relation("PlacementHistoryActor")
+  studentPlacementNotifications   CompanyPlacementNotification[]   @relation("PlacementNotificationStudent")
+  readPlacementNotifications      CompanyPlacementNotification[]   @relation("PlacementNotificationReader")
   studentMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentStudent")
   mentorStudentAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentMentor")
   createdMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentAssigner")
@@ -509,8 +512,10 @@ model Company {
   registeredBy   User?             @relation("CompanyRegistrar", fields: [registeredById], references: [id])
   members        User[]            @relation("CompanyMembers")
   auditLogs      CompanyAuditLog[]
-  capacities     CompanyCapacity[]
-  placements     Placement[]
+  capacities             CompanyCapacity[]
+  placements             Placement[]
+  placementHistories     PlacementHistory[]
+  placementNotifications CompanyPlacementNotification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -734,8 +739,10 @@ model Placement {
   supervisorFinalReport SupervisorFinalReport?
   supervisionVisits     SupervisionVisit[]
   conversations         Conversation[]
-  applicationId         String?                 @unique
-  application           InternshipApplication?  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  applicationId         String?                        @unique
+  application           InternshipApplication?         @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  histories             PlacementHistory[]
+  companyNotification   CompanyPlacementNotification?
 
   @@index([studentId])
   @@index([companyId])
@@ -1165,4 +1172,51 @@ model DefenseEvaluationScore {
 
   @@unique([evaluationId, criterionId])
   @@map("defense_evaluation_scores")
+}
+
+// -----------------------------------------------------------------------------
+// COMPANY PLACEMENT HISTORY & ASSIGNMENT NOTIFICATIONS (FR-04)
+// -----------------------------------------------------------------------------
+
+model PlacementHistory {
+  id                      String           @id @default(cuid())
+  placementId             String
+  placement               Placement        @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId               String
+  company                 Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId                 String?
+  actor                   User?            @relation("PlacementHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  eventType               String
+  previousStatus          PlacementStatus?
+  newStatus               PlacementStatus
+  assignedTechnicalArea String?
+  note                    String?
+  createdAt               DateTime         @default(now())
+
+  @@index([placementId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("placement_histories")
+}
+
+model CompanyPlacementNotification {
+  id                    String    @id @default(cuid())
+  companyId             String
+  company               Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  placementId           String    @unique
+  placement             Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  studentId             String
+  student               User      @relation("PlacementNotificationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  title                 String
+  message               String
+  academicYear          String
+  assignedTechnicalArea String?
+  isRead                Boolean   @default(false)
+  readAt                DateTime?
+  readById              String?
+  readBy                User?     @relation("PlacementNotificationReader", fields: [readById], references: [id], onDelete: SetNull)
+  createdAt             DateTime  @default(now())
+
+  @@index([companyId, isRead, createdAt])
+  @@index([studentId])
+  @@map("company_placement_notifications")
 }
