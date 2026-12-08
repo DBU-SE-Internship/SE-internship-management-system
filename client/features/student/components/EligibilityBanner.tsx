@@ -39,12 +39,11 @@ export function EligibilityBanner({ eligibility }: EligibilityBannerProps) {
             )}
             {' · '}
             Academic Year: <span className="font-medium text-foreground">{eligibility.academicYear}</span>
-            {eligibility.cgpa !== null && (
-              <>
-                {' · '}
-                CGPA: <span className="font-medium text-foreground">{eligibility.cgpa.toFixed(2)}</span>
-              </>
-            )}
+            {' · '}
+            Verified CGPA:{' '}
+            <span className="font-medium text-foreground">
+              {eligibility.cgpa !== null ? eligibility.cgpa.toFixed(2) : 'Not recorded'}
+            </span>
           </p>
 
           {!eligibility.canApply && eligibility.reasons.length > 0 && (

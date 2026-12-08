@@ -23,9 +23,17 @@ export interface AvailableCompanyCapacityItem {
   website: string | null;
   contactEmail: string;
   partnershipStatus: PartnershipStatus;
+  title: string;
+  description: string;
+  specialization: string;
+  location: string;
   academicYear: string;
   totalSlots: number;
   remainingSlots: number;
+  maleCapacity: number | null;
+  femaleCapacity: number | null;
+  minimumGpa: number | null;
+  requiredSkills: string[];
   criteria: string;
   availablePositions: string[];
   benefits: string[];
@@ -75,24 +83,12 @@ export interface StudentEligibility {
   reasons: string[];
 }
 
-export interface UploadedResumeResult {
-  fileUrl: string;
-  originalName: string;
-  mimeType: string;
-  sizeBytes: number;
-}
-
 export interface SubmitApplicationPayload {
   capacityId: string;
   priority: number;
   preferredPosition?: string;
   preferredLocation: string;
   skills: string[];
-  resumeUrl?: string;
-  resumeFileName?: string;
-  previousExperience?: string;
-  certificateUrl?: string;
-  certificateFileName?: string;
   coverNote?: string;
 }
 
@@ -100,6 +96,7 @@ export interface StudentApplicationItem {
   id: string;
   studentId: string;
   capacityId: string;
+  opportunityTitle: string;
   companyId: string;
   companyName: string;
   industrySector: string;

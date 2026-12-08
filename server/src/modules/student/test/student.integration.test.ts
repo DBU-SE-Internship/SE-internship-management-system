@@ -756,10 +756,12 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
         status: string;
         studentId: string;
         capacityId: string;
+        opportunityTitle: string;
         companyName: string;
         priority: number;
         preferredLocation: string;
         skills: string[];
+        cgpaSnapshot: number | null;
         resumeUrl: string | null;
         previousExperience: string | null;
         certificateUrl: string | null;
@@ -769,8 +771,10 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     assert.equal(submitBody.data.status, 'PENDING');
     assert.equal(submitBody.data.studentId, IDS.studentA);
     assert.equal(submitBody.data.capacityId, IDS.capEthio);
+    assert.equal(submitBody.data.opportunityTitle, 'Cloud & Full-Stack Internship');
     assert.equal(submitBody.data.companyName, TEST_COMPANY_NAMES[0]);
     assert.equal(submitBody.data.priority, 1);
+    assert.equal(submitBody.data.cgpaSnapshot, 3.45);
     assert.deepEqual(submitBody.data.skills, ['TypeScript', 'React', 'PostgreSQL']);
     const applicationId = submitBody.data.id;
 
@@ -799,8 +803,21 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     );
     assert.equal(companyDetailRes.status, 200);
     const companyDetailBody = (await companyDetailRes.json()) as {
-      data: { hasApplied: boolean; applicationStatus: string | null };
+      data: {
+        title: string;
+        description: string;
+        specialization: string;
+        location: string;
+        minimumGpa: number | null;
+        requiredSkills: string[];
+        hasApplied: boolean;
+        applicationStatus: string | null;
+      };
     };
+    assert.equal(companyDetailBody.data.title, 'Cloud & Full-Stack Internship');
+    assert.equal(companyDetailBody.data.location, 'Addis Ababa');
+    assert.equal(companyDetailBody.data.minimumGpa, 2.75);
+    assert.deepEqual(companyDetailBody.data.requiredSkills, ['TypeScript', 'React', 'PostgreSQL']);
     assert.equal(companyDetailBody.data.hasApplied, true);
     assert.equal(companyDetailBody.data.applicationStatus, 'PENDING');
 
@@ -975,7 +992,50 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       await prisma.placementRun.delete({ where: { id: matchingRun.id } });
     }
 
-    // 14. Ineligible student profile and active DB placement block submissions
+    // 14. Minimum GPA gate blocks Student B (3.30 CGPA vs 3.80 required),
+    // while unrecorded CGPA (null) is allowed for Department Head manual review
+    await prisma.companyCapacity.update({
+      where: { id: IDS.capCbe },
+      data: { minimumGpa: 3.8 },
+    });
+    const belowMinGpaSubmit = await fetch(`${baseUrl}/api/student/applications`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: COOKIES.studentB,
+      },
+      body: JSON.stringify({ capacityId: IDS.capCbe }),
+    });
+    assert.equal(belowMinGpaSubmit.status, 403);
+
+    await prisma.studentProfile.update({
+      where: { userId: IDS.studentB },
+      data: { cgpa: null },
+    });
+    const nullCgpaSubmit = await fetch(`${baseUrl}/api/student/applications`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: COOKIES.studentB,
+      },
+      body: JSON.stringify({ capacityId: IDS.capCbe }),
+    });
+    assert.equal(nullCgpaSubmit.status, 201);
+    const nullCgpaBody = (await nullCgpaSubmit.json()) as {
+      data: { id: string; cgpaSnapshot: number | null };
+    };
+    assert.equal(nullCgpaBody.data.cgpaSnapshot, null);
+    await prisma.internshipApplication.delete({ where: { id: nullCgpaBody.data.id } });
+    await prisma.studentProfile.update({
+      where: { userId: IDS.studentB },
+      data: { cgpa: 3.3 },
+    });
+    await prisma.companyCapacity.update({
+      where: { id: IDS.capCbe },
+      data: { minimumGpa: 3.0 },
+    });
+
+    // 15. Ineligible student profile and active DB placement block submissions
     await prisma.studentProfile.update({
       where: { userId: IDS.studentB },
       data: { enrollmentStatus: 'SUSPENDED' },

@@ -25,7 +25,6 @@ import type {
   SupervisorTaskStatus,
   UpdateStudentTaskProgressPayload,
   UploadedReportFileResult,
-  UploadedResumeResult,
   UploadedTaskAttachmentResult,
   WeeklyLogFieldsPayload,
 } from '../types/student.types';
@@ -86,12 +85,8 @@ export async function fetchStudentApplications(
   return response.data;
 }
 
-async function uploadStudentAttachment<TResult = UploadedResumeResult>(
-  endpoint:
-    | '/student/resumes'
-    | '/student/documents'
-    | '/student/report-files'
-    | '/supervisor/student/tasks/attachments',
+async function uploadStudentAttachment<TResult>(
+  endpoint: '/student/report-files' | '/supervisor/student/tasks/attachments',
   file: File
 ): Promise<TResult> {
   const response = await apiClient<TResult>(endpoint, {
@@ -103,18 +98,6 @@ async function uploadStudentAttachment<TResult = UploadedResumeResult>(
     body: file,
   });
   return response.data;
-}
-
-export async function uploadStudentResume(
-  file: File
-): Promise<UploadedResumeResult> {
-  return uploadStudentAttachment('/student/resumes', file);
-}
-
-export async function uploadStudentCertificate(
-  file: File
-): Promise<UploadedResumeResult> {
-  return uploadStudentAttachment('/student/documents', file);
 }
 
 export async function submitInternshipApplication(

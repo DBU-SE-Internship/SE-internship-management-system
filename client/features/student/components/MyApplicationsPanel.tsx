@@ -15,7 +15,6 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { formatDate, formatEnum } from '@/lib/utils';
-import { STUDENT_API_ORIGIN } from '../api/student.api';
 import type {
   ApplicationStatus,
   StudentApplicationItem,
@@ -177,10 +176,11 @@ export function MyApplicationsPanel({
                       </Badge>
                     </div>
                     <CardTitle className="text-base">
-                      {application.companyName}
+                      {application.opportunityTitle || application.companyName}
                     </CardTitle>
                     <CardDescription>
-                      {application.address} · Academic Year {application.academicYear}
+                      {application.companyName} · {application.address} · Academic Year{' '}
+                      {application.academicYear}
                     </CardDescription>
                   </CardHeader>
 
@@ -205,7 +205,7 @@ export function MyApplicationsPanel({
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground">Profile CGPA</p>
+                        <p className="text-muted-foreground">Auto-fetched CGPA</p>
                         <p className="font-medium text-foreground">
                           {application.cgpaSnapshot !== null
                             ? application.cgpaSnapshot.toFixed(2)
@@ -229,49 +229,6 @@ export function MyApplicationsPanel({
                             </span>
                           ))}
                         </div>
-                      </div>
-                    )}
-
-                    {application.resumeUrl && (
-                      <div className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
-                        <span className="truncate font-medium text-foreground">
-                          Resume: {application.resumeFileName ?? 'Attachment'}
-                        </span>
-                        <a
-                          href={`${STUDENT_API_ORIGIN}${application.resumeUrl}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="shrink-0 font-medium text-primary hover:underline"
-                        >
-                          View / Download
-                        </a>
-                      </div>
-                    )}
-
-                    {application.previousExperience && (
-                      <div className="space-y-1">
-                        <p className="font-medium uppercase tracking-wide text-muted-foreground">
-                          Previous Experience
-                        </p>
-                        <p className="rounded-md bg-background p-2 text-foreground">
-                          {application.previousExperience}
-                        </p>
-                      </div>
-                    )}
-
-                    {application.certificateUrl && (
-                      <div className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
-                        <span className="truncate font-medium text-foreground">
-                          Certificate: {application.certificateFileName ?? 'Attachment'}
-                        </span>
-                        <a
-                          href={`${STUDENT_API_ORIGIN}${application.certificateUrl}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="shrink-0 font-medium text-primary hover:underline"
-                        >
-                          View / Download
-                        </a>
                       </div>
                     )}
 

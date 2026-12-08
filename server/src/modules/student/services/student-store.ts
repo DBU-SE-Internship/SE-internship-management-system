@@ -3,7 +3,6 @@ import type { AuthenticatedUser } from '../../../shared/types/express';
 import type {
   AssignedMentorRecord,
   AssignedSupervisorRecord,
-  CompanyRecord,
   DepartmentCode,
   EnrollmentStatus,
   GenderType,
@@ -14,97 +13,10 @@ import type {
 } from '../types';
 
 /**
- * Temporary in-memory records aligned with docs/DATABASE_SCHEMA_PLAN.md
- * and the updated Student entity attributes. StudentProfile reads directly
+ * Temporary in-memory test/cache helpers for StudentProfile fallback
+ * and placement/attachment test fixtures. StudentProfile reads directly
  * from PostgreSQL `public.student_profiles` when present.
  */
-export const COMPANIES: CompanyRecord[] = [
-  {
-    id: 'comp-ethio-telecom',
-    name: 'Ethio Telecom IT & Cloud Division',
-    industrySector: 'Telecommunications & Cloud',
-    address: 'Churchill Avenue, Addis Ababa',
-    website: 'https://www.ethiotelecom.et',
-    contactEmail: 'internships@ethiotelecom.et',
-    contactPhone: '+251-11-550-0100',
-    partnershipStatus: 'ACTIVE',
-    mouStartDate: '2026-09-01T00:00:00.000Z',
-    mouEndDate: '2028-09-01T00:00:00.000Z',
-  },
-  {
-    id: 'comp-cbe-tech',
-    name: 'Commercial Bank of Ethiopia - Tech Hub',
-    industrySector: 'FinTech & Banking',
-    address: 'Ras Desta Damtew St, Addis Ababa',
-    website: 'https://www.combanketh.et',
-    contactEmail: 'talent@cbe.com.et',
-    contactPhone: '+251-11-551-5000',
-    partnershipStatus: 'ACTIVE',
-    mouStartDate: '2026-09-15T00:00:00.000Z',
-    mouEndDate: '2028-09-15T00:00:00.000Z',
-  },
-  {
-    id: 'comp-insa-se',
-    name: 'INSA Software Engineering Center',
-    industrySector: 'Cybersecurity & Systems',
-    address: 'Wello Sefer, Addis Ababa',
-    website: 'https://www.insa.gov.et',
-    contactEmail: 'hr-intern@insa.gov.et',
-    contactPhone: '+251-11-371-7114',
-    partnershipStatus: 'ACTIVE',
-    mouStartDate: '2026-10-01T00:00:00.000Z',
-    mouEndDate: '2028-10-01T00:00:00.000Z',
-  },
-  {
-    id: 'comp-chapa-pay',
-    name: 'Chapa Financial Technologies',
-    industrySector: 'FinTech & Banking',
-    address: 'Bole Medhanialem, Addis Ababa',
-    website: 'https://chapa.co',
-    contactEmail: 'careers@chapa.co',
-    contactPhone: '+251-11-667-8899',
-    partnershipStatus: 'ACTIVE',
-    mouStartDate: '2026-10-10T00:00:00.000Z',
-    mouEndDate: '2028-10-10T00:00:00.000Z',
-  },
-  {
-    id: 'comp-iceaddis',
-    name: 'Iceaddis Innovation Lab',
-    industrySector: 'Software & Startups',
-    address: 'Kazanchis, Addis Ababa',
-    website: 'https://www.iceaddis.com',
-    contactEmail: 'programs@iceaddis.com',
-    contactPhone: '+251-11-557-2211',
-    partnershipStatus: 'ACTIVE',
-    mouStartDate: '2026-09-20T00:00:00.000Z',
-    mouEndDate: '2027-09-20T00:00:00.000Z',
-  },
-  {
-    id: 'comp-dbu-ict',
-    name: 'DBU ICT Directorate Software Unit',
-    industrySector: 'EdTech & Enterprise Systems',
-    address: 'Debre Birhan University Main Campus',
-    website: 'https://www.dbu.edu.et',
-    contactEmail: 'ict@dbu.edu.et',
-    contactPhone: '+251-11-681-5440',
-    partnershipStatus: 'ACTIVE',
-    mouStartDate: '2026-09-01T00:00:00.000Z',
-    mouEndDate: '2029-09-01T00:00:00.000Z',
-  },
-  {
-    id: 'comp-suspended-example',
-    name: 'Legacy Systems PLC',
-    industrySector: 'Enterprise IT',
-    address: 'Piassa, Addis Ababa',
-    website: null,
-    contactEmail: 'info@legacysystems.et',
-    contactPhone: '+251-11-111-2233',
-    partnershipStatus: 'SUSPENDED',
-    mouStartDate: null,
-    mouEndDate: null,
-  },
-];
-
 export const STUDENT_PROFILES = new Map<string, StudentProfileRecord>();
 export const PLACEMENTS: PlacementRecord[] = [];
 export const UPLOADED_RESUMES = new Map<string, UploadedResumeRecord>();
@@ -162,7 +74,7 @@ export async function getOrCreateStudentProfile(
       batch: dbProfile.batch,
       enrollmentStatus: dbProfile.enrollmentStatus as EnrollmentStatus,
       academicYear: '2026/27',
-      cgpa: dbProfile.cgpa ?? 3.25,
+      cgpa: dbProfile.cgpa ?? null,
       skills: ['TypeScript', 'React', 'Node.js', 'SQL'],
       resumeUrl: null,
       isEligible: dbProfile.enrollmentStatus === 'ACTIVE',

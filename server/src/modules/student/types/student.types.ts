@@ -193,9 +193,17 @@ export interface AvailableCompanyCapacityDTO {
   website: string | null;
   contactEmail: string;
   partnershipStatus: PartnershipStatus;
+  title: string;
+  description: string;
+  specialization: string;
+  location: string;
   academicYear: string;
   totalSlots: number;
   remainingSlots: number;
+  maleCapacity: number | null;
+  femaleCapacity: number | null;
+  minimumGpa: number | null;
+  requiredSkills: string[];
   criteria: string;
   availablePositions: string[];
   benefits: string[];
@@ -242,6 +250,7 @@ export interface StudentApplicationDTO {
   id: string;
   studentId: string;
   capacityId: string;
+  opportunityTitle: string;
   companyId: string;
   companyName: string;
   industrySector: string;

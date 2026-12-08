@@ -15,7 +15,6 @@ import {
   ASSIGNED_MENTORS,
   ASSIGNED_SUPERVISORS,
   ASSIGNMENT_LETTERS,
-  COMPANIES,
   PLACEMENTS,
   getOrCreateStudentProfile,
 } from './student-store';
@@ -77,31 +76,18 @@ async function resolveCompanySummary(
     where: { id: companyId },
   });
 
-  if (dbCompany) {
-    return {
-      id: dbCompany.id,
-      name: dbCompany.name,
-      industrySector: dbCompany.industrySector,
-      address: dbCompany.address,
-      contactEmail: dbCompany.contactEmail ?? null,
-      contactPhone: dbCompany.contactPhone ?? null,
-      website: dbCompany.website ?? null,
-    };
-  }
-
-  const memoryCompany = COMPANIES.find((item) => item.id === companyId);
-  if (!memoryCompany) {
+  if (!dbCompany) {
     throw new AppError('Assigned company record not found.', 404, 'NOT_FOUND');
   }
 
   return {
-    id: memoryCompany.id,
-    name: memoryCompany.name,
-    industrySector: memoryCompany.industrySector,
-    address: memoryCompany.address,
-    contactEmail: memoryCompany.contactEmail,
-    contactPhone: memoryCompany.contactPhone,
-    website: memoryCompany.website,
+    id: dbCompany.id,
+    name: dbCompany.name,
+    industrySector: dbCompany.industrySector,
+    address: dbCompany.address,
+    contactEmail: dbCompany.contactEmail ?? null,
+    contactPhone: dbCompany.contactPhone ?? null,
+    website: dbCompany.website ?? null,
   };
 }
 

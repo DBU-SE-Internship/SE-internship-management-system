@@ -82,9 +82,17 @@ function mapCapacityToDTO(
     website: capacity.company.website ?? null,
     contactEmail: capacity.company.contactEmail ?? '',
     partnershipStatus: capacity.company.partnershipStatus,
+    title: capacity.title,
+    description: capacity.description,
+    specialization: capacity.specialization,
+    location: capacity.location,
     academicYear: capacity.academicYear,
     totalSlots: capacity.totalSlots,
     remainingSlots: capacity.remainingSlots,
+    maleCapacity: capacity.maleCapacity,
+    femaleCapacity: capacity.femaleCapacity,
+    minimumGpa: capacity.minimumGpa,
+    requiredSkills: capacity.requiredSkills,
     criteria: capacity.criteria,
     availablePositions: capacity.availablePositions,
     benefits: [],
@@ -108,6 +116,7 @@ function mapApplicationToDTO(
     id: application.id,
     studentId: application.studentId,
     capacityId: application.capacityId,
+    opportunityTitle: application.capacity.title,
     companyId: application.capacity.company.id,
     companyName: application.capacity.company.name,
     industrySector: application.capacity.company.industrySector,
@@ -289,9 +298,11 @@ export async function listAvailableCompanyCapacities(
         capacity.company.address,
         capacity.title,
         capacity.description,
+        capacity.specialization,
         capacity.criteria,
         capacity.location,
         capacity.academicYear,
+        ...capacity.requiredSkills,
         ...capacity.availablePositions,
       ]
         .join(' ')
@@ -556,6 +567,18 @@ export async function submitStudentApplication(
       'This company capacity currently has no remaining internship slots.',
       409,
       'CONFLICT'
+    );
+  }
+
+  if (
+    capacity.minimumGpa !== null &&
+    eligibility.cgpa !== null &&
+    eligibility.cgpa < capacity.minimumGpa
+  ) {
+    throw new AppError(
+      `This opportunity requires a minimum CGPA of ${capacity.minimumGpa.toFixed(2)}. Your profile CGPA (${eligibility.cgpa.toFixed(2)}) does not meet this requirement.`,
+      403,
+      'FORBIDDEN'
     );
   }
 
