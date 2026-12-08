@@ -203,12 +203,20 @@ export function CapacityManagementWorkspace() {
                 per announcement.
               </p>
             </div>
-            <Button
-              variant={showCreateForm ? 'outline' : 'primary'}
-              onClick={() => setShowCreateForm((current) => !current)}
-            >
-              {showCreateForm ? 'Close form' : 'Create capacity announcement'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/company-rep/capacities/new"
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                Create internship opportunity
+              </Link>
+              <Button
+                variant={showCreateForm ? 'outline' : 'secondary'}
+                onClick={() => setShowCreateForm((current) => !current)}
+              >
+                {showCreateForm ? 'Close form' : 'Quick slot draft'}
+              </Button>
+            </div>
           </div>
         </div>
 

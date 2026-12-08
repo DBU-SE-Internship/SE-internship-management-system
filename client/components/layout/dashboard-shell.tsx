@@ -42,6 +42,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/company-rep':                'Overview',
   '/company-rep/profile':        'Company Profile',
   '/company-rep/capacities':     'Capacity & Criteria',
+  '/company-rep/capacities/new': 'Create Internship Opportunity',
   '/company-rep/register':       'Register Supervisor',
   '/company-rep/supervisors':    'Supervisors',
   '/company-rep/students':       'Assigned Students',
@@ -210,7 +211,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
     ? 'Student Details'
     : pathname.startsWith('/defense-committee/evaluations/')
       ? 'Candidate Evaluation'
-      : pathname.startsWith('/company-rep/capacities/')
+      : pathname.startsWith('/company-rep/capacities/') &&
+          pathname !== '/company-rep/capacities/new'
         ? 'Capacity & Selection Criteria'
         : PAGE_TITLES[pathname] ?? 'Dashboard';
 

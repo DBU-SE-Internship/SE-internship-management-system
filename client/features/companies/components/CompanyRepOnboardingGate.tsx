@@ -52,8 +52,14 @@ export function CompanyRepOnboardingGate() {
 
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href="/company-rep/capacities"
+                href="/company-rep/capacities/new"
                 className={buttonVariants({ variant: 'primary', size: 'sm' })}
+              >
+                Create opportunity
+              </Link>
+              <Link
+                href="/company-rep/capacities"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
                 Capacity &amp; criteria
               </Link>
