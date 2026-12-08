@@ -392,7 +392,7 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
           </CardContent>
           <CardFooter className="justify-end border-t border-border pt-4">
             <Link
-              href="/supervisor/final-reports"
+              href={`/supervisor/reports/${encodeURIComponent(student.id)}`}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               Final Report
