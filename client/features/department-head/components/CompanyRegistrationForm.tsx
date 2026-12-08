@@ -1,103 +1,108 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { RegisterCompanyDTO, RegistrationSuccessPayload } from '../types/department-head.types';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Controller, useForm } from 'react-hook-form';
+import type { RegistrationSuccessPayload } from '../types/department-head.types';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
+import { IndustrySectorCombobox } from './IndustrySectorCombobox';
+import { PhoneNumberInput } from './PhoneNumberInput';
+import {
+  InlineRegistrationBanner,
+  RegisterMoreToggle,
+} from './BulkRegistrationControls';
 import { provisionCompany } from '../api/department-head.api';
-
-// TODO (Task #58): Replace with react-hook-form + zod resolver once packages are installed.
-// NOTE: The backend for this form must use a Prisma transaction (Company + User records).
+import {
+  registerCompanySchema,
+  type CompanyFormValues,
+} from '../schemas/registration.schema';
 
 interface CompanyRegistrationFormProps {
   onSuccess: (payload: RegistrationSuccessPayload) => void;
 }
 
-interface FormErrors {
-  companyName?: string;
-  industrySector?: string;
-  tinNumber?: string;
-  city?: string;
-  region?: string;
-  specificAddress?: string;
-  website?: string;
-  companyEmail?: string;
-  repFirstName?: string;
-  repLastName?: string;
-  repEmail?: string;
-}
-
-function validateCompanyForm(data: Partial<RegisterCompanyDTO>): FormErrors {
-  const errors: FormErrors = {};
-
-  if (!data.companyName?.trim()) errors.companyName = 'Company name is required.';
-  if (!data.industrySector?.trim()) errors.industrySector = 'Industry sector is required.';
-  if (!data.tinNumber?.trim()) errors.tinNumber = 'TIN / business registration number is required.';
-  if (!data.city?.trim()) errors.city = 'City is required.';
-  if (!data.region?.trim()) errors.region = 'Region is required.';
-  if (!data.specificAddress?.trim()) errors.specificAddress = 'Specific address is required.';
-  if (data.website?.trim() && !/^https?:\/\/\S+\.\S+/i.test(data.website.trim())) {
-    errors.website = 'Enter a valid website URL, including http:// or https://.';
-  }
-  if (
-    data.companyEmail?.trim() &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.companyEmail.trim())
-  ) {
-    errors.companyEmail = 'Enter a valid company email address.';
-  }
-  if (!data.repFirstName?.trim()) {
-    errors.repFirstName = "Representative's first name is required.";
-  }
-  if (!data.repLastName?.trim()) {
-    errors.repLastName = "Representative's last name is required.";
-  }
-  if (!data.repEmail?.trim()) {
-    errors.repEmail = "Representative's email is required.";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.repEmail)) {
-    errors.repEmail = 'Enter a valid email address.';
-  }
-
-  return errors;
-}
-
 export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormProps) {
-  const [form, setForm] = useState<Partial<RegisterCompanyDTO>>({});
-  const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registerMore, setRegisterMore] = useState(false);
+  const [lastCreated, setLastCreated] = useState<RegistrationSuccessPayload | null>(null);
 
-  function handleChange(field: keyof RegisterCompanyDTO, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field as keyof FormErrors]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
-    }
-  }
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    setFocus,
+    formState: { errors, isSubmitting },
+  } = useForm<CompanyFormValues>({
+    resolver: zodResolver(registerCompanySchema),
+    defaultValues: {
+      companyName: '',
+      industrySector: '',
+      tinNumber: '',
+      city: '',
+      region: '',
+      specificAddress: '',
+      website: '',
+      companyEmail: '',
+      repFirstName: '',
+      repMiddleName: '',
+      repLastName: '',
+      repEmail: '',
+      repPhoneNumber: '',
+    },
+  });
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function onSubmit(values: CompanyFormValues) {
     setServerError(null);
-
-    const validationErrors = validateCompanyForm(form);
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
-      const result = await provisionCompany(form as RegisterCompanyDTO);
-      onSuccess({ stakeholderType: 'COMPANY', result });
+      const result = await provisionCompany({
+        companyName: values.companyName,
+        industrySector: values.industrySector,
+        tinNumber: values.tinNumber.toUpperCase(),
+        city: values.city,
+        region: values.region,
+        specificAddress: values.specificAddress,
+        website: values.website || undefined,
+        companyEmail: values.companyEmail ? values.companyEmail.toLowerCase() : undefined,
+        repFirstName: values.repFirstName,
+        repMiddleName: values.repMiddleName,
+        repLastName: values.repLastName,
+        repEmail: values.repEmail.toLowerCase(),
+        repPhoneNumber: values.repPhoneNumber || undefined,
+      });
+      const payload: RegistrationSuccessPayload = { stakeholderType: 'COMPANY', result };
+      if (registerMore) {
+        setLastCreated(payload);
+        reset({
+          companyName: '',
+          industrySector: values.industrySector,
+          tinNumber: '',
+          city: values.city,
+          region: values.region,
+          specificAddress: '',
+          website: '',
+          companyEmail: '',
+          repFirstName: '',
+          repMiddleName: '',
+          repLastName: '',
+          repEmail: '',
+          repPhoneNumber: '',
+        });
+        setFocus('companyName');
+      } else {
+        onSuccess(payload);
+      }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
+      const message =
+        err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setServerError(message);
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-6">
       <div>
         <h2 className="text-base font-semibold text-foreground">Company Registration</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -105,6 +110,13 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
           <span className="text-destructive">*</span> are required.
         </p>
       </div>
+
+      {lastCreated && (
+        <InlineRegistrationBanner
+          payload={lastCreated}
+          onDismiss={() => setLastCreated(null)}
+        />
+      )}
 
       {serverError && (
         <Alert variant="error" title="Registration failed">
@@ -120,66 +132,65 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Company Name"
-            placeholder="e.g. Ethio Telecom"
+            placeholder="Ethio Telecom"
             required
-            value={form.companyName ?? ''}
-            onChange={(e) => handleChange('companyName', e.target.value)}
-            error={errors.companyName}
+            error={errors.companyName?.message}
+            {...register('companyName')}
+          />
+          <Controller
+            control={control}
+            name="industrySector"
+            render={({ field }) => (
+              <IndustrySectorCombobox
+                label="Industry Sector"
+                required
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.industrySector?.message}
+              />
+            )}
           />
           <Input
-            label="Industry Sector"
-            placeholder="e.g. Telecommunications"
+            label="TIN / Business Reg. Number"
+            placeholder="ET-TIN-00987654"
             required
-            value={form.industrySector ?? ''}
-            onChange={(e) => handleChange('industrySector', e.target.value)}
-            error={errors.industrySector}
-          />
-          <Input
-            label="TIN / Business Registration Number"
-            required
-            value={form.tinNumber ?? ''}
-            onChange={(e) => handleChange('tinNumber', e.target.value)}
-            error={errors.tinNumber}
-          />
-          <Input
-            label="City"
-            required
-            value={form.city ?? ''}
-            onChange={(e) => handleChange('city', e.target.value)}
-            error={errors.city}
-          />
-          <Input
-            label="Region"
-            required
-            value={form.region ?? ''}
-            onChange={(e) => handleChange('region', e.target.value)}
-            error={errors.region}
-          />
-          <div className="sm:col-span-2">
-            <Input
-              label="Specific Address"
-              placeholder="Sub-city, street, building, or office location"
-              required
-              value={form.specificAddress ?? ''}
-              onChange={(e) => handleChange('specificAddress', e.target.value)}
-              error={errors.specificAddress}
-            />
-          </div>
-          <Input
-            label="Company Website"
-            type="url"
-            placeholder="https://example.com (optional)"
-            value={form.website ?? ''}
-            onChange={(e) => handleChange('website', e.target.value)}
-            error={errors.website}
+            error={errors.tinNumber?.message}
+            {...register('tinNumber')}
           />
           <Input
             label="Company Email"
             type="email"
-            placeholder="info@example.com (optional)"
-            value={form.companyEmail ?? ''}
-            onChange={(e) => handleChange('companyEmail', e.target.value)}
-            error={errors.companyEmail}
+            placeholder="info@company.com (optional)"
+            error={errors.companyEmail?.message}
+            {...register('companyEmail')}
+          />
+          <Input
+            label="City"
+            placeholder="Addis Ababa"
+            required
+            error={errors.city?.message}
+            {...register('city')}
+          />
+          <Input
+            label="Region"
+            placeholder="Addis Ababa"
+            required
+            error={errors.region?.message}
+            {...register('region')}
+          />
+          <Input
+            label="Specific Address"
+            placeholder="Bole Sub-City, Woreda 03"
+            required
+            error={errors.specificAddress?.message}
+            {...register('specificAddress')}
+          />
+          <Input
+            label="Website"
+            type="url"
+            placeholder="https://company.com (optional)"
+            error={errors.website?.message}
+            {...register('website')}
           />
           <Input
             label="MoU Reference Number"
@@ -198,41 +209,37 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="First Name"
-            placeholder="e.g. Tigist"
+            placeholder="Tigist"
             required
-            value={form.repFirstName ?? ''}
-            onChange={(e) => handleChange('repFirstName', e.target.value)}
-            error={errors.repFirstName}
+            error={errors.repFirstName?.message}
+            {...register('repFirstName')}
           />
           <Input
             label="Middle Name"
-            placeholder="(optional)"
-            value={form.repMiddleName ?? ''}
-            onChange={(e) => handleChange('repMiddleName', e.target.value)}
+            placeholder="Bekele"
+            required
+            error={errors.repMiddleName?.message}
+            {...register('repMiddleName')}
           />
           <Input
             label="Last Name"
-            placeholder="e.g. Haile"
+            placeholder="Haile"
             required
-            value={form.repLastName ?? ''}
-            onChange={(e) => handleChange('repLastName', e.target.value)}
-            error={errors.repLastName}
+            error={errors.repLastName?.message}
+            {...register('repLastName')}
           />
           <Input
             label="Email Address"
             type="email"
             placeholder="rep@company.com"
             required
-            value={form.repEmail ?? ''}
-            onChange={(e) => handleChange('repEmail', e.target.value)}
-            error={errors.repEmail}
+            error={errors.repEmail?.message}
+            {...register('repEmail')}
           />
-          <Input
-            label="Phone Number"
-            type="tel"
-            placeholder="+251 9XX XXX XXX (optional)"
-            value={form.repPhoneNumber ?? ''}
-            onChange={(e) => handleChange('repPhoneNumber', e.target.value)}
+          <PhoneNumberInput
+            placeholder="+2519..."
+            error={errors.repPhoneNumber?.message}
+            {...register('repPhoneNumber')}
           />
           <Input
             label="Job Title"
@@ -249,7 +256,12 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         </div>
       </div>
 
-      <div className="flex justify-end pt-2">
+      <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <RegisterMoreToggle
+          checked={registerMore}
+          onChange={setRegisterMore}
+          description="Keep industry sector, city, and region for the next company"
+        />
         <Button type="submit" variant="primary" isLoading={isSubmitting}>
           Register Company
         </Button>

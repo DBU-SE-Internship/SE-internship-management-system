@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
+import { loginRateLimiter } from '../../shared/middleware/rateLimiter';
 import { validate } from '../../shared/middleware/validate';
 import {
   changePasswordHandler,
   getMeHandler,
-  loginInsiderHandler,
-  loginPartnerHandler,
+  loginHandler,
   logoutHandler,
 } from './auth.controller';
 import { changePasswordSchema, portalLoginSchema } from './auth.validation';
@@ -13,17 +13,11 @@ import { changePasswordSchema, portalLoginSchema } from './auth.validation';
 const router = Router();
 
 router.post(
-  '/insider/login',
+  '/login',
+  loginRateLimiter,
   validate({ body: portalLoginSchema }),
-  loginInsiderHandler
+  loginHandler
 );
-
-router.post(
-  '/partner/login',
-  validate({ body: portalLoginSchema }),
-  loginPartnerHandler
-);
-
 router.post('/logout', authenticateSession, logoutHandler);
 router.get('/me', authenticateSession, getMeHandler);
 router.post(

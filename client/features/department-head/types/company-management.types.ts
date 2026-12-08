@@ -1,4 +1,12 @@
 import type { PaginationMeta } from '@/types/api.types';
+import type { InternshipType } from '@/components/createopportinuty/types';
+
+export type {
+  CreateInternshipOpportunityPayload,
+  InternshipType,
+  OpportunityCreationAction,
+  UpdateInternshipOpportunityPayload,
+} from '@/components/createopportinuty/types';
 
 export type CompanyStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 export type InternshipOpportunityStatus =
@@ -7,7 +15,6 @@ export type InternshipOpportunityStatus =
   | 'APPROVED'
   | 'REVISION_REQUESTED'
   | 'CLOSED';
-export type OpportunityCreationAction = 'SAVE_DRAFT' | 'PUBLISH';
 
 export interface ManagedCompanySummary {
   id: string;
@@ -32,9 +39,15 @@ export interface InternshipOpportunity {
   title: string;
   description: string;
   specialization: string;
+  internshipType: InternshipType;
+  availablePositions: string[];
   academicYear: string;
   capacity: number;
   remainingSlots: number;
+  maleCapacity: number | null;
+  femaleCapacity: number | null;
+  minimumGpa: number | null;
+  requiredSkills: string[];
   applicationDeadline: string;
   duration: string;
   location: string;
@@ -68,16 +81,3 @@ export interface CompanyListResult {
   items: ManagedCompanySummary[];
   pagination: PaginationMeta;
 }
-
-export interface CreateInternshipOpportunityPayload {
-  title: string;
-  description: string;
-  specialization: string;
-  academicYear: string;
-  capacity: number;
-  applicationDeadline: string;
-  duration: string;
-  location: string;
-}
-
-export type UpdateInternshipOpportunityPayload = CreateInternshipOpportunityPayload;

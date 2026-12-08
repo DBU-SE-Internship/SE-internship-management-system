@@ -3,7 +3,6 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { prisma } from '../../config/prisma';
 import { auth } from '../../lib/auth';
 import {
-  PORTAL_TYPES,
   USER_STATUSES,
   type PortalType,
   type Role,
@@ -11,12 +10,15 @@ import {
 } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
 import { markCompanyRepActivatedIfApplicable } from '../companies';
-import { ROLE_DASHBOARD_PATHS, type ChangePasswordResult, type PortalLoginResult } from './auth.types';
+import {
+  ROLE_DASHBOARD_PATHS,
+  type ChangePasswordResult,
+  type PortalLoginResult,
+} from './auth.types';
 import type { ChangePasswordDTO, PortalLoginDTO } from './auth.validation';
 
-export async function loginWithPortal(
+export async function login(
   dto: PortalLoginDTO,
-  expectedPortal: PortalType,
   headers: IncomingHttpHeaders
 ): Promise<PortalLoginResult> {
   const user = await prisma.user.findUnique({
@@ -30,6 +32,7 @@ export async function loginWithPortal(
       portalType: true,
       status: true,
       companyId: true,
+      accessExpiresAt: true,
     },
   });
 
@@ -37,21 +40,20 @@ export async function loginWithPortal(
     throw new AppError('Invalid email or password.', 401, 'UNAUTHENTICATED');
   }
 
-  // #40: Enforce Portal Type Segregation before creating any session
-  if (user.portalType !== expectedPortal) {
-    const designatedPortal =
-      user.portalType === PORTAL_TYPES.INSIDER
-        ? 'University Portal'
-        : 'Industry Partner Portal';
-
+  if (user.accessExpiresAt && user.accessExpiresAt <= new Date()) {
+    if (user.status !== USER_STATUSES.INACTIVE) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { status: USER_STATUSES.INACTIVE },
+      });
+    }
     throw new AppError(
-      `Access denied for this portal. Please sign in through the ${designatedPortal}.`,
+      'Your defense evaluation access period has expired. Please contact the Department Head.',
       403,
       'FORBIDDEN'
     );
   }
 
-  // #41: Account Status Verification during login
   if (user.status === USER_STATUSES.INACTIVE) {
     throw new AppError(
       'Your account is inactive. Please contact the Department Head or Company Representative.',
@@ -77,7 +79,6 @@ export async function loginWithPortal(
   const role = user.role as Role;
   const status = user.status as UserStatus;
 
-  // #42: Determine destination path based on account status and role
   const redirectTo =
     status === USER_STATUSES.PENDING_PASSWORD_CHANGE
       ? '/change-password'

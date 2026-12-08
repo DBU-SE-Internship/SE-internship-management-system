@@ -86,7 +86,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
       });
     });
 
-    const loginRes = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const loginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -148,7 +148,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     createdCompanyId = body.data.company.id;
     primaryRepUserId = body.data.representative.id;
 
-    assert.ok(body.data.invitation.loginUrl.endsWith('/partner/login'));
+    assert.ok(body.data.invitation.loginUrl.endsWith('/login'));
     assert.equal(body.data.invitation.status, 'SENT');
     assert.equal(body.data.invitation.recipientEmail, TEST_PRIMARY_REP_EMAIL);
 
@@ -332,8 +332,8 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     }
   });
 
-  it('activates Company Representative via /portal-auth/partner/login + /change-password and records activatedAt + REP_ACTIVATED (#350)', async () => {
-    const loginRes = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+  it('activates Company Representative via /portal-auth/login + /change-password and records activatedAt + REP_ACTIVATED (#350)', async () => {
+    const loginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

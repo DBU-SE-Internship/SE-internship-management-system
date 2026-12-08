@@ -1,6 +1,6 @@
 import { AppError } from '../../../shared/utils/AppError';
 import type { ISupervisorPlacementRepository } from '../repositories/placement.repository';
-import type { MockPlacementRecord } from '../repositories/mock-supervisor.store';
+import type { SupervisorPlacementRecord } from '../types/supervisor.records';
 
 /**
  * FR-2.2: Enforces that an authenticated supervisor can only access students
@@ -10,7 +10,7 @@ export async function verifySupervisorPlacementAccess(
   supervisorId: string,
   studentId: string,
   repository: ISupervisorPlacementRepository
-): Promise<MockPlacementRecord> {
+): Promise<SupervisorPlacementRecord> {
   const placement = await repository.findPlacementBySupervisorAndStudent(
     supervisorId,
     studentId

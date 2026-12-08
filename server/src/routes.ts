@@ -7,6 +7,7 @@ import { mentorRoutes } from './modules/mentor';
 import { studentRoutes } from './modules/student';
 import { supervisorRoutes } from './modules/supervisor';
 import { userRoutes } from './modules/users';
+import { defenseCommitteeRoutes } from './modules/defense-committee';
 
 const router = Router();
 
@@ -27,6 +28,7 @@ router.use('/companies', companyCapacityRoutes);
 // router.use('/notifications', notificationRoutes);
 router.use('/mentor', mentorRoutes);
 router.use('/supervisor', supervisorRoutes);
+router.use('/defense-committee', defenseCommitteeRoutes);
 router.use('/student', studentRoutes);
 
 export default router;

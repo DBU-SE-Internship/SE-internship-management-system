@@ -16,12 +16,12 @@ import { useManagedCompany } from '../hooks/useCompanyManagement';
 import {
   validateOpportunityForm,
   type OpportunityFormErrors,
-} from '../utils/opportunity-form.validation';
+} from '@/components/createopportinuty/opportunity-form.validation';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
 import type {
   CompanyStatus,
-  CreateInternshipOpportunityPayload,
   InternshipOpportunityStatus,
+  UpdateInternshipOpportunityPayload,
 } from '../types/company-management.types';
 
 interface InternshipOpportunityDetailsPageProps {
@@ -35,6 +35,11 @@ const OPPORTUNITY_STATUS_OPTIONS = [
   { value: 'APPROVED', label: 'Approved / published' },
   { value: 'REVISION_REQUESTED', label: 'Revision requested' },
   { value: 'CLOSED', label: 'Closed' },
+];
+
+const INTERNSHIP_TYPE_OPTIONS = [
+  { value: 'ACADEMIC', label: 'Academic' },
+  { value: 'PAID', label: 'Paid' },
 ];
 
 function statusBadgeVariant(status: CompanyStatus | InternshipOpportunityStatus) {
@@ -74,7 +79,7 @@ export function InternshipOpportunityDetailsPage({
     useState<InternshipOpportunityStatus | null>(null);
   const [isEditingOpportunity, setIsEditingOpportunity] = useState(false);
   const [opportunityForm, setOpportunityForm] =
-    useState<CreateInternshipOpportunityPayload | null>(null);
+    useState<UpdateInternshipOpportunityPayload | null>(null);
   const [formErrors, setFormErrors] = useState<OpportunityFormErrors>({});
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
@@ -119,8 +124,14 @@ export function InternshipOpportunityDetailsPage({
       title: selectedOpportunity.title,
       description: selectedOpportunity.description,
       specialization: selectedOpportunity.specialization,
+      internshipType: selectedOpportunity.internshipType,
+      availablePositions: selectedOpportunity.availablePositions,
       academicYear: selectedOpportunity.academicYear,
       capacity: selectedOpportunity.capacity,
+      maleCapacity: selectedOpportunity.maleCapacity,
+      femaleCapacity: selectedOpportunity.femaleCapacity,
+      minimumGpa: selectedOpportunity.minimumGpa,
+      requiredSkills: selectedOpportunity.requiredSkills,
       applicationDeadline: selectedOpportunity.applicationDeadline.slice(0, 10),
       duration: selectedOpportunity.duration,
       location: selectedOpportunity.location,
@@ -131,12 +142,33 @@ export function InternshipOpportunityDetailsPage({
     setIsEditingOpportunity(true);
   }
 
-  function updateOpportunityField<K extends keyof CreateInternshipOpportunityPayload>(
+  function updateOpportunityField<K extends keyof UpdateInternshipOpportunityPayload>(
     field: K,
-    value: CreateInternshipOpportunityPayload[K]
+    value: UpdateInternshipOpportunityPayload[K]
   ) {
     setOpportunityForm((current) => (current ? { ...current, [field]: value } : current));
     setFormErrors((current) => ({ ...current, [field]: undefined }));
+  }
+
+  function updateOpportunityGenderCapacity(
+    field: 'maleCapacity' | 'femaleCapacity',
+    value: string
+  ) {
+    setOpportunityForm((current) => {
+      if (!current) return current;
+      const parsed = value === '' ? null : Number(value);
+      const next = { ...current, [field]: parsed };
+      if (
+        next.maleCapacity !== null &&
+        next.maleCapacity !== undefined &&
+        next.femaleCapacity !== null &&
+        next.femaleCapacity !== undefined
+      ) {
+        next.capacity = next.maleCapacity + next.femaleCapacity;
+      }
+      return next;
+    });
+    setFormErrors((current) => ({ ...current, capacity: undefined }));
   }
 
   function cancelOpportunityEdit() {
@@ -213,9 +245,24 @@ export function InternshipOpportunityDetailsPage({
 
   const details: Array<[string, string | number | null | undefined]> = [
     ['Academic year', opportunity.academicYear],
-    ['Specialization / field', opportunity.specialization],
+    ['Internship type', opportunity.internshipType],
+    [
+      'Available positions',
+      opportunity.availablePositions.length > 0
+        ? opportunity.availablePositions.join(', ')
+        : opportunity.specialization,
+    ],
     ['Student capacity', opportunity.capacity],
+    ['Male capacity', opportunity.maleCapacity],
+    ['Female capacity', opportunity.femaleCapacity],
     ['Available slots', opportunity.remainingSlots],
+    ['Minimum GPA', opportunity.minimumGpa],
+    [
+      'Required skills',
+      opportunity.requiredSkills.length > 0
+        ? opportunity.requiredSkills.join(', ')
+        : null,
+    ],
     ['Application deadline', formatDeadline(opportunity.applicationDeadline)],
     ['Duration', opportunity.duration],
     ['Location', opportunity.location],
@@ -285,12 +332,16 @@ export function InternshipOpportunityDetailsPage({
               onChange={(event) => updateOpportunityField('title', event.target.value)}
               error={formErrors.title}
             />
-            <Input
-              label="Specialization / field"
-              required
-              value={opportunityForm.specialization}
-              onChange={(event) => updateOpportunityField('specialization', event.target.value)}
-              error={formErrors.specialization}
+            <Select
+              label="Internship type"
+              options={INTERNSHIP_TYPE_OPTIONS}
+              value={opportunityForm.internshipType ?? 'ACADEMIC'}
+              onChange={(event) =>
+                updateOpportunityField(
+                  'internshipType',
+                  event.target.value === 'PAID' ? 'PAID' : 'ACADEMIC'
+                )
+              }
             />
             <Input
               label="Academic year"
@@ -299,19 +350,53 @@ export function InternshipOpportunityDetailsPage({
               onChange={(event) => updateOpportunityField('academicYear', event.target.value)}
               error={formErrors.academicYear}
             />
-            <Input
-              label="Student capacity"
-              type="number"
-              min="1"
-              step="1"
-              required
-              value={opportunityForm.capacity > 0 ? String(opportunityForm.capacity) : ''}
-              onChange={(event) => {
-                const value = event.target.value;
-                updateOpportunityField('capacity', value === '' ? 0 : Number(value));
-              }}
-              error={formErrors.capacity}
-            />
+            {opportunityForm.maleCapacity !== null &&
+            opportunityForm.maleCapacity !== undefined &&
+            opportunityForm.femaleCapacity !== null &&
+            opportunityForm.femaleCapacity !== undefined ? (
+              <>
+                <Input
+                  label="Male capacity"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={opportunityForm.maleCapacity}
+                  onChange={(event) =>
+                    updateOpportunityGenderCapacity('maleCapacity', event.target.value)
+                  }
+                  error={formErrors.capacity}
+                />
+                <Input
+                  label="Female capacity"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={opportunityForm.femaleCapacity}
+                  onChange={(event) =>
+                    updateOpportunityGenderCapacity('femaleCapacity', event.target.value)
+                  }
+                />
+                <p className="text-sm font-medium text-foreground sm:col-span-2">
+                  Total capacity: {opportunityForm.capacity} students
+                </p>
+              </>
+            ) : (
+              <Input
+                label="Student capacity"
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={opportunityForm.capacity > 0 ? String(opportunityForm.capacity) : ''}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  updateOpportunityField('capacity', value === '' ? 0 : Number(value));
+                }}
+                error={formErrors.capacity}
+              />
+            )}
             <Input
               label="Application deadline"
               type="date"
@@ -335,6 +420,26 @@ export function InternshipOpportunityDetailsPage({
               value={opportunityForm.location}
               onChange={(event) => updateOpportunityField('location', event.target.value)}
               error={formErrors.location}
+            />
+            <Input
+              label="Minimum GPA (Optional)"
+              type="number"
+              min="0"
+              max="4"
+              step="0.01"
+              value={
+                opportunityForm.minimumGpa === null ||
+                opportunityForm.minimumGpa === undefined
+                  ? ''
+                  : String(opportunityForm.minimumGpa)
+              }
+              onChange={(event) =>
+                updateOpportunityField(
+                  'minimumGpa',
+                  event.target.value === '' ? null : Number(event.target.value)
+                )
+              }
+              error={formErrors.minimumGpa}
             />
           </div>
           <div className="flex flex-col gap-1.5">

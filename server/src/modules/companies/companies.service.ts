@@ -47,7 +47,7 @@ export function buildCompanyRepInvitationPayload(input: {
   companyName: string;
   invitedAt: Date;
 }): CompanyInvitationPayload {
-  const loginUrl = `${env.CLIENT_URL.replace(/\/$/, '')}/partner/login`;
+  const loginUrl = `${env.CLIENT_URL.replace(/\/$/, '')}/login`;
   return {
     loginUrl,
     invitedAt: input.invitedAt.toISOString(),

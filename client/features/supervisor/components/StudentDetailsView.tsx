@@ -175,7 +175,11 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
               Supervision Visits
             </Link>
             <Link
-              href="/supervisor/messages"
+              href={
+                academicAdvisor
+                  ? `/supervisor/messages?mentorId=${encodeURIComponent(academicAdvisor.id)}`
+                  : '/supervisor/messages'
+              }
               className={buttonVariants({ variant: 'primary', size: 'sm' })}
             >
               Message Advisor
@@ -216,9 +220,12 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
                     className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
+                      <Link
+                        href={`/supervisor/tasks/${encodeURIComponent(task.id)}`}
+                        className="block truncate text-sm font-medium text-foreground hover:text-primary hover:underline"
+                      >
                         {task.title}
-                      </p>
+                      </Link>
                       <p className="text-xs text-muted-foreground">
                         Max: {task.maxScore}
                         {task.awardedScore !== null
@@ -235,12 +242,18 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
               </ul>
             )}
           </CardContent>
-          <CardFooter className="justify-end border-t border-border pt-4">
+          <CardFooter className="justify-end gap-2 border-t border-border pt-4">
             <Link
-              href="/supervisor/tasks"
+              href={`/supervisor/tasks?studentId=${encodeURIComponent(student.id)}`}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               Manage Tasks
+            </Link>
+            <Link
+              href={`/supervisor/tasks/create?studentId=${encodeURIComponent(student.id)}`}
+              className={buttonVariants({ variant: 'primary', size: 'sm' })}
+            >
+              + Assign Task
             </Link>
           </CardFooter>
         </Card>
@@ -341,7 +354,7 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
           </CardContent>
           <CardFooter className="justify-end border-t border-border pt-4">
             <Link
-              href="/supervisor/evaluations"
+              href={`/supervisor/evaluations/${encodeURIComponent(student.id)}`}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               View Evaluation

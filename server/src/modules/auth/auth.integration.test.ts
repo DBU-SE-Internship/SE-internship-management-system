@@ -2,10 +2,12 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { after, before, describe, it } from 'node:test';
+import express from 'express';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { auth } from '../../lib/auth';
 import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles';
+import { createRateLimiter } from '../../shared/middleware/rateLimiter';
 
 let server: Server;
 let baseUrl = '';
@@ -82,7 +84,7 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
   });
 
   it('returns 422 VALIDATION_ERROR envelope on malformed login input', async () => {
-    const res = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const res = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'not-an-email', password: '' }),
@@ -97,8 +99,8 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
     assert.equal(body.error.code, 'VALIDATION_ERROR');
   });
 
-  it('authenticates Insider via /insider/login, sets HttpOnly cookie, and redirects by role (#38, #42, #43)', async () => {
-    const res = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+  it('authenticates Department Head via /login, sets HttpOnly cookie, and redirects by role', async () => {
+    const res = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -147,40 +149,8 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
     assert.equal(afterLogoutMe.status, 401);
   });
 
-  it('enforces Portal Type Segregation across Insider and Partner portals (#40)', async () => {
-    // Insider trying Partner portal -> 403
-    const insiderOnPartner = await fetch(
-      `${baseUrl}/api/portal-auth/partner/login`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: process.env.SEED_DH_EMAIL || 'head.se@dbu.edu.et',
-          password: process.env.SEED_DH_PASSWORD || 'Admin@12345',
-        }),
-      }
-    );
-    assert.equal(insiderOnPartner.status, 403);
-    assert.equal(insiderOnPartner.headers.getSetCookie().length, 0);
-
-    // Outsider trying Insider portal -> 403
-    const outsiderOnInsider = await fetch(
-      `${baseUrl}/api/portal-auth/insider/login`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: TEMP_PARTNER_EMAIL,
-          password: TEMP_PARTNER_PASSWORD,
-        }),
-      }
-    );
-    assert.equal(outsiderOnInsider.status, 403);
-    assert.equal(outsiderOnInsider.headers.getSetCookie().length, 0);
-  });
-
-  it('authenticates Industry Partner via /partner/login and redirects to /company-rep (#39, #42)', async () => {
-    const res = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+  it('authenticates Industry Partner via unified /login and redirects to /company-rep', async () => {
+    const res = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -201,7 +171,7 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
 
   it('enforces Account Status Verification for INACTIVE and PENDING_PASSWORD_CHANGE (#41)', async () => {
     // Obtain active session first
-    const activeLogin = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+    const activeLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -218,10 +188,8 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
     });
 
     // INACTIVE user cannot log in
-    const inactiveLogin = await fetch(
-      `${baseUrl}/api/portal-auth/partner/login`,
-      {
-        method: 'POST',
+    const inactiveLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
+      method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: TEMP_PARTNER_EMAIL,
@@ -243,10 +211,8 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
       data: { status: USER_STATUSES.PENDING_PASSWORD_CHANGE },
     });
 
-    const pendingLogin = await fetch(
-      `${baseUrl}/api/portal-auth/partner/login`,
-      {
-        method: 'POST',
+    const pendingLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
+      method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: TEMP_PARTNER_EMAIL,
@@ -305,7 +271,7 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
     assert.equal(updatedUser?.status, USER_STATUSES.ACTIVE);
 
     // Verify login works with the new password
-    const newLogin = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+    const newLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -314,5 +280,38 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
       }),
     });
     assert.equal(newLogin.status, 200);
+  });
+
+  it('enforces rate limiting with 429 TOO_MANY_REQUESTS and Retry-After header', async () => {
+    const rateApp = express();
+    const limiter = createRateLimiter({ windowMs: 60_000, max: 2 });
+    rateApp.post('/limited', limiter, (_req, res) => {
+      res.status(200).json({ success: true });
+    });
+
+    const limitedServer = await new Promise<Server>((resolve) => {
+      const s = rateApp.listen(0, () => resolve(s));
+    });
+
+    try {
+      const addr = limitedServer.address();
+      assert.ok(addr && typeof addr === 'object');
+      const limitedUrl = `http://127.0.0.1:${addr.port}/limited`;
+
+      const r1 = await fetch(limitedUrl, { method: 'POST' });
+      const r2 = await fetch(limitedUrl, { method: 'POST' });
+      const r3 = await fetch(limitedUrl, { method: 'POST' });
+
+      assert.equal(r1.status, 200);
+      assert.equal(r2.status, 200);
+      assert.equal(r3.status, 429);
+      assert.ok(r3.headers.get('retry-after'), 'Retry-After header must be set');
+      const body = (await r3.json()) as { error: { code: string } };
+      assert.equal(body.error.code, 'TOO_MANY_REQUESTS');
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        limitedServer.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
   });
 });

@@ -15,8 +15,7 @@ export function AppNavbar() {
 
   const handleSignOut = async () => {
     await signOut();
-    const target = user?.portalType === 'OUTSIDER' ? '/partner/login' : '/insider/login';
-    window.location.assign(target);
+    window.location.assign('/login');
   };
 
   return (

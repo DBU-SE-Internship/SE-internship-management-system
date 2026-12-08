@@ -22,6 +22,7 @@ export interface RegisterStudentDTO {
   program: StudentProgram;
   batch: string;           // e.g. 2015, 2016
   enrollmentStatus: StudentEnrollmentStatus;
+  cgpa: number;
 }
 
 export type MentorTitle = 'Dr' | 'Prof' | 'Mr' | 'Ms' | 'Mrs';

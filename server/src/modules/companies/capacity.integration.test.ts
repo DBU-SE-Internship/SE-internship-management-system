@@ -78,7 +78,7 @@ async function provisionActivateAndComplete(
   };
   const companyId = regBody.data.company.id;
 
-  const loginRes = await fetch(`${baseUrl}/api/portal-auth/partner/login`, {
+  const loginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: repEmail, password: 'Company@1234' }),
@@ -147,7 +147,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       });
     });
 
-    const dhLogin = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const dhLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -183,17 +183,20 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       body: JSON.stringify({
         studentId: STUDENT_ID,
         firstName: 'Capacity',
+        middleName: 'Test',
         lastName: 'Student',
+        gender: 'MALE',
         email: STUDENT_EMAIL,
         department: 'SE',
         program: 'REGULAR',
         batch: '2023',
         enrollmentStatus: 'ACTIVE',
+        cgpa: 3.5,
       }),
     });
     assert.equal(studRegRes.status, 201);
 
-    const studLoginRes = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+    const studLoginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

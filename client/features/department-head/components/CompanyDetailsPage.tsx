@@ -495,7 +495,11 @@ export function CompanyDetailsPage({ companyId }: CompanyDetailsPageProps) {
                   <tr key={opportunity.id}>
                     <td className="px-4 py-4">
                       <p className="font-medium text-foreground">{opportunity.title}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{opportunity.specialization}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {opportunity.availablePositions.length > 0
+                          ? opportunity.availablePositions.join(', ')
+                          : opportunity.specialization}
+                      </p>
                     </td>
                     <td className="px-4 py-4 text-muted-foreground">{opportunity.academicYear}</td>
                     <td className="px-4 py-4 text-muted-foreground">

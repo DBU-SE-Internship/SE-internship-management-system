@@ -29,11 +29,20 @@ export async function authenticateSession(
       status: UserStatus;
       phoneNumber?: string | null;
       companyId?: string | null;
+      accessExpiresAt?: Date | string | null;
     };
 
     if (user.status === USER_STATUSES.INACTIVE) {
       throw new AppError(
         'Your account is inactive. Please contact the Department Head or Company Representative.',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    if (user.accessExpiresAt && new Date(user.accessExpiresAt) <= new Date()) {
+      throw new AppError(
+        'Your defense evaluation access period has expired. Please contact the Department Head.',
         403,
         'FORBIDDEN'
       );
