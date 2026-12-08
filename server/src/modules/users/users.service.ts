@@ -314,3 +314,215 @@ export async function provisionCompany(
     invitation,
   };
 }
+
+/**
+ * FR-05 (#412): Provisions a Better Auth SUPERVISOR account inside an active
+ * transaction on behalf of an authorized Company Representative.
+ */
+export async function provisionSupervisorAccountInTx(
+  tx: TxClient,
+  params: {
+    fullName: string;
+    corporateEmail: string;
+    phoneNumber?: string | null;
+    companyId: string;
+    createdById: string;
+  }
+): Promise<{
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    phoneNumber: string | null;
+    role: Role;
+    portalType: PortalType;
+    status: UserStatus;
+    companyId: string | null;
+    createdAt: Date;
+  };
+  temporaryPassword: string;
+}> {
+  const email = params.corporateEmail.trim().toLowerCase();
+  const existing = await tx.user.findFirst({
+    where: { email },
+    select: { id: true },
+  });
+
+  if (existing) {
+    throw new AppError(
+      `An account with email "${email}" already exists.`,
+      409,
+      'CONFLICT'
+    );
+  }
+
+  const temporaryPassword = getDefaultPasswordForRole(ROLES.SUPERVISOR);
+  const passwordHash = await hashPassword(temporaryPassword);
+
+  const user = await tx.user.create({
+    data: {
+      name: params.fullName.trim(),
+      identifier: `SUP-${randomUUID()}`,
+      email,
+      phoneNumber: params.phoneNumber?.trim() || null,
+      role: ROLES.SUPERVISOR,
+      portalType: PORTAL_TYPES.OUTSIDER,
+      status: USER_STATUSES.PENDING_PASSWORD_CHANGE,
+      emailVerified: true,
+      companyId: params.companyId,
+      createdById: params.createdById,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phoneNumber: true,
+      role: true,
+      portalType: true,
+      status: true,
+      companyId: true,
+      createdAt: true,
+    },
+  });
+
+  await tx.account.create({
+    data: {
+      accountId: user.id,
+      providerId: 'credential',
+      userId: user.id,
+      password: passwordHash,
+    },
+  });
+
+  return {
+    user: {
+      ...user,
+      role: user.role as Role,
+      portalType: user.portalType as PortalType,
+      status: user.status as UserStatus,
+    },
+    temporaryPassword,
+  };
+}
+
+/**
+ * FR-05 (#410, #411, #412): Synchronizes a supervisor's Auth User.status during
+ * deactivation/reactivation and revokes active Better Auth sessions on deactivation.
+ */
+export async function setSupervisorAccountStatusInTx(
+  tx: TxClient,
+  params: {
+    userId: string;
+    companyId: string;
+    active: boolean;
+  }
+): Promise<UserStatus> {
+  const user = await tx.user.findUnique({
+    where: { id: params.userId },
+    select: {
+      id: true,
+      role: true,
+      companyId: true,
+      status: true,
+      accounts: {
+        where: { providerId: 'credential' },
+        select: { createdAt: true, updatedAt: true },
+        take: 1,
+      },
+    },
+  });
+
+  if (!user || user.role !== ROLES.SUPERVISOR || user.companyId !== params.companyId) {
+    throw new AppError(
+      'Associated supervisor account was not found for this company.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  let nextStatus: UserStatus;
+  if (!params.active) {
+    nextStatus = USER_STATUSES.INACTIVE;
+    await tx.session.deleteMany({ where: { userId: user.id } });
+  } else {
+    const credential = user.accounts[0];
+    const hasCompletedPasswordSetup = Boolean(
+      credential && credential.updatedAt.getTime() > credential.createdAt.getTime()
+    );
+    nextStatus = hasCompletedPasswordSetup
+      ? USER_STATUSES.ACTIVE
+      : USER_STATUSES.PENDING_PASSWORD_CHANGE;
+  }
+
+  await tx.user.update({
+    where: { id: user.id },
+    data: { status: nextStatus },
+  });
+
+  return nextStatus;
+}
+
+/**
+ * FR-05 (#409, #412): Updates supervisor identity fields on the shared Auth User
+ * record with email uniqueness protection.
+ */
+export async function syncSupervisorIdentityInTx(
+  tx: TxClient,
+  params: {
+    userId: string;
+    companyId: string;
+    fullName?: string;
+    corporateEmail?: string;
+    phoneNumber?: string | null;
+  }
+): Promise<void> {
+  const user = await tx.user.findUnique({
+    where: { id: params.userId },
+    select: { id: true, role: true, companyId: true, email: true },
+  });
+
+  if (!user || user.role !== ROLES.SUPERVISOR || user.companyId !== params.companyId) {
+    throw new AppError(
+      'Associated supervisor account was not found for this company.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  const normalizedEmail = params.corporateEmail?.trim().toLowerCase();
+  if (normalizedEmail && normalizedEmail !== user.email) {
+    const conflict = await tx.user.findFirst({
+      where: {
+        email: normalizedEmail,
+        id: { not: user.id },
+      },
+      select: { id: true },
+    });
+
+    if (conflict) {
+      throw new AppError(
+        `An account with email "${normalizedEmail}" already exists.`,
+        409,
+        'CONFLICT'
+      );
+    }
+  }
+
+  const data: {
+    name?: string;
+    email?: string;
+    phoneNumber?: string | null;
+  } = {};
+  if (params.fullName !== undefined) data.name = params.fullName.trim();
+  if (normalizedEmail !== undefined) data.email = normalizedEmail;
+  if (params.phoneNumber !== undefined) {
+    data.phoneNumber = params.phoneNumber?.trim() || null;
+  }
+
+  if (Object.keys(data).length > 0) {
+    await tx.user.update({
+      where: { id: user.id },
+      data,
+    });
+  }
+}
