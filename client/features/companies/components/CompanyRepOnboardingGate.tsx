@@ -70,6 +70,12 @@ export function CompanyRepOnboardingGate() {
                 Assigned students
               </Link>
               <Link
+                href="/company-rep/supervisors"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Supervisors
+              </Link>
+              <Link
                 href="/company-rep/profile"
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
