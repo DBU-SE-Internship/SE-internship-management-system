@@ -41,3 +41,4 @@ export {
   markCompanyRepActivatedIfApplicable,
   validateVerifiedCompanyPartnership,
 } from './companies.service';
+export { recordFinalizedCompanyPlacements } from './placements.service';

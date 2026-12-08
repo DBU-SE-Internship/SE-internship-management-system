@@ -83,6 +83,22 @@ import {
   updateSkillSchema,
   updateWorkModalitySchema,
 } from './criteria.validation';
+import {
+  downloadMyCompanyPlacementLetterHandler,
+  getMyCompanyPlacementByIdHandler,
+  getMyCompanyPlacementHistoryHandler,
+  getMyCompanyPlacementLetterMetaHandler,
+  listMyCompanyPlacementNotificationsHandler,
+  listMyCompanyPlacementsHandler,
+  markAllCompanyPlacementNotificationsReadHandler,
+  markCompanyPlacementNotificationReadHandler,
+} from './placements.controller';
+import {
+  listCompanyNotificationsQuerySchema,
+  listCompanyPlacementsQuerySchema,
+  notificationIdParamsSchema,
+  placementIdParamsSchema,
+} from './placements.validation';
 
 const router = Router();
 
@@ -390,6 +406,89 @@ router.put(
     body: updateAllocationPreferenceSchema,
   }),
   updateAllocationPreferenceHandler
+);
+
+// ---------------------------------------------------------------------------
+// Company Representative Assigned Student Placements & Letters (FR-04 — Read-Only)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/me/placements',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: listCompanyPlacementsQuerySchema }),
+  listMyCompanyPlacementsHandler
+);
+
+router.get(
+  '/me/placements/:placementId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  getMyCompanyPlacementByIdHandler
+);
+
+router.get(
+  '/me/placements/:placementId/history',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  getMyCompanyPlacementHistoryHandler
+);
+
+router.get(
+  '/me/placements/:placementId/letter',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  getMyCompanyPlacementLetterMetaHandler
+);
+
+router.get(
+  '/me/placements/:placementId/letter/download',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  downloadMyCompanyPlacementLetterHandler
+);
+
+router.get(
+  '/me/notifications',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: listCompanyNotificationsQuerySchema }),
+  listMyCompanyPlacementNotificationsHandler
+);
+
+router.patch(
+  '/me/notifications/read-all',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  markAllCompanyPlacementNotificationsReadHandler
+);
+
+router.patch(
+  '/me/notifications/:notificationId/read',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: notificationIdParamsSchema }),
+  markCompanyPlacementNotificationReadHandler
 );
 
 // ---------------------------------------------------------------------------
