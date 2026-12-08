@@ -142,6 +142,89 @@ export const typingIndicatorSchema = z.object({
   isTyping: z.boolean(),
 });
 
+export const attendanceQuerySchema = z.object({
+  studentId: z.string().trim().min(1).optional(),
+  status: z.enum(['ALL', 'PRESENT', 'ABSENT', 'LATE', 'EXCUSED']).optional(),
+  dateFrom: z.string().trim().optional(),
+  dateTo: z.string().trim().optional(),
+});
+
+export const reportIdParamSchema = z.object({
+  reportId: z.string().trim().min(1, 'Report ID is required.'),
+});
+
+export const reportsListQuerySchema = z.object({
+  category: z.enum(['ALL', 'WEEKLY', 'MIDTERM', 'FINAL']).optional(),
+  status: z
+    .enum([
+      'ALL',
+      'SUBMITTED',
+      'REVISION_REQUESTED',
+      'APPROVED',
+      'SUBMITTED_TO_DEPARTMENT',
+    ])
+    .optional(),
+  studentId: z.string().trim().min(1).optional(),
+});
+
+export const addReportCommentSchema = z.object({
+  comment: z
+    .string()
+    .trim()
+    .min(3, 'Comment must be at least 3 characters.')
+    .max(2000, 'Comment cannot exceed 2000 characters.'),
+});
+
+export const reviewReportSchema = z
+  .object({
+    action: z.enum(['APPROVE', 'REQUEST_REVISION', 'REOPEN']),
+    comment: z.string().trim().max(2000).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.action === 'REQUEST_REVISION' &&
+      (!val.comment || val.comment.trim().length < 5)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['comment'],
+        message: 'Revision feedback (at least 5 characters) is required.',
+      });
+    }
+  });
+
+export const finalReportActionSchema = z
+  .object({
+    action: z.enum(['SIGN', 'SUBMIT_TO_DEPARTMENT']),
+    signatureName: z.string().trim().max(150).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.action === 'SIGN' &&
+      (!val.signatureName || val.signatureName.trim().length < 3)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['signatureName'],
+        message: 'Please type your full name to digitally sign the final report.',
+      });
+    }
+  });
+
+export const notificationIdParamSchema = z.object({
+  notificationId: z.string().trim().min(1, 'Invalid notification ID.').max(200),
+});
+
+export const notificationsQuerySchema = z.object({
+  category: z
+    .enum(['ALL', 'REPORT', 'ATTENDANCE', 'VISIT', 'MESSAGE', 'ACTIVITY'])
+    .optional(),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
 export type DashboardQueryDTO = z.infer<typeof dashboardQuerySchema>;
 export type ProgressListQueryDTO = z.infer<typeof progressListQuerySchema>;
 export type CreateProgressFeedbackDTO = z.infer<typeof createProgressFeedbackSchema>;
@@ -156,3 +239,9 @@ export type EditMessageDTO = z.infer<typeof editMessageSchema>;
 export type DeleteMessageDTO = z.infer<typeof deleteMessageSchema>;
 export type ForwardMessageDTO = z.infer<typeof forwardMessageSchema>;
 export type TypingIndicatorDTO = z.infer<typeof typingIndicatorSchema>;
+export type AttendanceQueryDTO = z.infer<typeof attendanceQuerySchema>;
+export type ReportsListQueryDTO = z.infer<typeof reportsListQuerySchema>;
+export type AddReportCommentDTO = z.infer<typeof addReportCommentSchema>;
+export type ReviewReportDTO = z.infer<typeof reviewReportSchema>;
+export type FinalReportActionDTO = z.infer<typeof finalReportActionSchema>;
+export type NotificationsQueryDTO = z.infer<typeof notificationsQuerySchema>;
