@@ -10,20 +10,21 @@ import {
   getFlaggedAttendanceForDepartmentHeadHandler,
   getMentorStudentProgressHandler,
 } from './controllers/attendance.controller';
-import { listSubmittedFinalReportsForDepartmentHeadHandler } from './controllers/final-reports.controller';
+// TODO: Restore once supervisor final-reports files are committed to develop
+// import { listSubmittedFinalReportsForDepartmentHeadHandler } from './controllers/final-reports.controller';
 import { downloadSupervisorChatAttachmentHandler } from './controllers/messages.controller';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
 import attendanceRoutes from './routes/attendance.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import evaluationsRoutes from './routes/evaluations.routes';
-import finalReportsRoutes from './routes/final-reports.routes';
+// import finalReportsRoutes from './routes/final-reports.routes';
 import messagesRoutes from './routes/messages.routes';
 import notificationsRoutes from './routes/notifications.routes';
 import studentTasksRoutes from './routes/student-tasks.routes';
 import studentsRoutes from './routes/students.routes';
 import tasksRoutes from './routes/tasks.routes';
 import visitsRoutes from './routes/visits.routes';
-import { listSubmittedReportsQuerySchema } from './validations/final-reports.validation';
+// import { listSubmittedReportsQuerySchema } from './validations/final-reports.validation';
 import { chatAttachmentParamsSchema } from './validations/messages.validation';
 import { studentIdParamsSchema } from './validations/students.validation';
 import { attachmentIdParamsSchema } from './validations/tasks.validation';
@@ -81,13 +82,14 @@ supervisorRoutes.get(
 );
 
 // FR-6.4: Department Head read-only list of submitted Final Internship Reports
-supervisorRoutes.get(
-  '/final-reports/submitted',
-  requirePortal(PORTAL_TYPES.INSIDER),
-  requireRole([ROLES.DEPARTMENT_HEAD]),
-  validate({ query: listSubmittedReportsQuerySchema }),
-  listSubmittedFinalReportsForDepartmentHeadHandler
-);
+// TODO: Restore once supervisor final-reports files are committed to develop
+// supervisorRoutes.get(
+//   '/final-reports/submitted',
+//   requirePortal(PORTAL_TYPES.INSIDER),
+//   requireRole([ROLES.DEPARTMENT_HEAD]),
+//   validate({ query: listSubmittedReportsQuerySchema }),
+//   listSubmittedFinalReportsForDepartmentHeadHandler
+// );
 
 // Workplace Supervisor portal routes
 const supervisorPortalRoutes = Router();
@@ -101,7 +103,7 @@ supervisorPortalRoutes.use('/evaluations', evaluationsRoutes);
 supervisorPortalRoutes.use('/attendance', attendanceRoutes);
 supervisorPortalRoutes.use('/visits', visitsRoutes);
 supervisorPortalRoutes.use('/messages', messagesRoutes);
-supervisorPortalRoutes.use('/final-reports', finalReportsRoutes);
+// supervisorPortalRoutes.use('/final-reports', finalReportsRoutes);
 supervisorPortalRoutes.use('/notifications', notificationsRoutes);
 
 supervisorRoutes.use('/', supervisorPortalRoutes);
