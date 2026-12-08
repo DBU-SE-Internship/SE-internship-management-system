@@ -17,13 +17,19 @@ import type {
   StudentActivityDTO,
   StudentProgressDetailDTO,
   StudentProgressOverviewItemDTO,
+  SupervisionVisitDTO,
   SupervisorProgressUpdateDTO,
+  VisitSchedulableStudentDTO,
   Weekday,
 } from './mentor.types';
 import type {
+  CompleteSupervisionVisitDTO,
   CreateInfoRequestDTO,
   CreateProgressFeedbackDTO,
+  CreateSupervisionVisitDTO,
   ProgressListQueryDTO,
+  UpdateSupervisionVisitDTO,
+  VisitsListQueryDTO,
 } from './mentor.validation';
 
 const WEEKDAYS: readonly Weekday[] = [
@@ -461,4 +467,262 @@ export async function requestAdditionalProgressInfo(
   IN_MEMORY_INFO_REQUESTS.set(scopeKey, [request, ...existing]);
 
   return request;
+}
+
+const VISIT_INCLUDE = {
+  student: { select: { id: true, name: true, identifier: true } },
+  placement: { include: { company: { select: { name: true } } } },
+  supervisor: { select: { id: true, name: true } },
+} as const;
+
+function parseFutureVisitDate(isoInput: string): Date {
+  const parsed = new Date(isoInput);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new AppError('Invalid visit date and time.', 400, 'VALIDATION_ERROR');
+  }
+  if (parsed.getTime() <= Date.now()) {
+    throw new AppError(
+      'Supervision visit must be scheduled in the future.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+  return parsed;
+}
+
+function mapVisitRecord(v: {
+  id: string;
+  placementId: string;
+  mentorId: string;
+  supervisorId: string;
+  scheduledAt: Date;
+  purpose: string;
+  location: string;
+  status: SupervisionVisitDTO['status'];
+  supervisorNote: string | null;
+  proposedRescheduleAt: Date | null;
+  respondedAt: Date | null;
+  observations: string | null;
+  recommendations: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  student: { id: string; name: string; identifier: string };
+  placement: { company: { name: string } };
+  supervisor: { name: string };
+}): SupervisionVisitDTO {
+  return {
+    id: v.id,
+    placementId: v.placementId,
+    mentorId: v.mentorId,
+    studentId: v.student.id,
+    studentName: v.student.name,
+    studentIdentifier: v.student.identifier,
+    companyName: v.placement.company.name,
+    supervisorId: v.supervisorId,
+    supervisorName: v.supervisor.name,
+    scheduledAt: v.scheduledAt.toISOString(),
+    purpose: v.purpose,
+    location: v.location,
+    status: v.status,
+    supervisorNote: v.supervisorNote,
+    proposedRescheduleAt: v.proposedRescheduleAt?.toISOString() ?? null,
+    respondedAt: v.respondedAt?.toISOString() ?? null,
+    observations: v.observations,
+    recommendations: v.recommendations,
+    createdAt: v.createdAt.toISOString(),
+    updatedAt: v.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * FR-7.2: Lists assigned students with active/assigned placements for visit scheduling.
+ */
+export async function getSchedulableStudentsForVisits(
+  mentorId: string
+): Promise<VisitSchedulableStudentDTO[]> {
+  const placements = await prisma.placement.findMany({
+    where: {
+      mentorId,
+      status: { in: ['ASSIGNED', 'ACTIVE'] },
+    },
+    include: {
+      student: { select: { id: true, name: true, identifier: true } },
+      company: { select: { name: true } },
+      supervisor: { select: { id: true, name: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return placements.map((p) => ({
+    studentId: p.student.id,
+    studentName: p.student.name,
+    studentIdentifier: p.student.identifier,
+    placementId: p.id,
+    companyName: p.company.name,
+    supervisorId: p.supervisor?.id ?? null,
+    supervisorName: p.supervisor?.name ?? 'Unassigned',
+  }));
+}
+
+/**
+ * FR-7.6, FR-7.10: Lists all supervision visits for the mentor (with optional status/student filter).
+ */
+export async function listSupervisionVisits(
+  mentorId: string,
+  query: VisitsListQueryDTO = {}
+): Promise<SupervisionVisitDTO[]> {
+  const visits = await prisma.supervisionVisit.findMany({
+    where: {
+      mentorId,
+      ...(query.status && query.status !== 'ALL' ? { status: query.status } : {}),
+      ...(query.studentId ? { studentId: query.studentId } : {}),
+    },
+    include: VISIT_INCLUDE,
+    orderBy: { scheduledAt: 'desc' },
+  });
+
+  return visits.map(mapVisitRecord);
+}
+
+/**
+ * FR-7.1 - FR-7.5: Creates a new supervision visit for an assigned student & their Company Supervisor.
+ */
+export async function createSupervisionVisit(
+  mentorId: string,
+  dto: CreateSupervisionVisitDTO
+): Promise<SupervisionVisitDTO> {
+  const scheduledAt = parseFutureVisitDate(dto.scheduledAt);
+
+  const placement = await prisma.placement.findFirst({
+    where: {
+      mentorId,
+      studentId: dto.studentId,
+      status: { in: ['ASSIGNED', 'ACTIVE'] },
+    },
+    select: {
+      id: true,
+      studentId: true,
+      supervisorId: true,
+    },
+  });
+
+  if (!placement) {
+    throw new AppError(
+      'Assigned student placement not found.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  if (!placement.supervisorId) {
+    throw new AppError(
+      'Cannot schedule a visit until a Company Supervisor is assigned to this placement.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const created = await prisma.supervisionVisit.create({
+    data: {
+      placementId: placement.id,
+      studentId: placement.studentId,
+      mentorId,
+      supervisorId: placement.supervisorId,
+      scheduledAt,
+      purpose: dto.purpose,
+      location: dto.location,
+      status: 'SCHEDULED',
+    },
+    include: VISIT_INCLUDE,
+  });
+
+  return mapVisitRecord(created);
+}
+
+/**
+ * FR-7.7: Reschedules or cancels a scheduled supervision visit.
+ */
+export async function updateSupervisionVisit(
+  mentorId: string,
+  visitId: string,
+  dto: UpdateSupervisionVisitDTO
+): Promise<SupervisionVisitDTO> {
+  const existing = await prisma.supervisionVisit.findFirst({
+    where: { id: visitId, mentorId },
+    select: { id: true, status: true },
+  });
+
+  if (!existing) {
+    throw new AppError('Supervision visit not found.', 404, 'NOT_FOUND');
+  }
+
+  if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+    throw new AppError(
+      'Completed or cancelled visits cannot be modified.',
+      400,
+      'INVALID_STATE'
+    );
+  }
+
+  if (dto.action === 'CANCEL') {
+    const cancelled = await prisma.supervisionVisit.update({
+      where: { id: visitId },
+      data: { status: 'CANCELLED' },
+      include: VISIT_INCLUDE,
+    });
+    return mapVisitRecord(cancelled);
+  }
+
+  const scheduledAt = parseFutureVisitDate(dto.scheduledAt!);
+  const rescheduled = await prisma.supervisionVisit.update({
+    where: { id: visitId },
+    data: {
+      scheduledAt,
+      ...(dto.purpose ? { purpose: dto.purpose } : {}),
+      ...(dto.location ? { location: dto.location } : {}),
+      status: 'SCHEDULED',
+      proposedRescheduleAt: null,
+    },
+    include: VISIT_INCLUDE,
+  });
+
+  return mapVisitRecord(rescheduled);
+}
+
+/**
+ * FR-7.8, FR-7.9: Marks a visit as completed and records observations and recommendations.
+ */
+export async function completeSupervisionVisit(
+  mentorId: string,
+  visitId: string,
+  dto: CompleteSupervisionVisitDTO
+): Promise<SupervisionVisitDTO> {
+  const existing = await prisma.supervisionVisit.findFirst({
+    where: { id: visitId, mentorId },
+    select: { id: true, status: true },
+  });
+
+  if (!existing) {
+    throw new AppError('Supervision visit not found.', 404, 'NOT_FOUND');
+  }
+
+  if (existing.status !== 'CONFIRMED') {
+    throw new AppError(
+      'Only visits confirmed by the Company Supervisor can be marked as completed.',
+      400,
+      'INVALID_STATE'
+    );
+  }
+
+  const completed = await prisma.supervisionVisit.update({
+    where: { id: visitId },
+    data: {
+      status: 'COMPLETED',
+      observations: dto.observations,
+      recommendations: dto.recommendations,
+    },
+    include: VISIT_INCLUDE,
+  });
+
+  return mapVisitRecord(completed);
 }

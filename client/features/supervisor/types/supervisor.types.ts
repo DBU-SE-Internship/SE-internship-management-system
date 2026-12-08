@@ -428,3 +428,241 @@ export interface EvaluationActionPayload {
   dailyContributionsScore?: number | null;
   attendanceScore?: number | null;
 }
+
+export interface AttendanceHistoryItem {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  date: string;
+  status: AttendanceStatus;
+  remark: string | null;
+  isEditable: boolean;
+  lockReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface AttendancePeriodSummary {
+  periodKey: string;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  presentDays: number;
+  absentDays: number;
+  lateDays: number;
+  excusedDays: number;
+  attendanceRate: number;
+}
+
+export interface StudentAttendanceSummary {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  placementStatus: PlacementStatus;
+  evaluationStatus: StudentEvaluationStatus;
+  totalDaysRecorded: number;
+  presentDays: number;
+  absentDays: number;
+  lateDays: number;
+  excusedDays: number;
+  effectiveAttendedDays: number;
+  attendanceRate: number;
+  threshold: number;
+  absenceThresholdReached: boolean;
+  remainingBeforeThreshold: number;
+  weeklySummaries: AttendancePeriodSummary[];
+  monthlySummaries: AttendancePeriodSummary[];
+}
+
+export interface DailyAttendanceSheetRow {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  placementStatus: PlacementStatus;
+  evaluationStatus: StudentEvaluationStatus;
+  attendanceId: string | null;
+  status: AttendanceStatus | null;
+  remark: string | null;
+  isEditable: boolean;
+  lockReason: string | null;
+  absentDaysTotal: number;
+  absenceThresholdReached: boolean;
+}
+
+export interface DailyAttendanceSheet {
+  date: string;
+  rows: DailyAttendanceSheetRow[];
+}
+
+export interface AttendanceWarningAlert {
+  eventType: 'ATTENDANCE_RECORDED' | 'ATTENDANCE_WARNING_5_ABSENT';
+  placementId: string;
+  supervisorId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  advisorId: string | null;
+  date: string;
+  status: AttendanceStatus;
+  totalAbsentDays: number;
+  threshold: number;
+  crossedThresholdNow: boolean;
+  occurredAt: string;
+}
+
+export interface RecordAttendancePayload {
+  date: string;
+  entries: Array<{
+    studentId: string;
+    status: AttendanceStatus;
+    remark?: string | null;
+  }>;
+}
+
+export interface RecordAttendanceResult {
+  date: string;
+  recordedCount: number;
+  records: AttendanceHistoryItem[];
+  triggeredWarnings: AttendanceWarningAlert[];
+}
+
+export interface UpdateAttendancePayload {
+  status?: AttendanceStatus;
+  remark?: string | null;
+}
+
+export interface AttendanceHistoryQuery {
+  page?: number;
+  limit?: number;
+  studentId?: string;
+  status?: AttendanceStatus;
+  from?: string;
+  to?: string;
+  order?: 'asc' | 'desc';
+}
+
+export interface AttendanceSummariesResponse {
+  threshold: number;
+  flaggedCount: number;
+  summaries: StudentAttendanceSummary[];
+}
+
+export type VisitDecision = 'CONFIRMED' | 'RESCHEDULE_REQUESTED';
+
+export interface SupervisorVisitItem {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  advisorId: string;
+  advisorName: string;
+  advisorEmail: string;
+  advisorPhoneNumber: string | null;
+  companyName: string;
+  scheduledAt: string;
+  purpose: string;
+  location: string;
+  status: SupervisionVisitStatus;
+  supervisorNote: string | null;
+  proposedRescheduleAt: string | null;
+  respondedAt: string | null;
+  observations: string | null;
+  recommendations: string | null;
+  canRespond: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupervisorVisitsQuery {
+  status?: SupervisionVisitStatus;
+  studentId?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface RespondToVisitPayload {
+  decision: VisitDecision;
+  supervisorNote?: string;
+  proposedRescheduleAt?: string;
+}
+
+interface ChatContactStudentItem {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+}
+
+export interface ChatContactItem {
+  advisorId: string;
+  advisorName: string;
+  advisorEmail: string;
+  advisorPhoneNumber: string | null;
+  students: ChatContactStudentItem[];
+  conversationId: string | null;
+  lastMessagePreview: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+}
+
+interface ChatMessageReplyPreview {
+  id: string;
+  senderName: string;
+  content: string;
+  attachmentName: string | null;
+  isDeletedForAll: boolean;
+}
+
+export interface DirectChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: string;
+  content: string;
+  isRead: boolean;
+  readAt: string | null;
+  editedAt: string | null;
+  deletedForAllAt: string | null;
+  forwardedFromId: string | null;
+  replyToId: string | null;
+  replyTo: ChatMessageReplyPreview | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentType: string | null;
+  attachmentSize: number | null;
+  createdAt: string;
+}
+
+export interface OpenConversationResult {
+  conversationId: string;
+  peerId: string;
+  peerName: string;
+  peerEmail: string;
+  placementId: string | null;
+  lastMessageAt: string | null;
+}
+
+export interface ChatUploadedAttachment {
+  attachmentName: string;
+  attachmentUrl: string;
+  attachmentType: string;
+  attachmentSize: number;
+}
+
+export interface SendChatMessagePayload {
+  content: string;
+  replyToId?: string;
+  attachmentName?: string;
+  attachmentUrl?: string;
+  attachmentType?: string;
+  attachmentSize?: number;
+}

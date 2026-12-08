@@ -1,19 +1,28 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
+  completeSupervisionVisit,
+  createSupervisionVisit,
   getAssignedStudentCount,
   getMentorDashboardSummary,
   getNextSupervisionVisit,
   getPendingWeeklyReportsCount,
+  getSchedulableStudentsForVisits,
   getStudentProgressDetail,
   getStudentProgressOverview,
   getUpcomingSupervisionVisits,
+  listSupervisionVisits,
   requestAdditionalProgressInfo,
   submitProgressFeedback,
+  updateSupervisionVisit,
 } from './mentor.service';
 import type {
+  CompleteSupervisionVisitDTO,
   CreateInfoRequestDTO,
   CreateProgressFeedbackDTO,
+  CreateSupervisionVisitDTO,
   ProgressListQueryDTO,
+  UpdateSupervisionVisitDTO,
+  VisitsListQueryDTO,
 } from './mentor.validation';
 
 export async function getDashboardSummaryHandler(
@@ -189,6 +198,108 @@ export async function requestAdditionalProgressInfoHandler(
       success: true,
       message: 'Additional progress information request sent.',
       data: infoRequest,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listSupervisionVisitsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const query = req.query as unknown as VisitsListQueryDTO;
+    const visits = await listSupervisionVisits(mentorId, query);
+
+    res.status(200).json({
+      success: true,
+      data: visits,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getVisitSchedulableStudentsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const students = await getSchedulableStudentsForVisits(mentorId);
+
+    res.status(200).json({
+      success: true,
+      data: students,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function createSupervisionVisitHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const dto = req.body as CreateSupervisionVisitDTO;
+    const visit = await createSupervisionVisit(mentorId, dto);
+
+    res.status(201).json({
+      success: true,
+      message: 'Supervision visit scheduled successfully.',
+      data: visit,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateSupervisionVisitHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const visitId = req.params.visitId as string;
+    const dto = req.body as UpdateSupervisionVisitDTO;
+    const visit = await updateSupervisionVisit(mentorId, visitId, dto);
+
+    res.status(200).json({
+      success: true,
+      message:
+        dto.action === 'CANCEL'
+          ? 'Supervision visit cancelled.'
+          : 'Supervision visit rescheduled.',
+      data: visit,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function completeSupervisionVisitHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const visitId = req.params.visitId as string;
+    const dto = req.body as CompleteSupervisionVisitDTO;
+    const visit = await completeSupervisionVisit(mentorId, visitId, dto);
+
+    res.status(200).json({
+      success: true,
+      message: 'Supervision visit observations recorded.',
+      data: visit,
     });
   } catch (error) {
     next(error);

@@ -1,9 +1,25 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { PORTAL_TYPES, ROLES } from '../../shared/constants/roles';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
 import {
+  chatEventsStreamHandler,
+  deleteMessageHandler,
+  downloadChatAttachmentHandler,
+  editMessageHandler,
+  forwardMessageHandler,
+  getConversationMessagesHandler,
+  heartbeatPresenceHandler,
+  listChatContactsHandler,
+  openConversationHandler,
+  sendMessageHandler,
+  typingIndicatorHandler,
+  uploadChatAttachmentHandler,
+} from './mentor-chat.controller';
+import {
+  completeSupervisionVisitHandler,
+  createSupervisionVisitHandler,
   getAssignedStudentCountHandler,
   getDashboardSummaryHandler,
   getNextSupervisionVisitHandler,
@@ -11,15 +27,46 @@ import {
   getStudentProgressDetailHandler,
   getStudentProgressOverviewHandler,
   getUpcomingSupervisionVisitsHandler,
+  getVisitSchedulableStudentsHandler,
+  listSupervisionVisitsHandler,
   requestAdditionalProgressInfoHandler,
   submitProgressFeedbackHandler,
+  updateSupervisionVisitHandler,
 } from './mentor.controller';
 import {
+  completeSupervisionVisitSchema,
+  conversationIdParamSchema,
   createInfoRequestSchema,
   createProgressFeedbackSchema,
+  createSupervisionVisitSchema,
+  deleteMessageSchema,
+  editMessageSchema,
+  forwardMessageSchema,
+  messageIdParamSchema,
+  openConversationSchema,
   progressListQuerySchema,
+  sendMessageSchema,
   studentIdParamSchema,
+  typingIndicatorSchema,
+  updateSupervisionVisitSchema,
+  visitIdParamSchema,
+  visitsListQuerySchema,
 } from './mentor.validation';
+
+const rawChatAttachmentParser = express.raw({
+  type: [
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain',
+    'application/zip',
+  ],
+  limit: '5mb',
+});
 
 const mentorRoutes = Router();
 
@@ -58,5 +105,74 @@ mentorRoutes.post(
   validate({ params: studentIdParamSchema, body: createInfoRequestSchema }),
   requestAdditionalProgressInfoHandler
 );
+
+// Supervision Visit Management (FR-7: FR-7.1 - FR-7.10)
+mentorRoutes.get(
+  '/visits',
+  validate({ query: visitsListQuerySchema }),
+  listSupervisionVisitsHandler
+);
+mentorRoutes.get('/visits/students', getVisitSchedulableStudentsHandler);
+mentorRoutes.post(
+  '/visits',
+  validate({ body: createSupervisionVisitSchema }),
+  createSupervisionVisitHandler
+);
+mentorRoutes.patch(
+  '/visits/:visitId',
+  validate({ params: visitIdParamSchema, body: updateSupervisionVisitSchema }),
+  updateSupervisionVisitHandler
+);
+mentorRoutes.patch(
+  '/visits/:visitId/complete',
+  validate({ params: visitIdParamSchema, body: completeSupervisionVisitSchema }),
+  completeSupervisionVisitHandler
+);
+
+// Direct Messaging (FR-8, FR-6.4: Telegram-style chat)
+mentorRoutes.get('/messages/stream', chatEventsStreamHandler);
+mentorRoutes.get('/messages/contacts', listChatContactsHandler);
+mentorRoutes.post('/messages/presence', heartbeatPresenceHandler);
+mentorRoutes.post(
+  '/messages/conversations',
+  validate({ body: openConversationSchema }),
+  openConversationHandler
+);
+mentorRoutes.get(
+  '/messages/conversations/:conversationId/messages',
+  validate({ params: conversationIdParamSchema }),
+  getConversationMessagesHandler
+);
+mentorRoutes.post(
+  '/messages/conversations/:conversationId/messages',
+  validate({ params: conversationIdParamSchema, body: sendMessageSchema }),
+  sendMessageHandler
+);
+mentorRoutes.post(
+  '/messages/conversations/:conversationId/typing',
+  validate({ params: conversationIdParamSchema, body: typingIndicatorSchema }),
+  typingIndicatorHandler
+);
+mentorRoutes.patch(
+  '/messages/:messageId',
+  validate({ params: messageIdParamSchema, body: editMessageSchema }),
+  editMessageHandler
+);
+mentorRoutes.post(
+  '/messages/:messageId/delete',
+  validate({ params: messageIdParamSchema, body: deleteMessageSchema }),
+  deleteMessageHandler
+);
+mentorRoutes.post(
+  '/messages/:messageId/forward',
+  validate({ params: messageIdParamSchema, body: forwardMessageSchema }),
+  forwardMessageHandler
+);
+mentorRoutes.post(
+  '/messages/upload',
+  rawChatAttachmentParser,
+  uploadChatAttachmentHandler
+);
+mentorRoutes.get('/messages/attachments/:fileName', downloadChatAttachmentHandler);
 
 export default mentorRoutes;

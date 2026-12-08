@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
+import { getStudentAttendanceSummaryHandler } from '../controllers/attendance.controller';
 import {
   getAssignedStudentDetailsHandler,
   listAssignedStudentsHandler,
@@ -21,6 +22,12 @@ studentsRoutes.get(
   '/:studentId',
   validate({ params: studentIdParamsSchema }),
   getAssignedStudentDetailsHandler
+);
+
+studentsRoutes.get(
+  '/:studentId/attendance-summary',
+  validate({ params: studentIdParamsSchema }),
+  getStudentAttendanceSummaryHandler
 );
 
 export default studentsRoutes;
