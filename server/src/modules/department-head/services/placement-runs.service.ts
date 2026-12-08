@@ -1,25 +1,31 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
-import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../../shared/constants/roles';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
   PaginatedResult,
+  PlacementFinalizationDate,
   PlacementRunDTO,
-  ProvisionalPlacementResult,
+  PlacementRunSummaryDTO,
 } from '../types/placement-management.types';
+import type {
+  CreatePlacementRunDTO,
+  FinalizePlacementRunDTO,
+  PlacementRunListQueryDTO,
+  ReviewPlacementRunDTO,
+  UpdatePlacementRunStatusDTO,
+} from '../validations/placement-management.validation';
+import { loadPlacementMatchingInput, assertPlacementApplicationPersistenceEnabled } from './placement-matching-data.service';
+import { generatePlacementMatching } from './placement-matching.engine';
+import {
+  placementMatchingStoredResultSchema,
+  type PlacementMatchingStoredApplication,
+  type PlacementMatchingStoredResult,
+} from './placement-matching.validation';
 import {
   canFinalizePlacementRun,
   canReviewPlacementRun,
   canUpdatePlacementRunStatus,
 } from './placement-run-lifecycle';
-import {
-  savePlacementRunResultsSchema,
-  type CreatePlacementRunDTO,
-  type PlacementRunListQueryDTO,
-  type ReviewPlacementRunDTO,
-  type SavePlacementRunResultsDTO,
-  type UpdatePlacementRunStatusDTO,
-} from '../validations/placement-management.validation';
 
 type TxClient = Prisma.TransactionClient;
 
@@ -29,9 +35,34 @@ const placementRunInclude = {
   finalizedBy: { select: { id: true, name: true } },
 } satisfies Prisma.PlacementRunInclude;
 
+const placementRunSummarySelect = {
+  id: true,
+  academicYear: true,
+  status: true,
+  createdBy: { select: { id: true, name: true } },
+  reviewStatus: true,
+  reviewedBy: { select: { id: true, name: true } },
+  reviewedAt: true,
+  reviewNote: true,
+  finalizedBy: { select: { id: true, name: true } },
+  createdAt: true,
+  completedAt: true,
+  finalizedAt: true,
+  updatedAt: true,
+} satisfies Prisma.PlacementRunSelect;
+
 type PlacementRunRecord = Prisma.PlacementRunGetPayload<{
   include: typeof placementRunInclude;
 }>;
+
+type PlacementRunSummaryRecord = Prisma.PlacementRunGetPayload<{
+  select: typeof placementRunSummarySelect;
+}>;
+
+type CurrentMatchingApplication =
+  Awaited<ReturnType<typeof loadPlacementMatchingInput>>['applications'][number];
+type CurrentMatchingOpportunity =
+  Awaited<ReturnType<typeof loadPlacementMatchingInput>>['opportunities'][number];
 
 function mapPlacementRun(run: PlacementRunRecord): PlacementRunDTO {
   return {
@@ -53,6 +84,26 @@ function mapPlacementRun(run: PlacementRunRecord): PlacementRunDTO {
   };
 }
 
+function mapPlacementRunSummary(
+  run: PlacementRunSummaryRecord
+): PlacementRunSummaryDTO {
+  return {
+    id: run.id,
+    academicYear: run.academicYear,
+    status: run.status,
+    createdBy: run.createdBy,
+    reviewStatus: run.reviewStatus,
+    reviewedBy: run.reviewedBy,
+    reviewedAt: run.reviewedAt?.toISOString() ?? null,
+    reviewNote: run.reviewNote,
+    finalizedBy: run.finalizedBy,
+    createdAt: run.createdAt.toISOString(),
+    completedAt: run.completedAt?.toISOString() ?? null,
+    finalizedAt: run.finalizedAt?.toISOString() ?? null,
+    updatedAt: run.updatedAt.toISOString(),
+  };
+}
+
 function paginationMeta(page: number, limit: number, totalItems: number) {
   const totalPages = Math.max(1, Math.ceil(totalItems / limit));
   return {
@@ -65,191 +116,147 @@ function paginationMeta(page: number, limit: number, totalItems: number) {
   };
 }
 
-function toJsonResults(results: ProvisionalPlacementResult[]): Prisma.InputJsonArray {
-  return results.map((result) => ({
-    studentUserId: result.studentUserId,
-    capacityId: result.capacityId,
-    ...(result.applicationId ? { applicationId: result.applicationId } : {}),
-    startDate: result.startDate,
-    endDate: result.endDate,
-    ...(result.mentorId ? { mentorId: result.mentorId } : {}),
-    ...(result.supervisorId ? { supervisorId: result.supervisorId } : {}),
-  }));
+function toInputJson(value: unknown): Prisma.InputJsonValue | null {
+  if (value === null) return null;
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => toInputJson(item));
+  }
+  if (typeof value === 'object') {
+    return toInputJsonObject(value);
+  }
+  throw new Error('Placement run result contains a non-JSON value.');
 }
 
-async function validateResultReferences(
-  transaction: TxClient,
-  academicYear: string,
-  results: ProvisionalPlacementResult[]
-): Promise<void> {
-  const studentIds = [...new Set(results.map((result) => result.studentUserId))];
-  const capacityIds = [...new Set(results.map((result) => result.capacityId))];
-  const mentorIds = [
-    ...new Set(results.flatMap((result) => (result.mentorId ? [result.mentorId] : []))),
-  ];
-  const supervisorIds = [
-    ...new Set(
-      results.flatMap((result) =>
-        result.supervisorId ? [result.supervisorId] : []
-      )
-    ),
-  ];
-  const applicationIds = [
-    ...new Set(
-      results.flatMap((result) => (result.applicationId ? [result.applicationId] : []))
-    ),
-  ];
-
-  const [students, capacities, mentors, supervisors, applications] = await Promise.all([
-    transaction.user.findMany({
-      where: {
-        id: { in: studentIds },
-        role: ROLES.STUDENT,
-        portalType: PORTAL_TYPES.INSIDER,
-      },
-      select: {
-        id: true,
-        status: true,
-        studentProfile: { select: { enrollmentStatus: true } },
-      },
-    }),
-    transaction.companyCapacity.findMany({
-      where: { id: { in: capacityIds }, academicYear },
-      select: {
-        id: true,
-        companyId: true,
-        status: true,
-        remainingSlots: true,
-        applicationDeadline: true,
-        company: { select: { partnershipStatus: true } },
-      },
-    }),
-    mentorIds.length > 0
-      ? transaction.user.findMany({
-          where: {
-            id: { in: mentorIds },
-            role: ROLES.MENTOR,
-            portalType: PORTAL_TYPES.INSIDER,
-            status: USER_STATUSES.ACTIVE,
-          },
-          select: { id: true },
-        })
-      : Promise.resolve([]),
-    supervisorIds.length > 0
-      ? transaction.user.findMany({
-          where: {
-            id: { in: supervisorIds },
-            role: ROLES.SUPERVISOR,
-            portalType: PORTAL_TYPES.OUTSIDER,
-            status: USER_STATUSES.ACTIVE,
-          },
-          select: { id: true, companyId: true },
-        })
-      : Promise.resolve([]),
-    applicationIds.length > 0
-      ? transaction.internshipApplication.findMany({
-          where: { id: { in: applicationIds } },
-          select: {
-            id: true,
-            studentId: true,
-            capacityId: true,
-            status: true,
-          },
-        })
-      : Promise.resolve([]),
-  ]);
-
-  const studentById = new Map(students.map((student) => [student.id, student]));
-  for (const studentId of studentIds) {
-    const student = studentById.get(studentId);
-    if (!student) {
-      throw new AppError('A placement result references an unknown student.', 404, 'NOT_FOUND');
-    }
-    if (
-      student.status !== USER_STATUSES.ACTIVE ||
-      student.studentProfile?.enrollmentStatus !== 'ACTIVE'
-    ) {
-      throw new AppError(
-        'Placement results can only include active students with active enrollment.',
-        409,
-        'CONFLICT'
-      );
-    }
+function toInputJsonObject(value: object): Prisma.InputJsonObject {
+  const result: { [key: string]: Prisma.InputJsonValue | null } = {};
+  for (const [key, nestedValue] of Object.entries(value)) {
+    result[key] = toInputJson(nestedValue);
   }
+  return result;
+}
 
-  const capacityById = new Map(capacities.map((capacity) => [capacity.id, capacity]));
-  for (const capacityId of capacityIds) {
-    const capacity = capacityById.get(capacityId);
-    if (!capacity) {
-      throw new AppError(
-        "A placement result references an opportunity outside this run's academic year.",
-        409,
-        'CONFLICT'
-      );
-    }
-    if (
-      capacity.status !== 'APPROVED' ||
-      capacity.company.partnershipStatus !== 'ACTIVE' ||
-      capacity.applicationDeadline.getTime() < Date.now()
-    ) {
-      throw new AppError(
-        'Placement results can only use approved, active opportunities with an open deadline.',
-        409,
-        'CONFLICT'
-      );
-    }
-  }
-
-  const mentorIdSet = new Set(mentors.map((mentor) => mentor.id));
-  if (mentorIds.some((mentorId) => !mentorIdSet.has(mentorId))) {
+function parseMatchingResult(
+  value: Prisma.JsonValue | null
+): PlacementMatchingStoredResult {
+  if (value === null) {
     throw new AppError(
-      'Placement results can only assign active academic mentors.',
+      'The placement run has no generated matching results.',
       409,
       'CONFLICT'
     );
   }
-
-  const supervisorById = new Map(
-    supervisors.map((supervisor) => [supervisor.id, supervisor])
-  );
-  for (const result of results) {
-    if (!result.supervisorId) continue;
-    const supervisor = supervisorById.get(result.supervisorId);
-    const capacity = capacityById.get(result.capacityId);
-    if (!supervisor || supervisor.companyId !== capacity?.companyId) {
-      throw new AppError(
-        'A placement supervisor must be active and belong to the opportunity company.',
-        409,
-        'CONFLICT'
-      );
-    }
+  const parsed = placementMatchingStoredResultSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new AppError(
+      'The stored placement matching results are invalid.',
+      500,
+      'INTERNAL_SERVER_ERROR'
+    );
   }
+  return parsed.data;
+}
 
-  const applicationById = new Map(
-    applications.map((application) => [application.id, application])
+function getAllocatedApplications(
+  result: PlacementMatchingStoredResult
+): PlacementMatchingStoredApplication[] {
+  return result.applications.filter(
+    (application) =>
+      application.eligibility.status === 'ELIGIBLE' &&
+      application.allocation.status === 'ALLOCATED' &&
+      application.allocation.selected
   );
-  for (const result of results) {
-    if (!result.applicationId) continue;
-    const application = applicationById.get(result.applicationId);
-    if (
-      !application ||
-      application.studentId !== result.studentUserId ||
-      application.capacityId !== result.capacityId
-    ) {
-      throw new AppError(
-        'A placement result’s application does not match its student and opportunity.',
-        409,
-        'CONFLICT'
-      );
-    }
-    if (application.status === 'REJECTED' || application.status === 'WITHDRAWN') {
-      throw new AppError(
-        'Rejected or withdrawn applications cannot be finalized.',
-        409,
-        'CONFLICT'
-      );
-    }
+}
+
+function mapFinalizationDates(
+  matchingResult: PlacementMatchingStoredResult,
+  dates: PlacementFinalizationDate[]
+): Map<string, PlacementFinalizationDate> {
+  const allocated = getAllocatedApplications(matchingResult);
+  const dateByApplicationId = new Map(
+    dates.map((placement) => [placement.applicationId, placement])
+  );
+  if (
+    dates.length !== allocated.length ||
+    allocated.some(
+      (application) => !dateByApplicationId.has(application.applicationId)
+    )
+  ) {
+    throw new AppError(
+      'Provide exact start and end dates for every allocated application, and no others.',
+      422,
+      'VALIDATION_ERROR'
+    );
   }
+  return dateByApplicationId;
+}
+
+function hasCurrentSourceSnapshot(
+  stored: PlacementMatchingStoredApplication,
+  current: CurrentMatchingApplication,
+  opportunity: CurrentMatchingOpportunity
+): boolean {
+  return (
+    stored.student.userId === current.student.userId &&
+    stored.student.role === current.student.role &&
+    stored.student.portalType === current.student.portalType &&
+    stored.student.accountStatus === current.student.accountStatus &&
+    stored.student.profileAvailable === current.student.profileAvailable &&
+    stored.student.gender === current.student.gender &&
+    stored.student.enrollmentStatus === current.student.enrollmentStatus &&
+    stored.student.cgpa === current.student.cgpa &&
+    stored.student.profileUpdatedAt === current.student.profileUpdatedAt &&
+    stored.applicationStatus === current.status &&
+    stored.preferenceRank === current.preferenceRank &&
+    stored.preferredPosition === current.preferredPosition &&
+    stored.preferredLocation === current.preferredLocation &&
+    stored.skills.length === current.skills.length &&
+    stored.skills.every((skill, index) => skill === current.skills[index]) &&
+    stored.opportunity !== null &&
+    stored.opportunity.capacityId === opportunity.capacityId &&
+    stored.opportunity.companyId === opportunity.companyId &&
+    stored.sourceSnapshot.applicationUpdatedAt === current.updatedAt &&
+    stored.sourceSnapshot.studentUserUpdatedAt ===
+      current.student.userUpdatedAt &&
+    stored.sourceSnapshot.studentProfileUpdatedAt ===
+      current.student.profileUpdatedAt &&
+    stored.sourceSnapshot.capacityUpdatedAt ===
+      opportunity.capacityUpdatedAt &&
+    stored.sourceSnapshot.companyUpdatedAt === opportunity.companyUpdatedAt
+  );
+}
+
+function groupByCapacity(
+  applications: PlacementMatchingStoredApplication[]
+): Map<string, PlacementMatchingStoredApplication[]> {
+  const grouped = new Map<string, PlacementMatchingStoredApplication[]>();
+  for (const application of applications) {
+    const capacityId = application.opportunity?.capacityId;
+    if (!capacityId) {
+      throw new AppError(
+        'An allocated result has no linked internship opportunity.',
+        500,
+        'INTERNAL_SERVER_ERROR'
+      );
+    }
+    const records = grouped.get(capacityId) ?? [];
+    records.push(application);
+    grouped.set(capacityId, records);
+  }
+  return grouped;
+}
+
+function isConcurrencyConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === 'P2002' || error.code === 'P2034')
+  );
 }
 
 async function getRunOrThrow(
@@ -265,7 +272,7 @@ async function getRunOrThrow(
 
 export async function listPlacementRuns(
   query: PlacementRunListQueryDTO
-): Promise<PaginatedResult<PlacementRunDTO>> {
+): Promise<PaginatedResult<PlacementRunSummaryDTO>> {
   const where: Prisma.PlacementRunWhereInput = {
     ...(query.academicYear ? { academicYear: query.academicYear } : {}),
     ...(query.status ? { status: query.status } : {}),
@@ -274,7 +281,7 @@ export async function listPlacementRuns(
   const [records, totalItems] = await prisma.$transaction([
     prisma.placementRun.findMany({
       where,
-      include: placementRunInclude,
+      select: placementRunSummarySelect,
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       skip: (query.page - 1) * query.limit,
       take: query.limit,
@@ -282,7 +289,7 @@ export async function listPlacementRuns(
     prisma.placementRun.count({ where }),
   ]);
   return {
-    items: records.map(mapPlacementRun),
+    items: records.map(mapPlacementRunSummary),
     pagination: paginationMeta(query.page, query.limit, totalItems),
   };
 }
@@ -302,14 +309,46 @@ export async function createPlacementRun(
   dto: CreatePlacementRunDTO,
   createdById: string
 ): Promise<PlacementRunDTO> {
-  const run = await prisma.placementRun.create({
-    data: {
-      academicYear: dto.academicYear,
-      createdById,
-    },
-    include: placementRunInclude,
-  });
-  return mapPlacementRun(run);
+  try {
+    const run = await prisma.$transaction(
+      async (transaction) => {
+        const conflictingRun = await transaction.placementRun.findFirst({
+          where: {
+            academicYear: dto.academicYear,
+            status: { in: ['PENDING', 'RUNNING', 'COMPLETED'] },
+            reviewStatus: { in: ['PENDING', 'APPROVED'] },
+            finalizedAt: null,
+          },
+          select: { id: true },
+        });
+        if (conflictingRun) {
+          throw new AppError(
+            'An unfinalized placement run already exists for this academic year.',
+            409,
+            'CONFLICT'
+          );
+        }
+        return transaction.placementRun.create({
+          data: {
+            academicYear: dto.academicYear,
+            createdById,
+          },
+          include: placementRunInclude,
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+    return mapPlacementRun(run);
+  } catch (error) {
+    if (isConcurrencyConflict(error)) {
+      throw new AppError(
+        'Another placement run was created for this academic year. Reload and retry.',
+        409,
+        'CONFLICT'
+      );
+    }
+    throw error;
+  }
 }
 
 export async function updatePlacementRunStatus(
@@ -320,7 +359,6 @@ export async function updatePlacementRunStatus(
   if (!current) {
     throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
   }
-
   if (!canUpdatePlacementRunStatus(current.status, dto.status)) {
     throw new AppError(
       `A placement run in ${current.status} status cannot transition to ${dto.status}.`,
@@ -330,7 +368,7 @@ export async function updatePlacementRunStatus(
   }
 
   const updated = await prisma.placementRun.updateMany({
-    where: { id: runId, status: current.status },
+    where: { id: runId, status: current.status, reviewStatus: 'PENDING' },
     data: { status: dto.status },
   });
   if (updated.count !== 1) {
@@ -343,54 +381,75 @@ export async function updatePlacementRunStatus(
   return getPlacementRun(runId);
 }
 
-export async function savePlacementRunResults(
-  runId: string,
-  dto: SavePlacementRunResultsDTO
+export async function generatePlacementRun(
+  runId: string
 ): Promise<PlacementRunDTO> {
-  const results: ProvisionalPlacementResult[] = dto.results;
-  return prisma.$transaction(async (transaction) => {
-    const run = await getRunOrThrow(transaction, runId);
-    if (run.status !== 'PENDING' && run.status !== 'RUNNING') {
-      throw new AppError(
-        `Provisional results cannot be saved for a run in ${run.status} status.`,
-        409,
-        'CONFLICT'
-      );
-    }
-    if (run.reviewStatus !== 'PENDING') {
-      throw new AppError(
-        'A reviewed placement run cannot have its results changed.',
-        409,
-        'CONFLICT'
-      );
-    }
+  assertPlacementApplicationPersistenceEnabled();
+  const current = await prisma.placementRun.findUnique({ where: { id: runId } });
+  if (!current) {
+    throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
+  }
+  if (
+    (current.status !== 'PENDING' && current.status !== 'FAILED') ||
+    current.reviewStatus !== 'PENDING'
+  ) {
+    throw new AppError(
+      'Only pending or failed, unreviewed placement runs can generate matching results.',
+      409,
+      'CONFLICT'
+    );
+  }
 
-    await validateResultReferences(transaction, run.academicYear, results);
-    const updated = await transaction.placementRun.updateMany({
-      where: { id: runId, status: run.status, reviewStatus: 'PENDING' },
+  const started = await prisma.placementRun.updateMany({
+    where: {
+      id: runId,
+      status: current.status,
+      reviewStatus: 'PENDING',
+    },
+    data: { status: 'RUNNING' },
+  });
+  if (started.count !== 1) {
+    throw new AppError(
+      'The placement run changed before matching could start.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  try {
+    const matchingInput = await prisma.$transaction(
+      (transaction) => loadPlacementMatchingInput(runId, transaction),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
+    );
+    const matchingResult = generatePlacementMatching(matchingInput);
+    const completedAt = new Date();
+    const updated = await prisma.placementRun.updateMany({
+      where: {
+        id: runId,
+        status: 'RUNNING',
+        reviewStatus: 'PENDING',
+      },
       data: {
-        provisionalResults: toJsonResults(results),
         status: 'COMPLETED',
-        completedAt: new Date(),
+        provisionalResults: toInputJsonObject(matchingResult),
+        completedAt,
       },
     });
     if (updated.count !== 1) {
       throw new AppError(
-        'The placement run changed before provisional results could be saved.',
+        'The placement run changed before matching results could be saved.',
         409,
         'CONFLICT'
       );
     }
-
-    const saved = await transaction.placementRun.findUnique({
-      where: { id: runId },
-      include: placementRunInclude,
+    return getPlacementRun(runId);
+  } catch (error) {
+    await prisma.placementRun.updateMany({
+      where: { id: runId, status: 'RUNNING', reviewStatus: 'PENDING' },
+      data: { status: 'FAILED' },
     });
-    if (!saved) {
-      throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
-    }
-    return mapPlacementRun(saved);
-  });
+    throw error;
+  }
 }
 
 export async function reviewPlacementRun(
@@ -405,6 +464,14 @@ export async function reviewPlacementRun(
   if (!canReviewPlacementRun(current.status, current.reviewStatus)) {
     throw new AppError(
       'Only completed, unreviewed placement runs can be reviewed.',
+      409,
+      'CONFLICT'
+    );
+  }
+  const matchingResult = parseMatchingResult(current.provisionalResults);
+  if (matchingResult.academicYear !== current.academicYear) {
+    throw new AppError(
+      'The stored matching results do not match the placement run academic year.',
       409,
       'CONFLICT'
     );
@@ -433,49 +500,12 @@ export async function reviewPlacementRun(
   return getPlacementRun(runId);
 }
 
-function parseProvisionalResults(
-  value: Prisma.JsonValue | null
-): ProvisionalPlacementResult[] {
-  if (value === null) {
-    throw new AppError(
-      'The placement run has no provisional results to finalize.',
-      409,
-      'CONFLICT'
-    );
-  }
-
-  const parsed = savePlacementRunResultsSchema.safeParse({ results: value });
-  if (!parsed.success) {
-    throw new AppError(
-      'The stored provisional placement results are invalid.',
-      500,
-      'INTERNAL_SERVER_ERROR'
-    );
-  }
-  return parsed.data.results;
-}
-
-function groupByCapacity(
-  results: ProvisionalPlacementResult[]
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const result of results) {
-    counts.set(result.capacityId, (counts.get(result.capacityId) ?? 0) + 1);
-  }
-  return counts;
-}
-
-function isConcurrencyConflict(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    (error.code === 'P2002' || error.code === 'P2034')
-  );
-}
-
 export async function finalizePlacementRun(
   runId: string,
-  finalizedById: string
+  finalizedById: string,
+  dto: FinalizePlacementRunDTO
 ): Promise<PlacementRunDTO> {
+  assertPlacementApplicationPersistenceEnabled();
   try {
     return await prisma.$transaction(
       async (transaction) => {
@@ -494,36 +524,244 @@ export async function finalizePlacementRun(
           );
         }
 
-        const results = parseProvisionalResults(run.provisionalResults);
-        await validateResultReferences(transaction, run.academicYear, results);
-
-        const existingPlacements = await transaction.placement.findMany({
-          where: {
-            academicYear: run.academicYear,
-            studentId: { in: results.map((result) => result.studentUserId) },
-            status: { not: 'TERMINATED' },
-          },
-          select: { studentId: true },
-        });
-        if (existingPlacements.length > 0) {
+        const matchingResult = parseMatchingResult(run.provisionalResults);
+        if (matchingResult.academicYear !== run.academicYear) {
           throw new AppError(
-            'One or more students already have a non-terminated placement for this academic year.',
+            'The stored matching results do not match the placement run academic year.',
             409,
             'CONFLICT'
           );
         }
+        const allocatedApplications = getAllocatedApplications(matchingResult);
+        const datesByApplicationId = mapFinalizationDates(
+          matchingResult,
+          dto.placements
+        );
+        const allocatedStudentIds = new Set(
+          allocatedApplications.map((application) => application.student.userId)
+        );
+        if (allocatedStudentIds.size !== allocatedApplications.length) {
+          throw new AppError(
+            'The stored matching results allocate a student more than once.',
+            500,
+            'INTERNAL_SERVER_ERROR'
+          );
+        }
+        if (allocatedApplications.length > 0) {
+          const previouslyPlacedApplications =
+            await transaction.placement.findMany({
+              where: {
+                applicationId: {
+                  in: allocatedApplications.map(
+                    (application) => application.applicationId
+                  ),
+                },
+              },
+              select: { applicationId: true },
+            });
+          if (previouslyPlacedApplications.length > 0) {
+            throw new AppError(
+              'One or more allocated applications already have a placement record, including a terminated placement.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
 
-        const assignmentsByCapacity = groupByCapacity(results);
-        const placementIds: string[] = [];
-        for (const [capacityId, slotCount] of assignmentsByCapacity) {
+        const currentInput = await loadPlacementMatchingInput(
+          runId,
+          transaction
+        );
+        const currentApplications = new Map(
+          currentInput.applications.map((application) => [
+            application.applicationId,
+            application,
+          ])
+        );
+        const currentOpportunities = new Map(
+          currentInput.opportunities.map((opportunity) => [
+            opportunity.capacityId,
+            opportunity,
+          ])
+        );
+        const groupedApplications = groupByCapacity(allocatedApplications);
+        const now = new Date();
+
+        for (const application of allocatedApplications) {
+          const currentApplication = currentApplications.get(
+            application.applicationId
+          );
+          const capacityId = application.opportunity?.capacityId;
+          const opportunity = capacityId
+            ? currentOpportunities.get(capacityId)
+            : undefined;
+          if (!currentApplication || !opportunity || !capacityId) {
+            throw new AppError(
+              'An allocated application or opportunity is no longer available.',
+              409,
+              'CONFLICT'
+            );
+          }
+          if (
+            !hasCurrentSourceSnapshot(
+              application,
+              currentApplication,
+              opportunity
+            )
+          ) {
+            throw new AppError(
+              'Student, application, company, or opportunity data changed after matching. Generate a new run before finalizing.',
+              409,
+              'CONFLICT'
+            );
+          }
+          if (
+            currentApplication.status !== 'PENDING' &&
+            currentApplication.status !== 'APPROVED'
+          ) {
+            throw new AppError(
+              'An allocated application is no longer eligible for finalization.',
+              409,
+              'CONFLICT'
+            );
+          }
+          if (
+            currentInput.existingPlacementStudentIds.has(
+              currentApplication.student.userId
+            )
+          ) {
+            throw new AppError(
+              'One or more students already have a non-terminated placement for this academic year.',
+              409,
+              'CONFLICT'
+            );
+          }
+          if (
+            opportunity.status !== 'APPROVED' ||
+            opportunity.companyStatus !== 'ACTIVE' ||
+            Date.parse(opportunity.applicationDeadline) < now.getTime()
+          ) {
+            throw new AppError(
+              'An allocated opportunity is no longer approved, active, or within its application deadline.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+
+        for (const [capacityId, applications] of groupedApplications) {
+          const opportunity = currentOpportunities.get(capacityId);
+          if (!opportunity) {
+            throw new AppError('Internship opportunity not found.', 404, 'NOT_FOUND');
+          }
+          if (applications.length > opportunity.remainingSlots) {
+            throw new AppError(
+              'An opportunity no longer has enough remaining total slots.',
+              409,
+              'CONFLICT'
+            );
+          }
+          if (
+            opportunity.maleCapacity !== null ||
+            opportunity.femaleCapacity !== null
+          ) {
+            if (
+              opportunity.maleCapacity === null ||
+              opportunity.femaleCapacity === null ||
+              opportunity.maleCapacity + opportunity.femaleCapacity !==
+                opportunity.totalSlots
+            ) {
+              throw new AppError(
+                'An opportunity has inconsistent gender-specific capacity.',
+                409,
+                'CONFLICT'
+              );
+            }
+            const usage = opportunity.genderUsage;
+            if (!usage.known) {
+              throw new AppError(
+                'Existing gender-specific capacity usage is uncertain; this opportunity requires manual reconciliation before finalization.',
+                409,
+                'CONFLICT'
+              );
+            }
+            const maleAllocations = applications.filter(
+              (application) => application.student.gender === 'MALE'
+            ).length;
+            const femaleAllocations = applications.filter(
+              (application) => application.student.gender === 'FEMALE'
+            ).length;
+            const unknownGenderAllocations =
+              applications.length - maleAllocations - femaleAllocations;
+            if (
+              unknownGenderAllocations > 0 ||
+              usage.maleUsed + maleAllocations > opportunity.maleCapacity ||
+              usage.femaleUsed + femaleAllocations >
+                opportunity.femaleCapacity
+            ) {
+              throw new AppError(
+                'The final allocations exceed or cannot verify gender-specific capacity.',
+                409,
+                'CONFLICT'
+              );
+            }
+          }
+        }
+
+        const mentorAssignments =
+          allocatedStudentIds.size > 0
+            ? await transaction.studentMentorAssignment.findMany({
+                where: {
+                  studentId: { in: [...allocatedStudentIds] },
+                  status: 'ACTIVE',
+                },
+                select: {
+                  studentId: true,
+                  mentorId: true,
+                  mentor: {
+                    select: {
+                      role: true,
+                      portalType: true,
+                      status: true,
+                    },
+                  },
+                },
+                orderBy: [{ assignedAt: 'desc' }, { id: 'asc' }],
+              })
+            : [];
+        const mentorByStudentId = new Map<string, string>();
+        for (const assignment of mentorAssignments) {
+          if (mentorByStudentId.has(assignment.studentId)) {
+            throw new AppError(
+              'A student has multiple active academic mentor assignments; resolve them before finalization.',
+              409,
+              'CONFLICT'
+            );
+          }
+          if (
+            assignment.mentor.role !== 'MENTOR' ||
+            assignment.mentor.portalType !== 'INSIDER' ||
+            assignment.mentor.status !== 'ACTIVE'
+          ) {
+            throw new AppError(
+              'An active student mentor assignment points to an inactive or invalid mentor.',
+              409,
+              'CONFLICT'
+            );
+          }
+          mentorByStudentId.set(assignment.studentId, assignment.mentorId);
+        }
+
+        const placementIdByApplicationId = new Map<string, string>();
+        for (const [capacityId, applications] of groupedApplications) {
           const capacityUpdate = await transaction.companyCapacity.updateMany({
             where: {
               id: capacityId,
               academicYear: run.academicYear,
               status: 'APPROVED',
-              remainingSlots: { gte: slotCount },
+              remainingSlots: { gte: applications.length },
             },
-            data: { remainingSlots: { decrement: slotCount } },
+            data: { remainingSlots: { decrement: applications.length } },
           });
           if (capacityUpdate.count !== 1) {
             throw new AppError(
@@ -534,33 +772,66 @@ export async function finalizePlacementRun(
           }
         }
 
-        for (const result of results) {
-          const capacity = await transaction.companyCapacity.findUnique({
-            where: { id: result.capacityId },
-            select: { companyId: true },
-          });
-          if (!capacity) {
-            throw new AppError('Internship opportunity not found.', 404, 'NOT_FOUND');
+        for (const application of allocatedApplications) {
+          const capacityId = application.opportunity?.capacityId;
+          const opportunity = capacityId
+            ? currentOpportunities.get(capacityId)
+            : undefined;
+          const finalizationDate = datesByApplicationId.get(
+            application.applicationId
+          );
+          if (!opportunity || !finalizationDate) {
+            throw new AppError(
+              'Finalization data is incomplete for an allocated application.',
+              409,
+              'CONFLICT'
+            );
           }
           const placement = await transaction.placement.create({
             data: {
-              studentId: result.studentUserId,
-              companyId: capacity.companyId,
-              mentorId: result.mentorId,
-              supervisorId: result.supervisorId,
-              applicationId: result.applicationId,
+              studentId: application.student.userId,
+              companyId: opportunity.companyId,
+              mentorId: mentorByStudentId.get(application.student.userId) ?? null,
+              supervisorId: null,
+              applicationId: application.applicationId,
               academicYear: run.academicYear,
-              startDate: new Date(result.startDate),
-              endDate: new Date(result.endDate),
+              startDate: new Date(finalizationDate.startDate),
+              endDate: new Date(finalizationDate.endDate),
               status: 'ASSIGNED',
               assignedById: finalizedById,
             },
             select: { id: true },
           });
-          placementIds.push(placement.id);
+          placementIdByApplicationId.set(
+            application.applicationId,
+            placement.id
+          );
         }
 
         const finalizedAt = new Date();
+        const finalizedResults = toInputJsonObject({
+          matchingResult,
+          finalizedAt: finalizedAt.toISOString(),
+          placements: allocatedApplications.map((application) => {
+            const dates = datesByApplicationId.get(application.applicationId);
+            const placementId = placementIdByApplicationId.get(
+              application.applicationId
+            );
+            if (!dates || !placementId) {
+              throw new AppError(
+                'Finalization data is incomplete for an allocated application.',
+                500,
+                'INTERNAL_SERVER_ERROR'
+              );
+            }
+            return {
+              applicationId: application.applicationId,
+              placementId,
+              startDate: dates.startDate,
+              endDate: dates.endDate,
+            };
+          }),
+        });
         const updated = await transaction.placementRun.updateMany({
           where: {
             id: runId,
@@ -572,7 +843,7 @@ export async function finalizePlacementRun(
             status: 'FINALIZED',
             finalizedById,
             finalizedAt,
-            finalizedResults: { placementIds },
+            finalizedResults,
           },
         });
         if (updated.count !== 1) {

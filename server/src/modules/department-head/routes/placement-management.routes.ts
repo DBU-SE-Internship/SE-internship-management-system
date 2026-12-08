@@ -8,19 +8,20 @@ import {
   getPlacementOpportunityHandler,
   getPlacementRunHandler,
   getPlacementStudentHandler,
+  generatePlacementRunHandler,
   listPlacementApplicationsHandler,
   listPlacementOpportunitiesHandler,
   listPlacementRunsHandler,
   listPlacementStudentsHandler,
   listPlacementsHandler,
   reviewPlacementRunHandler,
-  savePlacementRunResultsHandler,
   updatePlacementRunStatusHandler,
 } from '../controllers/placement-management.controller';
 import {
   applicationIdParamSchema,
   capacityIdParamSchema,
   createPlacementRunSchema,
+  finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
   placementIdParamSchema,
   placementListQuerySchema,
@@ -29,7 +30,6 @@ import {
   placementRunListQuerySchema,
   placementStudentListQuerySchema,
   reviewPlacementRunSchema,
-  savePlacementRunResultsSchema,
   studentIdentifierParamSchema,
   updatePlacementRunStatusSchema,
 } from '../validations/placement-management.validation';
@@ -97,13 +97,10 @@ placementManagementRoutes.get(
   validate({ params: placementRunIdParamSchema }),
   getPlacementRunHandler
 );
-placementManagementRoutes.put(
-  '/runs/:runId/results',
-  validate({
-    params: placementRunIdParamSchema,
-    body: savePlacementRunResultsSchema,
-  }),
-  savePlacementRunResultsHandler
+placementManagementRoutes.post(
+  '/runs/:runId/match',
+  validate({ params: placementRunIdParamSchema }),
+  generatePlacementRunHandler
 );
 placementManagementRoutes.patch(
   '/runs/:runId/status',
@@ -123,7 +120,10 @@ placementManagementRoutes.patch(
 );
 placementManagementRoutes.post(
   '/runs/:runId/finalize',
-  validate({ params: placementRunIdParamSchema }),
+  validate({
+    params: placementRunIdParamSchema,
+    body: finalizePlacementRunSchema,
+  }),
   finalizePlacementRunHandler
 );
 

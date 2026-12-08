@@ -8,7 +8,7 @@ export function canUpdatePlacementRunStatus(
   target: 'RUNNING' | 'FAILED'
 ): boolean {
   if (target === 'RUNNING') {
-    return current === 'PENDING';
+    return current === 'PENDING' || current === 'FAILED';
   }
   return current === 'PENDING' || current === 'RUNNING';
 }

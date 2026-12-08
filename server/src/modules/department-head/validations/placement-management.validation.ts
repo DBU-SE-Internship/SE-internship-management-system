@@ -79,44 +79,40 @@ export const createPlacementRunSchema = z.object({
   academicYear: z.string().trim().min(1).max(32),
 });
 
-const provisionalPlacementResultSchema = z
+const placementFinalizationDateSchema = z
   .object({
-    studentUserId: z.string().trim().min(1).max(64),
-    capacityId: z.string().trim().min(1).max(64),
-    applicationId: z.string().trim().min(1).max(64).optional(),
+    applicationId: z.string().trim().min(1).max(64),
     startDate: z.string().datetime(),
     endDate: z.string().datetime(),
-    mentorId: z.string().trim().min(1).max(64).optional(),
-    supervisorId: z.string().trim().min(1).max(64).optional(),
   })
   .refine(
-    (result) => new Date(result.endDate) > new Date(result.startDate),
+    (placement) => new Date(placement.endDate) > new Date(placement.startDate),
     {
       message: 'Placement end date must be after its start date.',
       path: ['endDate'],
     }
   );
 
-export const savePlacementRunResultsSchema = z
+export const finalizePlacementRunSchema = z
   .object({
-    results: z.array(provisionalPlacementResultSchema).max(1000),
+    placements: z.array(placementFinalizationDateSchema).max(1000),
   })
-  .superRefine(({ results }, context) => {
-    const seenStudentIds = new Set<string>();
-    for (const [index, result] of results.entries()) {
-      if (seenStudentIds.has(result.studentUserId)) {
+  .superRefine(({ placements }, context) => {
+    const seenApplicationIds = new Set<string>();
+    for (const [index, placement] of placements.entries()) {
+      if (seenApplicationIds.has(placement.applicationId)) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ['results', index, 'studentUserId'],
-          message: 'A student can appear only once in a placement run.',
+          path: ['placements', index, 'applicationId'],
+          message: 'Each allocated application can be finalized only once.',
         });
       }
-      seenStudentIds.add(result.studentUserId);
+      seenApplicationIds.add(placement.applicationId);
     }
   });
 
 export const updatePlacementRunStatusSchema = z.object({
-  status: z.enum(['RUNNING', 'FAILED']),
+  status: z.literal('FAILED'),
 });
 
 export const reviewPlacementRunSchema = z.object({
@@ -138,8 +134,8 @@ export type PlacementRunListQueryDTO = z.infer<
   typeof placementRunListQuerySchema
 >;
 export type CreatePlacementRunDTO = z.infer<typeof createPlacementRunSchema>;
-export type SavePlacementRunResultsDTO = z.infer<
-  typeof savePlacementRunResultsSchema
+export type FinalizePlacementRunDTO = z.infer<
+  typeof finalizePlacementRunSchema
 >;
 export type UpdatePlacementRunStatusDTO = z.infer<
   typeof updatePlacementRunStatusSchema

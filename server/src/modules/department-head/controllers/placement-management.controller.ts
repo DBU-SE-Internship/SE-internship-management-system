@@ -13,16 +13,17 @@ import {
 import {
   createPlacementRun,
   finalizePlacementRun,
+  generatePlacementRun,
   getPlacementRun,
   listPlacementRuns,
   reviewPlacementRun,
-  savePlacementRunResults,
   updatePlacementRunStatus,
 } from '../services/placement-runs.service';
 import {
   applicationIdParamSchema,
   capacityIdParamSchema,
   createPlacementRunSchema,
+  finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
   placementListQuerySchema,
   placementOpportunityListQuerySchema,
@@ -31,7 +32,6 @@ import {
   placementStudentListQuerySchema,
   placementIdParamSchema,
   reviewPlacementRunSchema,
-  savePlacementRunResultsSchema,
   updatePlacementRunStatusSchema,
   studentIdentifierParamSchema,
 } from '../validations/placement-management.validation';
@@ -190,16 +190,15 @@ export async function getPlacementRunHandler(
   }
 }
 
-export async function savePlacementRunResultsHandler(
+export async function generatePlacementRunHandler(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
     const { runId } = placementRunIdParamSchema.parse(req.params);
-    const dto = savePlacementRunResultsSchema.parse(req.body);
-    const run = await savePlacementRunResults(runId, dto);
-    ApiResponse.success(res, run, 'Provisional placement results saved.');
+    const run = await generatePlacementRun(runId);
+    ApiResponse.success(res, run, 'Provisional placement results generated.');
   } catch (error) {
     next(error);
   }
@@ -242,7 +241,8 @@ export async function finalizePlacementRunHandler(
 ): Promise<void> {
   try {
     const { runId } = placementRunIdParamSchema.parse(req.params);
-    const run = await finalizePlacementRun(runId, req.user!.id);
+    const dto = finalizePlacementRunSchema.parse(req.body);
+    const run = await finalizePlacementRun(runId, req.user!.id, dto);
     ApiResponse.success(res, run, 'Placement run finalized.');
   } catch (error) {
     next(error);

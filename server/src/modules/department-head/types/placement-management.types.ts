@@ -152,14 +152,10 @@ export interface PlacementApplicationDTO {
   updatedAt: string;
 }
 
-export interface ProvisionalPlacementResult {
-  studentUserId: string;
-  capacityId: string;
-  applicationId?: string;
+export interface PlacementFinalizationDate {
+  applicationId: string;
   startDate: string;
   endDate: string;
-  mentorId?: string;
-  supervisorId?: string;
 }
 
 export interface PlacementRunDTO {
@@ -188,6 +184,11 @@ export interface PlacementRunDTO {
   finalizedAt: string | null;
   updatedAt: string;
 }
+
+export type PlacementRunSummaryDTO = Omit<
+  PlacementRunDTO,
+  'provisionalResults' | 'finalizedResults'
+>;
 
 export interface PaginatedResult<T> {
   items: T[];
