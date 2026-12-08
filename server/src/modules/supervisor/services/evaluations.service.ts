@@ -1,4 +1,5 @@
 import { WEIGHTED_EVALUATION_POLICY } from '../domain/evaluation.strategy';
+import { supervisorNotificationEventBus } from '../domain/notifications.events';
 import {
   supervisorEvaluationRepository,
   type ISupervisorEvaluationRepository,
@@ -287,7 +288,26 @@ class SupervisorEvaluationsService {
           submittedAt: new Date(),
         });
 
-        return buildEvaluationDetailDTO(placement, tasks, attendances, submitted);
+        const detail = buildEvaluationDetailDTO(
+          placement,
+          tasks,
+          attendances,
+          submitted
+        );
+
+        supervisorNotificationEventBus.emit({
+          supervisorId,
+          type: 'EVALUATION_SUBMITTED',
+          category: 'EVALUATION',
+          title: 'Final Evaluation Submitted',
+          message: `Submitted final evaluation for ${placement.studentName} (${computed.totalPercentage.toFixed(2)}%).`,
+          actionUrl: `/supervisor/evaluations/${encodeURIComponent(placement.studentId)}`,
+          entityId: placement.id,
+          studentId: placement.studentId,
+          occurredAt: new Date().toISOString(),
+        });
+
+        return detail;
       }
     );
   }

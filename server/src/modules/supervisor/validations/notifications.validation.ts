@@ -1,0 +1,26 @@
+import { z } from 'zod';
+
+export const notificationIdParamsSchema = z.object({
+  notificationId: z
+    .string()
+    .trim()
+    .min(1, 'Notification ID is required')
+    .max(200),
+});
+
+export const listNotificationsQuerySchema = z.object({
+  category: z
+    .enum([
+      'TASK',
+      'ATTENDANCE',
+      'VISIT',
+      'MESSAGE',
+      'EVALUATION',
+      'FINAL_REPORT',
+    ])
+    .optional(),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
+});
