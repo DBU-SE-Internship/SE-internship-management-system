@@ -5,8 +5,11 @@ import {
   evaluateProgressHealth,
   IN_MEMORY_FEEDBACK,
   IN_MEMORY_INFO_REQUESTS,
-  MOCK_REPORTS_BY_STUDENT,
 } from './mentor-progress.store';
+import {
+  getPendingWeeklyReportsCountFromStore,
+  getWeeklyProgressReportsByStudent,
+} from './mentor-reports.service';
 import type {
   AssignedStudentCountDTO,
   MentorDashboardSummaryDTO,
@@ -17,6 +20,7 @@ import type {
   StudentActivityDTO,
   StudentProgressDetailDTO,
   StudentProgressOverviewItemDTO,
+  StudentProgressReportDTO,
   SupervisionVisitDTO,
   SupervisorProgressUpdateDTO,
   VisitSchedulableStudentDTO,
@@ -87,15 +91,8 @@ export async function getAssignedStudentCount(
 export async function getPendingWeeklyReportsCount(
   mentorId: string
 ): Promise<PendingWeeklyReportsCountDTO> {
-  const placements = await prisma.placement.findMany({
-    where: { mentorId },
-    select: { studentId: true },
-  });
-
-  const pendingWeeklyReportsCount = placements.reduce((count, p) => {
-    const reports = MOCK_REPORTS_BY_STUDENT[p.studentId] ?? [];
-    return count + reports.filter((r) => r.status === 'SUBMITTED').length;
-  }, 0);
+  const pendingWeeklyReportsCount =
+    await getPendingWeeklyReportsCountFromStore(mentorId);
 
   return {
     mentorId,
@@ -171,45 +168,48 @@ export async function getMentorDashboardSummary(
   };
 }
 
-function mapPlacementToProgressParts(placement: {
-  id: string;
-  student: { id: string; name: string; identifier: string };
-  company: { name: string };
-  supervisor: { id: string; name: string } | null;
-  supervisorTasks: Array<{
+function mapPlacementToProgressParts(
+  placement: {
     id: string;
-    title: string;
-    projectName: string | null;
-    taskType: string;
-    maxScore: number;
-    status: string;
-    updatedAt: Date;
-    submissions: Array<{
-      submittedAt: Date;
-      status: string;
-      submissionText: string;
-      repositoryUrl: string | null;
-      liveDemoUrl: string | null;
-    }>;
-    evaluation: {
+    student: { id: string; name: string; identifier: string };
+    company: { name: string };
+    supervisor: { id: string; name: string } | null;
+    supervisorTasks: Array<{
       id: string;
-      awardedScore: number;
-      feedback: string;
-      evaluatedAt: Date;
-    } | null;
-  }>;
-  supervisorEvaluations: Array<{
-    id: string;
-    totalAwardedScore: number;
-    totalMaxScore: number;
-    comment: string | null;
-    submittedAt: Date | null;
-    createdAt: Date;
-  }>;
-}): {
+      title: string;
+      projectName: string | null;
+      taskType: string;
+      maxScore: number;
+      status: string;
+      updatedAt: Date;
+      submissions: Array<{
+        submittedAt: Date;
+        status: string;
+        submissionText: string;
+        repositoryUrl: string | null;
+        liveDemoUrl: string | null;
+      }>;
+      evaluation: {
+        id: string;
+        awardedScore: number;
+        feedback: string;
+        evaluatedAt: Date;
+      } | null;
+    }>;
+    supervisorEvaluations: Array<{
+      id: string;
+      totalAwardedScore: number;
+      totalMaxScore: number;
+      comment: string | null;
+      submittedAt: Date | null;
+      createdAt: Date;
+    }>;
+  },
+  studentReports: StudentProgressReportDTO[] = []
+): {
   overview: StudentProgressOverviewItemDTO;
   activities: StudentActivityDTO[];
-  progressReports: ReturnType<typeof MOCK_REPORTS_BY_STUDENT[string]['slice']>;
+  progressReports: StudentProgressReportDTO[];
   supervisorUpdates: SupervisorProgressUpdateDTO[];
 } {
   const supervisorName = placement.supervisor?.name ?? 'Unassigned';
@@ -269,9 +269,9 @@ function mapPlacementToProgressParts(placement: {
       new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
   );
 
-  const progressReports = [
-    ...(MOCK_REPORTS_BY_STUDENT[placement.student.id] ?? []),
-  ].sort((a, b) => b.weekNumber - a.weekNumber);
+  const progressReports = [...studentReports].sort(
+    (a, b) => b.weekNumber - a.weekNumber
+  );
 
   const health = evaluateProgressHealth({
     activities,
@@ -307,27 +307,33 @@ export async function getStudentProgressOverview(
   mentorId: string,
   query: ProgressListQueryDTO = {}
 ): Promise<StudentProgressOverviewItemDTO[]> {
-  const placements = await prisma.placement.findMany({
-    where: { mentorId },
-    include: {
-      student: { select: { id: true, name: true, identifier: true } },
-      company: { select: { name: true } },
-      supervisor: { select: { id: true, name: true } },
-      supervisorTasks: {
-        where: { status: { not: 'CANCELLED' } },
-        include: {
-          submissions: { orderBy: { submittedAt: 'desc' }, take: 1 },
-          evaluation: true,
+  const [placements, reportsByStudent] = await Promise.all([
+    prisma.placement.findMany({
+      where: { mentorId },
+      include: {
+        student: { select: { id: true, name: true, identifier: true } },
+        company: { select: { name: true } },
+        supervisor: { select: { id: true, name: true } },
+        supervisorTasks: {
+          where: { status: { not: 'CANCELLED' } },
+          include: {
+            submissions: { orderBy: { submittedAt: 'desc' }, take: 1 },
+            evaluation: true,
+          },
+        },
+        supervisorEvaluations: {
+          where: { status: 'SUBMITTED' },
         },
       },
-      supervisorEvaluations: {
-        where: { status: 'SUBMITTED' },
-      },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+      orderBy: { createdAt: 'desc' },
+    }),
+    getWeeklyProgressReportsByStudent(mentorId),
+  ]);
 
-  const items = placements.map((p) => mapPlacementToProgressParts(p).overview);
+  const items = placements.map(
+    (p) =>
+      mapPlacementToProgressParts(p, reportsByStudent.get(p.student.id) ?? []).overview
+  );
   const search = query.search?.toLowerCase();
 
   return items.filter((item) => {
@@ -350,24 +356,27 @@ export async function getStudentProgressDetail(
   mentorId: string,
   studentId: string
 ): Promise<StudentProgressDetailDTO> {
-  const placement = await prisma.placement.findFirst({
-    where: { mentorId, studentId },
-    include: {
-      student: { select: { id: true, name: true, identifier: true } },
-      company: { select: { name: true } },
-      supervisor: { select: { id: true, name: true } },
-      supervisorTasks: {
-        where: { status: { not: 'CANCELLED' } },
-        include: {
-          submissions: { orderBy: { submittedAt: 'desc' }, take: 1 },
-          evaluation: true,
+  const [placement, reportsByStudent] = await Promise.all([
+    prisma.placement.findFirst({
+      where: { mentorId, studentId },
+      include: {
+        student: { select: { id: true, name: true, identifier: true } },
+        company: { select: { name: true } },
+        supervisor: { select: { id: true, name: true } },
+        supervisorTasks: {
+          where: { status: { not: 'CANCELLED' } },
+          include: {
+            submissions: { orderBy: { submittedAt: 'desc' }, take: 1 },
+            evaluation: true,
+          },
+        },
+        supervisorEvaluations: {
+          where: { status: 'SUBMITTED' },
         },
       },
-      supervisorEvaluations: {
-        where: { status: 'SUBMITTED' },
-      },
-    },
-  });
+    }),
+    getWeeklyProgressReportsByStudent(mentorId),
+  ]);
 
   if (!placement) {
     throw new AppError(
@@ -377,7 +386,10 @@ export async function getStudentProgressDetail(
     );
   }
 
-  const mapped = mapPlacementToProgressParts(placement);
+  const mapped = mapPlacementToProgressParts(
+    placement,
+    reportsByStudent.get(placement.student.id) ?? []
+  );
   const scopeKey = buildScopeKey(mentorId, studentId);
 
   return {
