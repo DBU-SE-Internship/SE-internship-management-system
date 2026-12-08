@@ -6,11 +6,24 @@ import type {
   CompanyFilterOptions,
   CompanyListResult,
   CompanySearchFilters,
+  ReportStatus,
+  ReportType,
+  ResubmitReportPayload,
   StudentApplicationItem,
+  StudentAssignedTaskItem,
   StudentEligibility,
+  StudentFeedbackSummary,
   StudentPlacementDetails,
+  StudentReportContext,
+  StudentReportItem,
   SubmitApplicationPayload,
+  SubmitReportPayload,
+  SubmitTaskWorkPayload,
+  SupervisorTaskStatus,
+  UploadedReportFileResult,
   UploadedResumeResult,
+  UploadedTaskAttachmentResult,
+  WeeklyLogFieldsPayload,
 } from '../types/student.types';
 
 export const STUDENT_API_ORIGIN = (
@@ -69,11 +82,15 @@ export async function fetchStudentApplications(
   return response.data;
 }
 
-async function uploadStudentAttachment(
-  endpoint: '/student/resumes' | '/student/documents',
+async function uploadStudentAttachment<TResult = UploadedResumeResult>(
+  endpoint:
+    | '/student/resumes'
+    | '/student/documents'
+    | '/student/report-files'
+    | '/supervisor/student/tasks/attachments',
   file: File
-): Promise<UploadedResumeResult> {
-  const response = await apiClient<UploadedResumeResult>(endpoint, {
+): Promise<TResult> {
+  const response = await apiClient<TResult>(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': file.type || 'application/octet-stream',
@@ -121,6 +138,122 @@ export async function withdrawInternshipApplication(
 export async function fetchStudentPlacement(): Promise<StudentPlacementDetails | null> {
   const response = await apiClient<StudentPlacementDetails | null>(
     '/student/placement'
+  );
+  return response.data;
+}
+
+export async function fetchStudentReportContext(): Promise<StudentReportContext> {
+  const response = await apiClient<StudentReportContext>(
+    '/student/reports/context'
+  );
+  return response.data;
+}
+
+export async function uploadStudentReportFile(
+  file: File
+): Promise<UploadedReportFileResult> {
+  return uploadStudentAttachment<UploadedReportFileResult>(
+    '/student/report-files',
+    file
+  );
+}
+
+export async function submitStudentReportRequest(
+  payload: SubmitReportPayload
+): Promise<StudentReportItem> {
+  const response = await apiClient<StudentReportItem>('/student/reports', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+}
+
+export async function fetchStudentReports(filters?: {
+  reportType?: ReportType;
+  status?: ReportStatus;
+}): Promise<StudentReportItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.reportType) params.set('reportType', filters.reportType);
+  if (filters?.status) params.set('status', filters.status);
+  const query = params.toString();
+  const response = await apiClient<StudentReportItem[]>(
+    `/student/reports${query ? `?${query}` : ''}`
+  );
+  return response.data;
+}
+
+export async function resubmitStudentReportRequest(
+  reportId: string,
+  payload: ResubmitReportPayload
+): Promise<StudentReportItem> {
+  const response = await apiClient<StudentReportItem>(
+    `/student/reports/${encodeURIComponent(reportId)}/resubmit`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function downloadWeeklyReportTemplatePdf(
+  payload: WeeklyLogFieldsPayload & {
+    weekNumber?: number;
+    title?: string;
+    summary?: string;
+  }
+): Promise<Blob> {
+  const response = await fetch(
+    `${STUDENT_API_ORIGIN}/api/student/reports/weekly-template-pdf`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error('Unable to generate weekly internship report PDF.');
+  }
+
+  return response.blob();
+}
+
+export async function fetchStudentFeedbackOverview(): Promise<StudentFeedbackSummary> {
+  const response = await apiClient<StudentFeedbackSummary>('/student/feedback');
+  return response.data;
+}
+
+export async function fetchStudentAssignedTasks(
+  status?: SupervisorTaskStatus
+): Promise<StudentAssignedTaskItem[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  const response = await apiClient<StudentAssignedTaskItem[]>(
+    `/supervisor/student/tasks${query}`
+  );
+  return response.data;
+}
+
+export async function uploadStudentTaskAttachment(
+  file: File
+): Promise<UploadedTaskAttachmentResult> {
+  return uploadStudentAttachment<UploadedTaskAttachmentResult>(
+    '/supervisor/student/tasks/attachments',
+    file
+  );
+}
+
+export async function submitStudentTaskWork(
+  taskId: string,
+  payload: SubmitTaskWorkPayload
+): Promise<StudentAssignedTaskItem> {
+  const response = await apiClient<StudentAssignedTaskItem>(
+    `/supervisor/student/tasks/${encodeURIComponent(taskId)}/submissions`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
   );
   return response.data;
 }

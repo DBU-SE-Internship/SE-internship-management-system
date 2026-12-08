@@ -1,19 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../../shared/utils/apiResponse';
-import { AppError } from '../../../shared/utils/AppError';
+import { requireAuthenticatedUser } from '../utils/request-user';
 import {
   getAssignmentLetterForStudent,
   getMyPlacement,
   getStudentPlacementById,
 } from '../services/placement.service';
 import type { PlacementIdParamDTO } from '../validations/placement.validation';
-
-function requireAuthenticatedUser(req: Request) {
-  if (!req.user) {
-    throw new AppError('Authentication required.', 401, 'UNAUTHENTICATED');
-  }
-  return req.user;
-}
 
 export async function getMyPlacementHandler(
   req: Request,

@@ -18,6 +18,17 @@ export {
   getStudentPlacementById,
 } from './services/placement.service';
 export {
+  generateWeeklyReportTemplatePdf,
+  getReportFileForStudent,
+  getStudentFeedbackOverview,
+  getStudentReportById,
+  getStudentReportContext,
+  listStudentReports,
+  resubmitStudentReport,
+  saveUploadedReportFile,
+  submitStudentReport,
+} from './services/report.service';
+export {
   resetStudentStoreForTests,
   seedStudentTestState,
 } from './services/student-store';
@@ -26,10 +37,20 @@ export type {
   AssignedSupervisorDTO,
   AvailableCompanyCapacityDTO,
   CompanyFilterOptionsDTO,
+  FeedbackSourceType,
   PlacementCompanySummaryDTO,
   PlacementStatus,
+  ReportCommentDTO,
+  ReportStatus,
+  ReportType,
+  ReportVersionDTO,
   StudentApplicationDTO,
   StudentEligibilityDTO,
+  StudentFeedbackItemDTO,
+  StudentFeedbackSummaryDTO,
   StudentPlacementDTO,
+  StudentReportContextDTO,
+  StudentReportDTO,
+  UploadedReportFileDTO,
   UploadedResumeDTO,
 } from './types';

@@ -169,3 +169,240 @@ export interface StudentPlacementDetails {
   createdAt: string;
   updatedAt: string;
 }
+
+export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+
+export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
+
+export interface UploadedReportFileResult {
+  fileId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface ReportVersionItem {
+  id: string;
+  reportId: string;
+  versionNumber: number;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  submittedAt: string;
+}
+
+export interface ReportCommentItem {
+  id: string;
+  reportId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentReportItem {
+  id: string;
+  placementId: string;
+  studentId: string;
+  reportType: ReportType;
+  weekNumber: number | null;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  acceptedByMentorName: string | null;
+  acceptedByMentorAt: string | null;
+  mentorSignature: string | null;
+  departmentComments: string | null;
+  status: ReportStatus;
+  currentVersion: number;
+  submittedAt: string;
+  updatedAt: string;
+  versions: ReportVersionItem[];
+  comments: ReportCommentItem[];
+}
+
+export interface StudentReportContext {
+  studentName: string;
+  studentIdentifier: string;
+  department: DepartmentCode;
+  placementId: string | null;
+  placementStatus: PlacementStatus | null;
+  companyName: string | null;
+  mentorName: string | null;
+  supervisorName: string | null;
+  canSubmitReport: boolean;
+}
+
+export interface WeeklyLogFieldsPayload {
+  weekStartDate?: string;
+  weekEndDate?: string;
+  mondayActivity?: string;
+  tuesdayActivity?: string;
+  wednesdayActivity?: string;
+  thursdayActivity?: string;
+  fridayActivity?: string;
+  saturdayActivity?: string;
+  sundayActivity?: string;
+}
+
+export interface SubmitReportPayload extends WeeklyLogFieldsPayload {
+  reportType: ReportType;
+  weekNumber?: number;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName?: string;
+}
+
+export interface ResubmitReportPayload extends WeeklyLogFieldsPayload {
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName?: string;
+}
+
+export type FeedbackSourceType =
+  | 'REPORT_COMMENT'
+  | 'TASK_FEEDBACK'
+  | 'TASK_EVALUATION'
+  | 'SUPERVISION_VISIT'
+  | 'FINAL_EVALUATION'
+  | 'FINAL_REPORT'
+  | 'DIRECT_MESSAGE';
+
+export interface StudentFeedbackItem {
+  id: string;
+  sourceType: FeedbackSourceType;
+  sourceTitle: string;
+  authorId: string | null;
+  authorName: string;
+  authorRole: string;
+  comment: string;
+  ratingOrScore: string | null;
+  relatedEntityId: string | null;
+  createdAt: string;
+}
+
+export interface StudentFeedbackSummary {
+  studentId: string;
+  placementId: string | null;
+  companyName: string | null;
+  mentorName: string | null;
+  mentorEmail: string | null;
+  supervisorName: string | null;
+  supervisorEmail: string | null;
+  items: StudentFeedbackItem[];
+}
+
+export type SupervisorTaskStatus =
+  | 'ASSIGNED'
+  | 'SUBMITTED'
+  | 'REVIEWED'
+  | 'RETURNED'
+  | 'CANCELLED';
+
+export type SupervisorTaskType = 'TASK' | 'PROJECT';
+
+export type SubmissionReviewStatus =
+  | 'PENDING_REVIEW'
+  | 'APPROVED'
+  | 'RETURNED';
+
+export interface UploadedTaskAttachmentResult {
+  id: string;
+  attachmentName: string;
+  attachmentUrl: string;
+  attachmentMimeType: string;
+  attachmentSizeBytes: number;
+}
+
+export interface StudentTaskSubmissionItem {
+  id: string;
+  taskId: string;
+  studentId: string;
+  version: number;
+  submissionText: string;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentMimeType: string | null;
+  attachmentSizeBytes: number | null;
+  repositoryUrl: string | null;
+  liveDemoUrl: string | null;
+  status: SubmissionReviewStatus;
+  supervisorFeedback: string | null;
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  submittedAt: string;
+}
+
+export interface StudentTaskEvaluationItem {
+  id: string;
+  taskId: string;
+  placementId: string;
+  supervisorId: string;
+  studentId: string;
+  awardedScore: number;
+  feedback: string;
+  evaluatedAt: string;
+  updatedAt: string;
+}
+
+export interface StudentAssignedTaskItem {
+  id: string;
+  placementId: string;
+  supervisorId: string;
+  taskType: SupervisorTaskType;
+  projectName: string | null;
+  title: string;
+  instructions: string;
+  maxScore: number;
+  awardedScore: number | null;
+  dueDate: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentMimeType: string | null;
+  attachmentSizeBytes: number | null;
+  status: SupervisorTaskStatus;
+  canSubmit: boolean;
+  submissions: StudentTaskSubmissionItem[];
+  activeEvaluation: StudentTaskEvaluationItem | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmitTaskWorkPayload {
+  submissionText: string;
+  attachmentName?: string;
+  attachmentUrl?: string;
+  attachmentMimeType?: string;
+  attachmentSizeBytes?: number;
+  repositoryUrl?: string;
+  liveDemoUrl?: string;
+}

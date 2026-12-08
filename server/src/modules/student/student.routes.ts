@@ -7,6 +7,7 @@ import {
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import companyApplicationRoutes from './routes/company-application.routes';
 import placementRoutes from './routes/placement.routes';
+import reportRoutes from './routes/report.routes';
 
 const studentRoutes = Router();
 
@@ -21,5 +22,6 @@ studentRoutes.use(
 
 studentRoutes.use(companyApplicationRoutes);
 studentRoutes.use(placementRoutes);
+studentRoutes.use(reportRoutes);
 
 export default studentRoutes;

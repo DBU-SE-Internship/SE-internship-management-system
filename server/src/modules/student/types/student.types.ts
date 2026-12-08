@@ -264,3 +264,126 @@ export interface StudentApplicationDTO {
   createdAt: string;
   updatedAt: string;
 }
+
+export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+
+export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
+
+export interface UploadedReportFileDTO {
+  fileId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface ReportVersionDTO {
+  id: string;
+  reportId: string;
+  versionNumber: number;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  submittedAt: string;
+}
+
+export interface ReportCommentDTO {
+  id: string;
+  reportId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentReportDTO {
+  id: string;
+  placementId: string;
+  studentId: string;
+  reportType: ReportType;
+  weekNumber: number | null;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  acceptedByMentorName: string | null;
+  acceptedByMentorAt: string | null;
+  mentorSignature: string | null;
+  departmentComments: string | null;
+  status: ReportStatus;
+  currentVersion: number;
+  submittedAt: string;
+  updatedAt: string;
+  versions: ReportVersionDTO[];
+  comments: ReportCommentDTO[];
+}
+
+export type FeedbackSourceType =
+  | 'REPORT_COMMENT'
+  | 'TASK_FEEDBACK'
+  | 'TASK_EVALUATION'
+  | 'SUPERVISION_VISIT'
+  | 'FINAL_EVALUATION'
+  | 'FINAL_REPORT'
+  | 'DIRECT_MESSAGE';
+
+export interface StudentFeedbackItemDTO {
+  id: string;
+  sourceType: FeedbackSourceType;
+  sourceTitle: string;
+  authorId: string | null;
+  authorName: string;
+  authorRole: string;
+  comment: string;
+  ratingOrScore: string | null;
+  relatedEntityId: string | null;
+  createdAt: string;
+}
+
+export interface StudentFeedbackSummaryDTO {
+  studentId: string;
+  placementId: string | null;
+  companyName: string | null;
+  mentorName: string | null;
+  mentorEmail: string | null;
+  supervisorName: string | null;
+  supervisorEmail: string | null;
+  items: StudentFeedbackItemDTO[];
+}
+
+export interface StudentReportContextDTO {
+  studentName: string;
+  studentIdentifier: string;
+  department: DepartmentCode;
+  placementId: string | null;
+  placementStatus: PlacementStatus | null;
+  companyName: string | null;
+  mentorName: string | null;
+  supervisorName: string | null;
+  canSubmitReport: boolean;
+}
