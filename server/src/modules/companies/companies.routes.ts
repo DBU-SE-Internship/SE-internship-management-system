@@ -55,6 +55,8 @@ import {
   addPrerequisiteCoursesHandler,
   addTechnicalSkillsHandler,
   authorizeAllocationPolicyHandler,
+  getApprovedCapacityCriteriaHandler,
+  getDepartmentHeadCapacityCriteriaHandler,
   getMyCapacityCriteriaHandler,
   removeCertificationHandler,
   removePrerequisiteCourseHandler,
@@ -403,6 +405,15 @@ router.get(
   listApprovedCapacitiesHandler
 );
 
+router.get(
+  '/approved-capacities/:capacityId/criteria',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.STUDENT, ROLES.DEPARTMENT_HEAD, ROLES.MENTOR]),
+  validate({ params: capacityIdParamsSchema }),
+  getApprovedCapacityCriteriaHandler
+);
+
 // ---------------------------------------------------------------------------
 // Department Head Capacity Review Workflow (#366 — INSIDER Portal)
 // ---------------------------------------------------------------------------
@@ -435,6 +446,15 @@ router.patch(
     body: reviewCapacitySchema,
   }),
   reviewCapacityHandler
+);
+
+router.get(
+  '/capacities/:capacityId/criteria',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({ params: capacityIdParamsSchema }),
+  getDepartmentHeadCapacityCriteriaHandler
 );
 
 router.patch(

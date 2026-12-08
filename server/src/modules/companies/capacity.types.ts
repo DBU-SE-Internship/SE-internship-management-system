@@ -1,3 +1,8 @@
+import type {
+  DepartmentHeadSelectionCriteriaSummary,
+  PublicSelectionCriteriaSummary,
+} from './criteria.types';
+
 export type CapacityStatus =
   | 'DRAFT'
   | 'SUBMITTED'
@@ -46,6 +51,7 @@ export interface CompanyCapacitySummary {
 
 export interface CompanyCapacityDetail extends CompanyCapacitySummary {
   histories: CapacityHistoryEntry[];
+  selectionCriteria?: DepartmentHeadSelectionCriteriaSummary;
 }
 
 export type CapacityNotificationType =
@@ -85,6 +91,7 @@ export interface DepartmentHeadCapacityItem extends CompanyCapacitySummary {
     name: string;
     email: string;
   };
+  selectionCriteria: DepartmentHeadSelectionCriteriaSummary;
 }
 
 export interface ApprovedCapacityOpportunity {
@@ -105,6 +112,7 @@ export interface ApprovedCapacityOpportunity {
     description: string | null;
     companySize: string | null;
   };
+  selectionCriteria: PublicSelectionCriteriaSummary;
 }
 
 export interface CompanyCapacityStatusAndHistory {

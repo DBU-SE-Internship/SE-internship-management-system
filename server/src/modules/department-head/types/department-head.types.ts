@@ -7,6 +7,7 @@ import type {
 } from '@prisma/client';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { UserStatus } from '../../../shared/constants/roles';
+import type { DepartmentHeadSelectionCriteriaSummary } from '../../companies';
 
 export type CompanyStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
 export type CapacityStatus =
@@ -354,6 +355,7 @@ export interface CompanyCapacityDTO {
   duration: string;
   location: string;
   status: CapacityStatus;
+  selectionCriteria?: DepartmentHeadSelectionCriteriaSummary;
   createdAt: string;
   updatedAt: string;
 }

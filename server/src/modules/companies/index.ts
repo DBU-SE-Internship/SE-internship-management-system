@@ -15,7 +15,9 @@ export {
   authorizeAllocationPreferencePolicy,
   configureUniversityCriteriaPolicy,
   getApprovedCapacitySelectionCriteria,
+  getApprovedSelectionCriteriaByCapacityIds,
   getCapacitySelectionCriteriaForDepartmentHead,
+  getDepartmentHeadCriteriaSummariesByCapacityIds,
   getUniversityCriteriaPolicy,
 } from './criteria.service';
 export type {
@@ -24,7 +26,9 @@ export type {
   CapacitySelectionCriteriaDetail,
   CertificationRequirementItemDTO,
   CriteriaHistoryEntryDTO,
+  DepartmentHeadSelectionCriteriaSummary,
   PrerequisiteCourseItemDTO,
+  PublicSelectionCriteriaSummary,
   TechnicalSkillItemDTO,
   WorkModality,
 } from './criteria.types';

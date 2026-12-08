@@ -13,8 +13,10 @@ import type {
   CriteriaChangeSection,
   CriteriaHistoryEntryDTO,
   CriteriaRequirementType,
+  DepartmentHeadSelectionCriteriaSummary,
   PolicyAuthorizationStatus,
   PrerequisiteCourseItemDTO,
+  PublicSelectionCriteriaSummary,
   TechnicalSkillItemDTO,
   WorkModality,
 } from './criteria.types';
@@ -76,11 +78,15 @@ export function getUniversityCriteriaPolicy(): UniversityCriteriaPolicyConfig {
   };
 }
 
-const CRITERIA_INCLUDE = {
+export const CRITERIA_SUMMARY_INCLUDE = {
   selectionCriteria: true,
   technicalSkills: { orderBy: { createdAt: 'asc' as const } },
   certifications: { orderBy: { createdAt: 'asc' as const } },
   prerequisiteCourses: { orderBy: { createdAt: 'asc' as const } },
+};
+
+const CRITERIA_INCLUDE = {
+  ...CRITERIA_SUMMARY_INCLUDE,
   criteriaHistories: {
     orderBy: { createdAt: 'asc' as const },
     include: {
@@ -90,6 +96,10 @@ const CRITERIA_INCLUDE = {
     },
   },
 };
+
+type CapacityWithCriteriaSummaryRecord = Prisma.CompanyCapacityGetPayload<{
+  include: typeof CRITERIA_SUMMARY_INCLUDE;
+}>;
 
 type CapacityWithCriteriaRecord = Prisma.CompanyCapacityGetPayload<{
   include: typeof CRITERIA_INCLUDE;
@@ -106,9 +116,9 @@ function requireRepCompanyId(user: AuthenticatedUser): string {
   return user.companyId;
 }
 
-function mapCriteriaDetail(
-  record: CapacityWithCriteriaRecord
-): CapacitySelectionCriteriaDetail {
+export function mapDepartmentHeadSelectionCriteriaSummary(
+  record: CapacityWithCriteriaSummaryRecord
+): DepartmentHeadSelectionCriteriaSummary {
   const criteria = record.selectionCriteria;
 
   const academicEligibility: AcademicEligibilityDTO = {
@@ -168,6 +178,59 @@ function mapCriteriaDetail(
       updatedAt: course.updatedAt.toISOString(),
     }));
 
+  return {
+    academicEligibility,
+    workModality: (criteria?.workModality as WorkModality | null) ?? null,
+    allocationPreference,
+    technicalSkills,
+    certifications,
+    prerequisiteCourses,
+  };
+}
+
+export function mapApprovedSelectionCriteriaSummary(
+  record: CapacityWithCriteriaSummaryRecord
+): PublicSelectionCriteriaSummary {
+  const criteria = record.selectionCriteria;
+  const approvedReservedFemaleSlots =
+    criteria?.allocationPreferenceType === 'FEMALE_RESERVED_SLOTS' &&
+    criteria.allocationAuthorizationStatus === 'APPROVED'
+      ? criteria.reservedSlotsCount
+      : null;
+
+  return {
+    capacityId: record.id,
+    minimumCgpa: criteria?.minimumCgpa ?? null,
+    gradingScaleMax: criteria?.gradingScaleMax ?? UNIVERSITY_GRADING_SCALE_MAX,
+    academicEligibilityNote: criteria?.academicEligibilityNote ?? null,
+    workModality: (criteria?.workModality as WorkModality | null) ?? null,
+    approvedReservedFemaleSlots,
+    technicalSkills: record.technicalSkills.map((skill) => ({
+      id: skill.id,
+      skillName: skill.skillName,
+      category: skill.category,
+      requirementType: skill.requirementType as CriteriaRequirementType,
+    })),
+    certifications: record.certifications.map((cert) => ({
+      id: cert.id,
+      certificationName: cert.certificationName,
+      issuingOrganization: cert.issuingOrganization,
+      requirementType: cert.requirementType as CriteriaRequirementType,
+    })),
+    prerequisiteCourses: record.prerequisiteCourses.map((course) => ({
+      id: course.id,
+      courseCode: course.courseCode,
+      courseName: course.courseName,
+      requirementType: course.requirementType as CriteriaRequirementType,
+    })),
+  };
+}
+
+function mapCriteriaDetail(
+  record: CapacityWithCriteriaRecord
+): CapacitySelectionCriteriaDetail {
+  const summary = mapDepartmentHeadSelectionCriteriaSummary(record);
+
   const histories: CriteriaHistoryEntryDTO[] = record.criteriaHistories.map(
     (entry) => ({
       id: entry.id,
@@ -192,12 +255,7 @@ function mapCriteriaDetail(
     capacityStatus: record.status as CapacityStatus,
     totalSlots: record.totalSlots,
     isEditable: EDITABLE_STATUSES.has(record.status),
-    academicEligibility,
-    workModality: (criteria?.workModality as WorkModality | null) ?? null,
-    allocationPreference,
-    technicalSkills,
-    certifications,
-    prerequisiteCourses,
+    ...summary,
     histories,
   };
 }
@@ -350,34 +408,35 @@ export async function getCapacitySelectionCriteriaForDepartmentHead(
 }
 
 /**
+ * #384: Batch-load selection criteria summaries for Department Head company/opportunity views.
+ */
+export async function getDepartmentHeadCriteriaSummariesByCapacityIds(
+  capacityIds: string[]
+): Promise<Map<string, DepartmentHeadSelectionCriteriaSummary>> {
+  if (capacityIds.length === 0) {
+    return new Map();
+  }
+
+  const records = await prisma.companyCapacity.findMany({
+    where: { id: { in: capacityIds } },
+    include: CRITERIA_SUMMARY_INCLUDE,
+  });
+
+  return new Map(
+    records.map((record) => [
+      record.id,
+      mapDepartmentHeadSelectionCriteriaSummary(record),
+    ])
+  );
+}
+
+/**
  * #385: Retrieve approved public-safe selection criteria for Student opportunity browsing.
  * Omits internal policy notes/reviewers and full audit history.
  */
-export async function getApprovedCapacitySelectionCriteria(capacityId: string): Promise<{
-  capacityId: string;
-  minimumCgpa: number | null;
-  gradingScaleMax: number;
-  academicEligibilityNote: string | null;
-  workModality: WorkModality | null;
-  technicalSkills: Array<{
-    id: string;
-    skillName: string;
-    category: string | null;
-    requirementType: CriteriaRequirementType;
-  }>;
-  certifications: Array<{
-    id: string;
-    certificationName: string;
-    issuingOrganization: string | null;
-    requirementType: CriteriaRequirementType;
-  }>;
-  prerequisiteCourses: Array<{
-    id: string;
-    courseCode: string | null;
-    courseName: string;
-    requirementType: CriteriaRequirementType;
-  }>;
-} | null> {
+export async function getApprovedCapacitySelectionCriteria(
+  capacityId: string
+): Promise<PublicSelectionCriteriaSummary | null> {
   const now = new Date();
   const capacity = await prisma.companyCapacity.findFirst({
     where: {
@@ -386,50 +445,46 @@ export async function getApprovedCapacitySelectionCriteria(capacityId: string): 
       company: {
         isProfileCompleted: true,
         partnershipStatus: 'ACTIVE',
-        verificationStatus: 'VERIFIED',
         OR: [{ mouEndDate: null }, { mouEndDate: { gt: now } }],
       },
     },
-    include: {
-      selectionCriteria: true,
-      technicalSkills: { orderBy: { createdAt: 'asc' } },
-      certifications: { orderBy: { createdAt: 'asc' } },
-      prerequisiteCourses: { orderBy: { createdAt: 'asc' } },
-    },
+    include: CRITERIA_SUMMARY_INCLUDE,
   });
 
   if (!capacity) {
     return null;
   }
 
-  return {
-    capacityId: capacity.id,
-    minimumCgpa: capacity.selectionCriteria?.minimumCgpa ?? null,
-    gradingScaleMax:
-      capacity.selectionCriteria?.gradingScaleMax ?? UNIVERSITY_GRADING_SCALE_MAX,
-    academicEligibilityNote:
-      capacity.selectionCriteria?.academicEligibilityNote ?? null,
-    workModality:
-      (capacity.selectionCriteria?.workModality as WorkModality | null) ?? null,
-    technicalSkills: capacity.technicalSkills.map((skill) => ({
-      id: skill.id,
-      skillName: skill.skillName,
-      category: skill.category,
-      requirementType: skill.requirementType as CriteriaRequirementType,
-    })),
-    certifications: capacity.certifications.map((cert) => ({
-      id: cert.id,
-      certificationName: cert.certificationName,
-      issuingOrganization: cert.issuingOrganization,
-      requirementType: cert.requirementType as CriteriaRequirementType,
-    })),
-    prerequisiteCourses: capacity.prerequisiteCourses.map((course) => ({
-      id: course.id,
-      courseCode: course.courseCode,
-      courseName: course.courseName,
-      requirementType: course.requirementType as CriteriaRequirementType,
-    })),
-  };
+  return mapApprovedSelectionCriteriaSummary(capacity);
+}
+
+/**
+ * #385: Batch-load public-safe approved selection criteria summaries for Student browsing.
+ */
+export async function getApprovedSelectionCriteriaByCapacityIds(
+  capacityIds: string[]
+): Promise<Map<string, PublicSelectionCriteriaSummary>> {
+  if (capacityIds.length === 0) {
+    return new Map();
+  }
+
+  const now = new Date();
+  const records = await prisma.companyCapacity.findMany({
+    where: {
+      id: { in: capacityIds },
+      status: 'APPROVED',
+      company: {
+        isProfileCompleted: true,
+        partnershipStatus: 'ACTIVE',
+        OR: [{ mouEndDate: null }, { mouEndDate: { gt: now } }],
+      },
+    },
+    include: CRITERIA_SUMMARY_INCLUDE,
+  });
+
+  return new Map(
+    records.map((record) => [record.id, mapApprovedSelectionCriteriaSummary(record)])
+  );
 }
 
 /**

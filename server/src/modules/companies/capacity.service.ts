@@ -4,7 +4,12 @@ import type { PaginationMeta } from '../../shared/types/common.types';
 import type { AuthenticatedUser } from '../../shared/types/express';
 import { AppError } from '../../shared/utils/AppError';
 import { publishCapacityNotification } from './capacity.notifications';
-import { recordCriteriaPreservedOnResubmitInTx } from './criteria.service';
+import {
+  CRITERIA_SUMMARY_INCLUDE,
+  mapApprovedSelectionCriteriaSummary,
+  mapDepartmentHeadSelectionCriteriaSummary,
+  recordCriteriaPreservedOnResubmitInTx,
+} from './criteria.service';
 import type {
   ApprovedCapacityOpportunity,
   CapacityHistoryAction,
@@ -628,6 +633,7 @@ export async function listCapacitiesForDepartmentHeadReview(
         createdBy: {
           select: { id: true, name: true, email: true },
         },
+        ...CRITERIA_SUMMARY_INCLUDE,
       },
     }),
     prisma.companyCapacity.count({ where }),
@@ -640,6 +646,7 @@ export async function listCapacitiesForDepartmentHeadReview(
       ...mapCapacitySummary(record),
       company: record.company,
       createdBy: record.createdBy,
+      selectionCriteria: mapDepartmentHeadSelectionCriteriaSummary(record),
     })),
     pagination: {
       page: query.page,
@@ -667,6 +674,12 @@ export async function reviewCapacityAnnouncement(
       company: {
         select: { id: true, name: true },
       },
+      selectionCriteria: {
+        select: {
+          allocationPreferenceType: true,
+          allocationAuthorizationStatus: true,
+        },
+      },
     },
   });
 
@@ -679,6 +692,18 @@ export async function reviewCapacityAnnouncement(
       `Only SUBMITTED capacity announcements can be reviewed (current status: ${existing.status}).`,
       400,
       'BAD_REQUEST'
+    );
+  }
+
+  if (
+    dto.decision === 'APPROVED' &&
+    existing.selectionCriteria?.allocationPreferenceType === 'FEMALE_RESERVED_SLOTS' &&
+    existing.selectionCriteria.allocationAuthorizationStatus === 'PENDING_APPROVAL'
+  ) {
+    throw new AppError(
+      'Pending gender-related allocation preference must be authorized or rejected before approving this capacity announcement.',
+      409,
+      'CONFLICT'
     );
   }
 
@@ -761,7 +786,6 @@ export async function listApprovedCapacityAnnouncements(
     company: {
       isProfileCompleted: true,
       partnershipStatus: 'ACTIVE',
-      verificationStatus: 'VERIFIED',
       OR: [{ mouEndDate: null }, { mouEndDate: { gt: now } }],
       ...(query.industrySector
         ? { industrySector: { contains: query.industrySector, mode: 'insensitive' } }
@@ -801,6 +825,7 @@ export async function listApprovedCapacityAnnouncements(
             companySize: true,
           },
         },
+        ...CRITERIA_SUMMARY_INCLUDE,
       },
     }),
     prisma.companyCapacity.count({ where }),
@@ -817,6 +842,7 @@ export async function listApprovedCapacityAnnouncements(
       remainingSlots: record.remainingSlots,
       approvedAt: (record.approvedAt ?? record.reviewedAt)?.toISOString() ?? null,
       company: record.company,
+      selectionCriteria: mapApprovedSelectionCriteriaSummary(record),
     })),
     pagination: {
       page: query.page,

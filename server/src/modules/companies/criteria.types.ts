@@ -104,3 +104,40 @@ export interface CapacitySelectionCriteriaDetail {
   prerequisiteCourses: PrerequisiteCourseItemDTO[];
   histories: CriteriaHistoryEntryDTO[];
 }
+
+export interface DepartmentHeadSelectionCriteriaSummary {
+  academicEligibility: AcademicEligibilityDTO;
+  workModality: WorkModality | null;
+  allocationPreference: AllocationPreferenceDTO;
+  technicalSkills: TechnicalSkillItemDTO[];
+  certifications: CertificationRequirementItemDTO[];
+  prerequisiteCourses: PrerequisiteCourseItemDTO[];
+}
+
+export interface PublicSelectionCriteriaSummary {
+  capacityId: string;
+  minimumCgpa: number | null;
+  gradingScaleMax: number;
+  academicEligibilityNote: string | null;
+  workModality: WorkModality | null;
+  approvedReservedFemaleSlots: number | null;
+  technicalSkills: Array<{
+    id: string;
+    skillName: string;
+    category: string | null;
+    requirementType: CriteriaRequirementType;
+  }>;
+  certifications: Array<{
+    id: string;
+    certificationName: string;
+    issuingOrganization: string | null;
+    requirementType: CriteriaRequirementType;
+  }>;
+  prerequisiteCourses: Array<{
+    id: string;
+    courseCode: string | null;
+    courseName: string;
+    requirementType: CriteriaRequirementType;
+  }>;
+}
+

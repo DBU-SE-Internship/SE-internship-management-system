@@ -1,11 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../shared/utils/apiResponse';
+import { AppError } from '../../shared/utils/AppError';
 import type { CapacityIdParamsDTO } from './capacity.validation';
 import {
   addCertificationRequirements,
   addPrerequisiteCourses,
   addTechnicalSkills,
   authorizeAllocationPreferencePolicy,
+  getApprovedCapacitySelectionCriteria,
+  getCapacitySelectionCriteriaForDepartmentHead,
   getMyCapacitySelectionCriteria,
   removeCertificationRequirement,
   removePrerequisiteCourse,
@@ -326,6 +329,49 @@ export async function authorizeAllocationPolicyHandler(
       result.allocationPreference.allocationAuthorizationStatus === 'APPROVED'
         ? 'Allocation preference authorized under university policy'
         : 'Allocation preference request rejected'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDepartmentHeadCapacityCriteriaHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { capacityId } = req.params as unknown as CapacityIdParamsDTO;
+    const result = await getCapacitySelectionCriteriaForDepartmentHead(capacityId);
+    ApiResponse.success(
+      res,
+      result,
+      'Department Head selection criteria retrieved successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getApprovedCapacityCriteriaHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { capacityId } = req.params as unknown as CapacityIdParamsDTO;
+    const result = await getApprovedCapacitySelectionCriteria(capacityId);
+    if (!result) {
+      throw new AppError(
+        'Approved capacity selection criteria not found.',
+        404,
+        'NOT_FOUND'
+      );
+    }
+    ApiResponse.success(
+      res,
+      result,
+      'Approved selection criteria retrieved successfully'
     );
   } catch (error) {
     next(error);
