@@ -99,6 +99,20 @@ import {
   notificationIdParamsSchema,
   placementIdParamsSchema,
 } from './placements.validation';
+import {
+  deactivateMyCompanySupervisorHandler,
+  getMyCompanySupervisorByIdHandler,
+  listMyCompanySupervisorsHandler,
+  reactivateMyCompanySupervisorHandler,
+  registerMyCompanySupervisorHandler,
+  updateMyCompanySupervisorHandler,
+} from './supervisors.controller';
+import {
+  listSupervisorsQuerySchema,
+  registerSupervisorSchema,
+  supervisorIdParamsSchema,
+  updateSupervisorSchema,
+} from './supervisors.validation';
 
 const router = Router();
 
@@ -489,6 +503,73 @@ router.patch(
   requireVerifiedCompanyAccess,
   validate({ params: notificationIdParamsSchema }),
   markCompanyPlacementNotificationReadHandler
+);
+
+// ---------------------------------------------------------------------------
+// Industry Supervisor Management (FR-05 — OUTSIDER Portal)
+// ---------------------------------------------------------------------------
+
+router.post(
+  '/me/supervisors',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ body: registerSupervisorSchema }),
+  registerMyCompanySupervisorHandler
+);
+
+router.get(
+  '/me/supervisors',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: listSupervisorsQuerySchema }),
+  listMyCompanySupervisorsHandler
+);
+
+router.get(
+  '/me/supervisors/:supervisorId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: supervisorIdParamsSchema }),
+  getMyCompanySupervisorByIdHandler
+);
+
+router.patch(
+  '/me/supervisors/:supervisorId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: supervisorIdParamsSchema,
+    body: updateSupervisorSchema,
+  }),
+  updateMyCompanySupervisorHandler
+);
+
+router.patch(
+  '/me/supervisors/:supervisorId/deactivate',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: supervisorIdParamsSchema }),
+  deactivateMyCompanySupervisorHandler
+);
+
+router.patch(
+  '/me/supervisors/:supervisorId/reactivate',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: supervisorIdParamsSchema }),
+  reactivateMyCompanySupervisorHandler
 );
 
 // ---------------------------------------------------------------------------
