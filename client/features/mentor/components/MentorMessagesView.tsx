@@ -152,6 +152,34 @@ export function MentorMessagesView() {
     return () => clearInterval(interval);
   }, []);
 
+  // Silent live sync so messages from Supervisor/Student appear without refresh
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void loadContacts();
+      if (activeConversationId) {
+        void fetchConversationMessages(activeConversationId)
+          .then((msgs) => {
+            setMessages((prev) => {
+              if (
+                prev.length === msgs.length &&
+                prev[prev.length - 1]?.id === msgs[msgs.length - 1]?.id &&
+                prev[prev.length - 1]?.editedAt === msgs[msgs.length - 1]?.editedAt &&
+                prev[prev.length - 1]?.deletedForAllAt ===
+                  msgs[msgs.length - 1]?.deletedForAllAt &&
+                prev[prev.length - 1]?.isRead === msgs[msgs.length - 1]?.isRead
+              ) {
+                return prev;
+              }
+              return msgs;
+            });
+          })
+          .catch(() => undefined);
+      }
+    }, 4_000);
+    return () => clearInterval(interval);
+  }, [activeConversationId, loadContacts]);
+
   useEffect(() => {
     const es = new EventSource(getMentorChatStreamUrl(), { withCredentials: true });
 
@@ -476,12 +504,12 @@ export function MentorMessagesView() {
                 >
                   <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                     {c.peerName.charAt(0).toUpperCase()}
-                    {c.isOnline && (
-                      <span
-                        title="Online"
-                        className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card bg-green-500"
-                      />
-                    )}
+                    <span
+                      title={c.isOnline ? 'Online' : 'Offline'}
+                      className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card ${
+                        c.isOnline ? 'bg-green-500' : 'bg-muted-foreground/40'
+                      }`}
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
@@ -530,9 +558,12 @@ export function MentorMessagesView() {
                 <div className="flex items-center gap-3">
                   <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                     {activeContact.peerName.charAt(0).toUpperCase()}
-                    {activeContact.isOnline && (
-                      <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card bg-green-500" />
-                    )}
+                    <span
+                      title={activeContact.isOnline ? 'Online' : 'Offline'}
+                      className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card ${
+                        activeContact.isOnline ? 'bg-green-500' : 'bg-muted-foreground/40'
+                      }`}
+                    />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -551,10 +582,12 @@ export function MentorMessagesView() {
                       ) : activeContact.isOnline ? (
                         <span className="font-medium text-green-600">online</span>
                       ) : activeContact.lastSeenAt ? (
-                        `last seen ${formatTime(activeContact.lastSeenAt)}`
+                        <span>offline · last seen {formatTime(activeContact.lastSeenAt)}</span>
                       ) : (
-                        `${activeContact.companyName} · ${activeContact.studentNames.join(', ')}`
+                        <span>offline</span>
                       )}
+                      {' · '}
+                      {activeContact.companyName} · {activeContact.studentNames.join(', ')}
                     </p>
                   </div>
                 </div>
