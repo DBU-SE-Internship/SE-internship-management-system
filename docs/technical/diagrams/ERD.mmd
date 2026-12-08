@@ -1,0 +1,57 @@
+erDiagram
+    USERS ||--o{ SESSIONS : "owns"
+    USERS ||--o{ ACCOUNTS : "owns"
+    USERS ||--o{ USERS : "provisions (createdById)"
+
+    USERS {
+        text id PK "cuid()"
+        text name
+        text email UK
+        boolean emailVerified
+        text image
+        timestamp createdAt
+        timestamp updatedAt
+        text identifier UK
+        Role role
+        PortalType portalType
+        UserStatus status
+        text phoneNumber
+        text companyId "indexed, no FK yet"
+        text createdById FK "users.id"
+    }
+
+    SESSIONS {
+        text id PK "cuid()"
+        timestamp expiresAt
+        text token UK
+        timestamp createdAt
+        timestamp updatedAt
+        text ipAddress
+        text userAgent
+        text userId FK "users.id"
+    }
+
+    ACCOUNTS {
+        text id PK "cuid()"
+        text accountId
+        text providerId
+        text userId FK "users.id"
+        text accessToken
+        text refreshToken
+        text idToken
+        timestamp accessTokenExpiresAt
+        timestamp refreshTokenExpiresAt
+        text scope
+        text password
+        timestamp createdAt
+        timestamp updatedAt
+    }
+
+    VERIFICATIONS {
+        text id PK "cuid()"
+        text identifier "indexed, not FK"
+        text value
+        timestamp expiresAt
+        timestamp createdAt
+        timestamp updatedAt
+    }
