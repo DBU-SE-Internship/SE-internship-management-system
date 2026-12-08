@@ -96,6 +96,27 @@ enum PlacementStatus {
   TERMINATED
 }
 
+enum InternshipApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum PlacementRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  FINALIZED
+}
+
+enum PlacementRunReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum StudentMentorAssignmentStatus {
   ACTIVE
   ENDED
@@ -204,6 +225,11 @@ model User {
   studentMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentStudent")
   mentorStudentAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentMentor")
   createdMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentAssigner")
+  internshipApplications   InternshipApplication[]  @relation("InternshipApplicationStudent")
+  reviewedApplications     InternshipApplication[]  @relation("InternshipApplicationReviewer")
+  createdPlacementRuns     PlacementRun[]            @relation("PlacementRunCreator")
+  reviewedPlacementRuns    PlacementRun[]            @relation("PlacementRunReviewer")
+  finalizedPlacementRuns   PlacementRun[]            @relation("PlacementRunFinalizer")
 
   // Supervisor Module Relations
   supervisorProjects            SupervisorProject[]     @relation("SupervisorOwnedProjects")
@@ -405,6 +431,7 @@ model CompanyCapacity {
   approvedById        String?
   approvedBy          User?          @relation("CapacityApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedAt          DateTime?
+  applications        InternshipApplication[]
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
@@ -445,6 +472,8 @@ model Placement {
   supervisorFinalReport SupervisorFinalReport?
   supervisionVisits     SupervisionVisit[]
   conversations         Conversation[]
+  applicationId         String?                 @unique
+  application           InternshipApplication?  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
 
   @@index([studentId])
   @@index([companyId])
@@ -453,6 +482,65 @@ model Placement {
   @@index([status])
   @@index([mentorId, status, academicYear])
   @@map("placements")
+}
+
+model InternshipApplication {
+  id                  String                      @id @default(cuid())
+  studentId           String
+  student             User                        @relation("InternshipApplicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  capacityId          String
+  capacity            CompanyCapacity             @relation(fields: [capacityId], references: [id], onDelete: Restrict)
+  priority            Int
+  preferredPosition   String?
+  preferredLocation   String
+  skills              String[]                    @default([])
+  cgpaSnapshot        Float?
+  resumeUrl           String?
+  resumeFileName      String?
+  previousExperience  String?
+  certificateUrl      String?
+  certificateFileName String?
+  coverNote           String?                     @db.Text
+  status              InternshipApplicationStatus @default(PENDING)
+  reviewedById        String?
+  reviewedBy          User?                       @relation("InternshipApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt          DateTime?
+  reviewNote          String?                     @db.Text
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  placement           Placement?
+
+  @@unique([studentId, capacityId])
+  @@index([studentId, status])
+  @@index([capacityId, status, priority])
+  @@index([reviewedById])
+  @@map("internship_applications")
+}
+
+model PlacementRun {
+  id                 String                   @id @default(cuid())
+  academicYear       String
+  status             PlacementRunStatus       @default(PENDING)
+  createdById        String
+  createdBy          User                     @relation("PlacementRunCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  provisionalResults Json?
+  reviewStatus       PlacementRunReviewStatus @default(PENDING)
+  reviewedById       String?
+  reviewedBy         User?                    @relation("PlacementRunReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt         DateTime?
+  reviewNote         String?                  @db.Text
+  finalizedResults   Json?
+  finalizedById      String?
+  finalizedBy        User?                    @relation("PlacementRunFinalizer", fields: [finalizedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime                 @default(now())
+  completedAt        DateTime?
+  finalizedAt        DateTime?
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([academicYear, status])
+  @@index([reviewStatus])
+  @@index([createdById, createdAt])
+  @@map("placement_runs")
 }
 
 model SupervisorProject {

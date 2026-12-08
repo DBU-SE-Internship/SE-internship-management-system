@@ -6,12 +6,22 @@ import {
 } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
+import {
+  getFlaggedAttendanceForDepartmentHeadHandler,
+  getMentorStudentProgressHandler,
+} from './controllers/attendance.controller';
+import { downloadSupervisorChatAttachmentHandler } from './controllers/messages.controller';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
+import attendanceRoutes from './routes/attendance.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import evaluationsRoutes from './routes/evaluations.routes';
+import messagesRoutes from './routes/messages.routes';
 import studentTasksRoutes from './routes/student-tasks.routes';
 import studentsRoutes from './routes/students.routes';
 import tasksRoutes from './routes/tasks.routes';
+import visitsRoutes from './routes/visits.routes';
+import { chatAttachmentParamsSchema } from './validations/messages.validation';
+import { studentIdParamsSchema } from './validations/students.validation';
 import { attachmentIdParamsSchema } from './validations/tasks.validation';
 
 const supervisorRoutes = Router();
@@ -33,12 +43,37 @@ supervisorRoutes.get(
   downloadTaskAttachmentHandler
 );
 
+// Download supervisor-mentor chat attachments
+supervisorRoutes.get(
+  '/messages/attachments/:fileName',
+  requireRole([ROLES.SUPERVISOR, ROLES.MENTOR]),
+  validate({ params: chatAttachmentParamsSchema }),
+  downloadSupervisorChatAttachmentHandler
+);
+
 // FR-3.5 (#120, #121): Student-facing supervisor task retrieval & submissions
 supervisorRoutes.use(
   '/student',
   requirePortal(PORTAL_TYPES.INSIDER),
   requireRole([ROLES.STUDENT]),
   studentTasksRoutes
+);
+
+// FR-7.1 & FR-5.5 (#156): Academic Advisor read-only workplace progress & attendance
+supervisorRoutes.get(
+  '/mentor/students/:studentId/progress',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.MENTOR]),
+  validate({ params: studentIdParamsSchema }),
+  getMentorStudentProgressHandler
+);
+
+// FR-5.4 (#154): Department Head flagged 5-day ABSENT students list
+supervisorRoutes.get(
+  '/department-head/attendance/flagged',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  getFlaggedAttendanceForDepartmentHeadHandler
 );
 
 // Workplace Supervisor portal routes
@@ -50,6 +85,9 @@ supervisorPortalRoutes.use('/dashboard', dashboardRoutes);
 supervisorPortalRoutes.use('/students', studentsRoutes);
 supervisorPortalRoutes.use('/tasks', tasksRoutes);
 supervisorPortalRoutes.use('/evaluations', evaluationsRoutes);
+supervisorPortalRoutes.use('/attendance', attendanceRoutes);
+supervisorPortalRoutes.use('/visits', visitsRoutes);
+supervisorPortalRoutes.use('/messages', messagesRoutes);
 
 supervisorRoutes.use('/', supervisorPortalRoutes);
 

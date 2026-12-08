@@ -175,7 +175,11 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
               Supervision Visits
             </Link>
             <Link
-              href="/supervisor/messages"
+              href={
+                academicAdvisor
+                  ? `/supervisor/messages?mentorId=${encodeURIComponent(academicAdvisor.id)}`
+                  : '/supervisor/messages'
+              }
               className={buttonVariants({ variant: 'primary', size: 'sm' })}
             >
               Message Advisor
