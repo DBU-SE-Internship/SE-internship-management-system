@@ -106,6 +106,102 @@ export interface DirectMessage {
   createdAt: string;
 }
 
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+
+export interface AttendanceRecord {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorId: string;
+  supervisorName: string;
+  date: string;
+  status: AttendanceStatus;
+  remark: string | null;
+}
+
+export interface AttendancePeriodSummary {
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  total: number;
+  attendanceRate: number;
+}
+
+export interface StudentAttendanceSummary {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorId: string | null;
+  supervisorName: string;
+  weekly: AttendancePeriodSummary;
+  monthly: AttendancePeriodSummary;
+  warningReasons: string[];
+}
+
+export interface MentorAttendanceOverview {
+  records: AttendanceRecord[];
+  summaries: StudentAttendanceSummary[];
+  warningsCount: number;
+}
+
+export type ReportCategory = 'WEEKLY' | 'MIDTERM' | 'FINAL';
+
+export type ReportReviewStatus =
+  | 'SUBMITTED'
+  | 'REVISION_REQUESTED'
+  | 'APPROVED'
+  | 'SUBMITTED_TO_DEPARTMENT';
+
+export interface ReportComment {
+  id: string;
+  authorName: string;
+  comment: string;
+  action:
+    | 'COMMENT'
+    | 'APPROVED'
+    | 'REVISION_REQUESTED'
+    | 'REOPENED'
+    | 'SIGNED'
+    | 'SUBMITTED_TO_DEPARTMENT';
+  createdAt: string;
+}
+
+export interface ReportDigitalSignature {
+  signedByName: string;
+  signedByIdentifier: string;
+  signedAt: string;
+}
+
+export interface MentorReport {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  category: ReportCategory;
+  weekNumber: number | null;
+  dateFrom: string | null;
+  dateTo: string | null;
+  title: string;
+  abstract: string;
+  activitiesSummary: string | null;
+  challenges: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  status: ReportReviewStatus;
+  submittedAt: string;
+  reviewedAt: string | null;
+  comments: ReportComment[];
+  digitalSignature: ReportDigitalSignature | null;
+  submittedToDepartmentAt: string | null;
+}
+
 export interface MentorDashboardSummary {
   mentorId: string;
   assignedStudentsCount: number;

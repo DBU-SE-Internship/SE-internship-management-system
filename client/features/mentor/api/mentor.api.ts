@@ -3,6 +3,7 @@ import { apiClient } from '@/lib/api-client';
 const MENTOR_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 import type {
+  AttendanceStatus,
   ChatContactConversation,
   ChatUploadedAttachment,
   CompleteSupervisionVisitPayload,
@@ -10,11 +11,15 @@ import type {
   CreateProgressFeedbackPayload,
   CreateSupervisionVisitPayload,
   DirectMessage,
+  MentorAttendanceOverview,
   MentorDashboardSummary,
   MentorProgressFeedback,
+  MentorReport,
   NextSupervisionVisit,
   ProgressFilterStatus,
   ProgressInfoRequest,
+  ReportCategory,
+  ReportReviewStatus,
   StudentProgressDetail,
   StudentProgressOverviewItem,
   SupervisionVisit,
@@ -311,4 +316,88 @@ export async function uploadChatAttachment(
     throw new Error(json.message ?? 'Failed to upload attachment.');
   }
   return json.data;
+}
+
+export async function fetchMentorAttendance(params?: {
+  studentId?: string;
+  status?: 'ALL' | AttendanceStatus;
+  dateFrom?: string;
+  dateTo?: string;
+}): Promise<MentorAttendanceOverview> {
+  const query = new URLSearchParams();
+  if (params?.studentId) query.set('studentId', params.studentId);
+  if (params?.status && params.status !== 'ALL') query.set('status', params.status);
+  if (params?.dateFrom) query.set('dateFrom', params.dateFrom);
+  if (params?.dateTo) query.set('dateTo', params.dateTo);
+  const qs = query.toString();
+  const response = await apiClient<MentorAttendanceOverview>(
+    qs ? `/mentor/attendance?${qs}` : '/mentor/attendance'
+  );
+  return response.data;
+}
+
+export function resolveReportPdfUrl(reportId: string): string {
+  return `${MENTOR_API_BASE_URL}/mentor/reports/${encodeURIComponent(reportId)}/pdf`;
+}
+
+export async function fetchMentorReports(params?: {
+  category?: 'ALL' | ReportCategory;
+  status?: 'ALL' | ReportReviewStatus;
+  studentId?: string;
+}): Promise<MentorReport[]> {
+  const query = new URLSearchParams();
+  if (params?.category && params.category !== 'ALL') {
+    query.set('category', params.category);
+  }
+  if (params?.status && params.status !== 'ALL') {
+    query.set('status', params.status);
+  }
+  if (params?.studentId) query.set('studentId', params.studentId);
+  const qs = query.toString();
+  const response = await apiClient<MentorReport[]>(
+    qs ? `/mentor/reports?${qs}` : '/mentor/reports'
+  );
+  return response.data;
+}
+
+export async function addMentorReportComment(
+  reportId: string,
+  comment: string
+): Promise<MentorReport> {
+  const response = await apiClient<MentorReport>(
+    `/mentor/reports/${encodeURIComponent(reportId)}/comments`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ comment }),
+    }
+  );
+  return response.data;
+}
+
+export async function reviewMentorReport(
+  reportId: string,
+  payload: { action: 'APPROVE' | 'REQUEST_REVISION' | 'REOPEN'; comment?: string }
+): Promise<MentorReport> {
+  const response = await apiClient<MentorReport>(
+    `/mentor/reports/${encodeURIComponent(reportId)}/review`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function signOrSubmitFinalMentorReport(
+  reportId: string,
+  payload: { action: 'SIGN' | 'SUBMIT_TO_DEPARTMENT'; signatureName?: string }
+): Promise<MentorReport> {
+  const response = await apiClient<MentorReport>(
+    `/mentor/reports/${encodeURIComponent(reportId)}/final-action`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
 }

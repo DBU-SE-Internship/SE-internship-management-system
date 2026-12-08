@@ -18,22 +18,30 @@ import {
   uploadChatAttachmentHandler,
 } from './mentor-chat.controller';
 import {
+  addReportCommentHandler,
   completeSupervisionVisitHandler,
   createSupervisionVisitHandler,
+  downloadReportPdfHandler,
+  finalReportActionHandler,
   getAssignedStudentCountHandler,
   getDashboardSummaryHandler,
+  getMentorAttendanceOverviewHandler,
   getNextSupervisionVisitHandler,
   getPendingWeeklyReportsCountHandler,
   getStudentProgressDetailHandler,
   getStudentProgressOverviewHandler,
   getUpcomingSupervisionVisitsHandler,
   getVisitSchedulableStudentsHandler,
+  listMentorReportsHandler,
   listSupervisionVisitsHandler,
   requestAdditionalProgressInfoHandler,
+  reviewMentorReportHandler,
   submitProgressFeedbackHandler,
   updateSupervisionVisitHandler,
 } from './mentor.controller';
 import {
+  addReportCommentSchema,
+  attendanceQuerySchema,
   completeSupervisionVisitSchema,
   conversationIdParamSchema,
   createInfoRequestSchema,
@@ -41,10 +49,14 @@ import {
   createSupervisionVisitSchema,
   deleteMessageSchema,
   editMessageSchema,
+  finalReportActionSchema,
   forwardMessageSchema,
   messageIdParamSchema,
   openConversationSchema,
   progressListQuerySchema,
+  reportIdParamSchema,
+  reportsListQuerySchema,
+  reviewReportSchema,
   sendMessageSchema,
   studentIdParamSchema,
   typingIndicatorSchema,
@@ -174,5 +186,39 @@ mentorRoutes.post(
   uploadChatAttachmentHandler
 );
 mentorRoutes.get('/messages/attachments/:fileName', downloadChatAttachmentHandler);
+
+// Attendance Monitoring (FR-5: FR-5.1 - FR-5.5)
+mentorRoutes.get(
+  '/attendance',
+  validate({ query: attendanceQuerySchema }),
+  getMentorAttendanceOverviewHandler
+);
+
+// Report Management (FR-4: FR-4.1 - FR-4.8)
+mentorRoutes.get(
+  '/reports',
+  validate({ query: reportsListQuerySchema }),
+  listMentorReportsHandler
+);
+mentorRoutes.post(
+  '/reports/:reportId/comments',
+  validate({ params: reportIdParamSchema, body: addReportCommentSchema }),
+  addReportCommentHandler
+);
+mentorRoutes.patch(
+  '/reports/:reportId/review',
+  validate({ params: reportIdParamSchema, body: reviewReportSchema }),
+  reviewMentorReportHandler
+);
+mentorRoutes.patch(
+  '/reports/:reportId/final-action',
+  validate({ params: reportIdParamSchema, body: finalReportActionSchema }),
+  finalReportActionHandler
+);
+mentorRoutes.get(
+  '/reports/:reportId/pdf',
+  validate({ params: reportIdParamSchema }),
+  downloadReportPdfHandler
+);
 
 export default mentorRoutes;
