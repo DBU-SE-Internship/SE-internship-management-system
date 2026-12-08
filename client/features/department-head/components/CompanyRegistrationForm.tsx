@@ -46,11 +46,14 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
       specificAddress: '',
       website: '',
       companyEmail: '',
+      mouReferenceNumber: '',
       repFirstName: '',
       repMiddleName: '',
       repLastName: '',
       repEmail: '',
       repPhoneNumber: '',
+      repJobTitle: '',
+      repDepartment: '',
     },
   });
 
@@ -66,11 +69,14 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
         specificAddress: values.specificAddress,
         website: values.website || undefined,
         companyEmail: values.companyEmail ? values.companyEmail.toLowerCase() : undefined,
+        mouReferenceNumber: values.mouReferenceNumber || undefined,
         repFirstName: values.repFirstName,
         repMiddleName: values.repMiddleName,
         repLastName: values.repLastName,
         repEmail: values.repEmail.toLowerCase(),
         repPhoneNumber: values.repPhoneNumber || undefined,
+        repJobTitle: values.repJobTitle || undefined,
+        repDepartment: values.repDepartment || undefined,
       });
       const payload: RegistrationSuccessPayload = { stakeholderType: 'COMPANY', result };
       if (registerMore) {
@@ -84,11 +90,14 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
           specificAddress: '',
           website: '',
           companyEmail: '',
+          mouReferenceNumber: '',
           repFirstName: '',
           repMiddleName: '',
           repLastName: '',
           repEmail: '',
           repPhoneNumber: '',
+          repJobTitle: '',
+          repDepartment: '',
         });
         setFocus('companyName');
       } else {
@@ -195,8 +204,8 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
           <Input
             label="MoU Reference Number"
             placeholder="e.g. DBU-SE-MOU-2026-01 (optional)"
-            value={form.mouReferenceNumber ?? ''}
-            onChange={(e) => handleChange('mouReferenceNumber', e.target.value)}
+            error={errors.mouReferenceNumber?.message}
+            {...register('mouReferenceNumber')}
           />
         </div>
       </div>
@@ -244,14 +253,14 @@ export function CompanyRegistrationForm({ onSuccess }: CompanyRegistrationFormPr
           <Input
             label="Job Title"
             placeholder="e.g. HR Manager (optional)"
-            value={form.repJobTitle ?? ''}
-            onChange={(e) => handleChange('repJobTitle', e.target.value)}
+            error={errors.repJobTitle?.message}
+            {...register('repJobTitle')}
           />
           <Input
             label="Department / Unit"
             placeholder="e.g. Software Engineering (optional)"
-            value={form.repDepartment ?? ''}
-            onChange={(e) => handleChange('repDepartment', e.target.value)}
+            error={errors.repDepartment?.message}
+            {...register('repDepartment')}
           />
         </div>
       </div>
