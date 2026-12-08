@@ -14,12 +14,16 @@ import type {
   StudentEligibility,
   StudentFeedbackSummary,
   StudentPlacementDetails,
+  StudentPlacementTaskItem,
   StudentReportContext,
   StudentReportItem,
+  StudentTaskStatus,
+  StudentTaskType,
   SubmitApplicationPayload,
   SubmitReportPayload,
   SubmitTaskWorkPayload,
   SupervisorTaskStatus,
+  UpdateStudentTaskProgressPayload,
   UploadedReportFileResult,
   UploadedResumeResult,
   UploadedTaskAttachmentResult,
@@ -252,6 +256,34 @@ export async function submitStudentTaskWork(
     `/supervisor/student/tasks/${encodeURIComponent(taskId)}/submissions`,
     {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function fetchStudentPlacementTasks(filters?: {
+  taskType?: StudentTaskType;
+  status?: StudentTaskStatus;
+}): Promise<StudentPlacementTaskItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.taskType) params.set('taskType', filters.taskType);
+  if (filters?.status) params.set('status', filters.status);
+  const query = params.toString();
+  const response = await apiClient<StudentPlacementTaskItem[]>(
+    `/student/tasks${query ? `?${query}` : ''}`
+  );
+  return response.data;
+}
+
+export async function updateStudentPlacementTaskProgress(
+  taskId: string,
+  payload: UpdateStudentTaskProgressPayload
+): Promise<StudentPlacementTaskItem> {
+  const response = await apiClient<StudentPlacementTaskItem>(
+    `/student/tasks/${encodeURIComponent(taskId)}/progress`,
+    {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }
   );

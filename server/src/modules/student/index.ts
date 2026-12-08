@@ -29,6 +29,11 @@ export {
   submitStudentReport,
 } from './services/report.service';
 export {
+  getStudentTaskById,
+  listStudentTasks,
+  updateStudentTaskProgress,
+} from './services/student-task.service';
+export {
   resetStudentStoreForTests,
   seedStudentTestState,
 } from './services/student-store';
@@ -45,12 +50,15 @@ export type {
   ReportType,
   ReportVersionDTO,
   StudentApplicationDTO,
+  StudentAssignedTaskDTO,
   StudentEligibilityDTO,
   StudentFeedbackItemDTO,
   StudentFeedbackSummaryDTO,
   StudentPlacementDTO,
   StudentReportContextDTO,
   StudentReportDTO,
+  StudentTaskStatus,
+  StudentTaskType,
   UploadedReportFileDTO,
   UploadedResumeDTO,
 } from './types';

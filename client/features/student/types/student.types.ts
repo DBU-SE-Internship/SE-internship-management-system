@@ -406,3 +406,39 @@ export interface SubmitTaskWorkPayload {
   repositoryUrl?: string;
   liveDemoUrl?: string;
 }
+
+export type StudentTaskType = 'WORKPLACE' | 'ACADEMIC_REVIEW';
+
+export type StudentTaskStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'SUBMITTED'
+  | 'COMPLETED';
+
+export interface StudentPlacementTaskItem {
+  id: string;
+  placementId: string;
+  studentId: string;
+  assignedById: string;
+  assignedByName: string;
+  assignedByRole: string;
+  taskType: StudentTaskType;
+  title: string;
+  description: string;
+  dueDate: string | null;
+  status: StudentTaskStatus;
+  requiresArtifact: boolean;
+  studentNote: string | null;
+  attachmentUrl: string | null;
+  startedAt: string | null;
+  submittedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateStudentTaskProgressPayload {
+  status: StudentTaskStatus;
+  studentNote?: string;
+  attachmentUrl?: string;
+}

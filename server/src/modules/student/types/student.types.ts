@@ -387,3 +387,33 @@ export interface StudentReportContextDTO {
   supervisorName: string | null;
   canSubmitReport: boolean;
 }
+
+export type StudentTaskType = 'WORKPLACE' | 'ACADEMIC_REVIEW';
+
+export type StudentTaskStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'SUBMITTED'
+  | 'COMPLETED';
+
+export interface StudentAssignedTaskDTO {
+  id: string;
+  placementId: string;
+  studentId: string;
+  assignedById: string;
+  assignedByName: string;
+  assignedByRole: string;
+  taskType: StudentTaskType;
+  title: string;
+  description: string;
+  dueDate: string | null;
+  status: StudentTaskStatus;
+  requiresArtifact: boolean;
+  studentNote: string | null;
+  attachmentUrl: string | null;
+  startedAt: string | null;
+  submittedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

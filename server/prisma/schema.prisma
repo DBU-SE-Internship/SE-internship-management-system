@@ -171,6 +171,18 @@ enum ReportStatus {
   APPROVED
 }
 
+enum TaskType {
+  WORKPLACE
+  ACADEMIC_REVIEW
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  SUBMITTED
+  COMPLETED
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -244,6 +256,8 @@ model User {
   reports                       Report[]                @relation("StudentReports")
   reportComments                ReportComment[]         @relation("AuthoredReportComments")
   reportFiles                   ReportFile[]            @relation("StudentReportFiles")
+  studentTasks                  Task[]                  @relation("StudentAssignedTasks")
+  createdTasks                  Task[]                  @relation("AssignedTasksCreator")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -461,6 +475,7 @@ model Placement {
   supervisionVisits     SupervisionVisit[]
   conversations         Conversation[]
   reports               Report[]
+  tasks                 Task[]
 
   @@index([studentId])
   @@index([companyId])
@@ -937,4 +952,37 @@ model ReportFile {
 
   @@index([studentId])
   @@map("report_files")
+}
+
+// -----------------------------------------------------------------------------
+// UNIFIED STUDENT ASSIGNED TASKS (WORKPLACE & ACADEMIC REVIEW - #235)
+// -----------------------------------------------------------------------------
+
+model Task {
+  id               String     @id @default(cuid())
+  placementId      String
+  studentId        String
+  assignedById     String
+  taskType         TaskType
+  title            String
+  description      String     @db.Text
+  dueDate          DateTime?
+  status           TaskStatus @default(PENDING)
+  requiresArtifact Boolean    @default(false)
+  studentNote      String?    @db.Text
+  attachmentUrl    String?
+  startedAt        DateTime?
+  submittedAt      DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student    User      @relation("StudentAssignedTasks", fields: [studentId], references: [id], onDelete: Restrict)
+  assignedBy User      @relation("AssignedTasksCreator", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([placementId, status])
+  @@index([studentId, taskType, status])
+  @@index([assignedById])
+  @@map("tasks")
 }
