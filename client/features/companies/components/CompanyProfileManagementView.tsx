@@ -222,16 +222,9 @@ export function CompanyProfileManagementView({
     }
 
     try {
-      const updated = await onUpdate(dto);
+      await onUpdate(dto);
       setIsEditing(false);
-      const triggeredReverification =
-        profile.verificationStatus === 'VERIFIED' &&
-        updated.verificationStatus === 'PENDING_VERIFICATION';
-      setSuccessMessage(
-        triggeredReverification
-          ? 'Profile updated. Because core company identity fields changed, your profile has been queued for Department Head re-verification.'
-          : 'Company profile updated successfully.'
-      );
+      setSuccessMessage('Company profile updated successfully.');
     } catch (err: unknown) {
       const message =
         err instanceof Error
@@ -411,14 +404,6 @@ export function CompanyProfileManagementView({
         </div>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
-          {profile.verificationStatus === 'VERIFIED' && (
-            <Alert variant="warning" title="Re-verification policy">
-              Updating core legal details (Company name, TIN / registration number, or
-              Industry sector) resets verification status to{' '}
-              <strong>Pending verification</strong> until reviewed by the Department Head.
-            </Alert>
-          )}
-
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Company name"

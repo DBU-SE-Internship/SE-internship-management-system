@@ -166,7 +166,7 @@ export function CompanyProfileCompletionForm({
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Review the details registered by the Department Head and provide any missing
-            required information to submit your company for verification.
+            required information to activate your company profile.
           </p>
         </div>
         <Badge variant="warning">Profile incomplete</Badge>
@@ -174,12 +174,6 @@ export function CompanyProfileCompletionForm({
 
       <div className="px-6 py-6">
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
-          <Alert variant="info" title="Verification policy">
-            Completing your company profile submits it for Department Head review.
-            Internship management features remain locked until both your profile and
-            university partnership are verified.
-          </Alert>
-
           {serverError && (
             <Alert variant="error" title="Could not save profile">
               {serverError}

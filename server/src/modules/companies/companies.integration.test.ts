@@ -398,7 +398,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(resendAfterRes.status, 400);
   });
 
-  it('returns onboarding status requiring profile completion and verification after activation (#350)', async () => {
+  it('returns onboarding status requiring profile completion after activation (#350)', async () => {
     const res = await fetch(`${baseUrl}/api/companies/me/onboarding-status`, {
       headers: { Cookie: secondRepCookie },
     });
@@ -426,7 +426,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(body.data.verificationStatus, 'UNVERIFIED');
     assert.equal(body.data.canAccessInternshipFeatures, false);
     assert.equal(body.data.nextRequiredStep, 'COMPLETE_PROFILE');
-    assert.ok(body.data.blockingReasons.length >= 2);
+    assert.ok(body.data.blockingReasons.length >= 1);
   });
 
   it('blocks internship access and profile updates before profile completion (#353, #355)', async () => {
@@ -448,7 +448,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(prematurePatchRes.status, 400);
   });
 
-  it('completes company profile via POST /api/companies/me/complete-profile without auto-verifying (#351)', async () => {
+  it('completes company profile via POST /api/companies/me/complete-profile and unlocks internship access (#351, #355)', async () => {
     const invalidRes = await fetch(`${baseUrl}/api/companies/me/complete-profile`, {
       method: 'POST',
       headers: {
@@ -507,7 +507,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(completeRes.status, 200);
     assert.equal(completeBody.success, true);
     assert.equal(completeBody.data.isProfileCompleted, true);
-    assert.equal(completeBody.data.verificationStatus, 'PENDING_VERIFICATION');
+    assert.equal(completeBody.data.verificationStatus, 'VERIFIED');
     assert.equal(completeBody.data.website, 'https://testcompany347.et');
     assert.equal(completeBody.data.representative.jobTitle, 'VP of Engineering');
 
@@ -535,14 +535,20 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     );
     assert.equal(duplicateCompleteRes.status, 409);
 
-    // Internship access must STILL be blocked until university verification
-    const stillLockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+    // Internship access unlocks immediately once profile is completed and partnership is active
+    const unlockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
       headers: { Cookie: secondRepCookie },
     });
-    assert.equal(stillLockedRes.status, 403);
+    const unlockedBody = (await unlockedRes.json()) as {
+      success: boolean;
+      data: { eligible: boolean; companyId: string };
+    };
+    assert.equal(unlockedRes.status, 200);
+    assert.equal(unlockedBody.data.eligible, true);
+    assert.equal(unlockedBody.data.companyId, createdCompanyId);
   });
 
-  it('retrieves own company profile, verification status, and enforces cross-company isolation (#352, #354, #355)', async () => {
+  it('retrieves own company profile, partnership status, and enforces cross-company isolation (#352, #354, #355)', async () => {
     const meRes = await fetch(`${baseUrl}/api/companies/me`, {
       headers: { Cookie: secondRepCookie },
     });
@@ -568,8 +574,8 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     };
     assert.equal(statusRes.status, 200);
     assert.equal(statusBody.data.isProfileCompleted, true);
-    assert.equal(statusBody.data.verificationStatus, 'PENDING_VERIFICATION');
-    assert.equal(statusBody.data.canAccessInternshipFeatures, false);
+    assert.equal(statusBody.data.verificationStatus, 'VERIFIED');
+    assert.equal(statusBody.data.canAccessInternshipFeatures, true);
     assert.ok(
       statusBody.data.recentAuditLogs.some((log) => log.action === 'PROFILE_COMPLETED')
     );
@@ -584,7 +590,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(crossCompanyRes.status, 403);
   });
 
-  it('allows Department Head to verify company and unlocks internship access (#348, #355)', async () => {
+  it('allows Department Head to suspend and restore company partnership governance (#348, #355)', async () => {
     const forbiddenRes = await fetch(
       `${baseUrl}/api/companies/${createdCompanyId}/partnership`,
       {
@@ -593,10 +599,31 @@ describe('Companies Module — #347, #348, #349, #350', () => {
           'Content-Type': 'application/json',
           Cookie: secondRepCookie,
         },
-        body: JSON.stringify({ verificationStatus: 'VERIFIED' }),
+        body: JSON.stringify({ partnershipStatus: 'SUSPENDED' }),
       }
     );
     assert.equal(forbiddenRes.status, 403);
+
+    const suspendRes = await fetch(
+      `${baseUrl}/api/companies/${createdCompanyId}/partnership`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: dhCookie,
+        },
+        body: JSON.stringify({
+          partnershipStatus: 'SUSPENDED',
+          verificationNote: 'Temporary suspension check.',
+        }),
+      }
+    );
+    assert.equal(suspendRes.status, 200);
+
+    const suspendedAccessRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+      headers: { Cookie: secondRepCookie },
+    });
+    assert.equal(suspendedAccessRes.status, 403);
 
     const dhRes = await fetch(
       `${baseUrl}/api/companies/${createdCompanyId}/partnership`,
@@ -608,8 +635,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
         },
         body: JSON.stringify({
           partnershipStatus: 'ACTIVE',
-          verificationStatus: 'VERIFIED',
-          verificationNote: 'MoU and company credentials verified.',
+          verificationNote: 'MoU and active partnership confirmed.',
           mouStartDate: '2026-01-01T00:00:00.000Z',
           mouEndDate: '2028-01-01T00:00:00.000Z',
         }),
@@ -621,18 +647,17 @@ describe('Companies Module — #347, #348, #349, #350', () => {
       data: { verificationStatus: string; partnershipStatus: string };
     };
     assert.equal(dhRes.status, 200);
-    assert.equal(dhBody.data.verificationStatus, 'VERIFIED');
     assert.equal(dhBody.data.partnershipStatus, 'ACTIVE');
 
-    const verifyAudit = await prisma.companyAuditLog.findFirst({
+    const partnershipAudit = await prisma.companyAuditLog.findFirst({
       where: {
         companyId: createdCompanyId,
-        action: 'VERIFICATION_STATUS_CHANGED',
+        action: 'PARTNERSHIP_STATUS_CHANGED',
       },
     });
-    assert.ok(verifyAudit, 'VERIFICATION_STATUS_CHANGED audit log should exist');
+    assert.ok(partnershipAudit, 'PARTNERSHIP_STATUS_CHANGED audit log should exist');
 
-    // Now internship access is unlocked!
+    // Now internship access is restored!
     const unlockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
       headers: { Cookie: secondRepCookie },
     });
@@ -645,7 +670,7 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(unlockedBody.data.companyId, createdCompanyId);
   });
 
-  it('updates permitted profile fields, blocks protected status injection, and requires re-verification on core identity changes (#353, #355)', async () => {
+  it('updates permitted profile fields and blocks protected status injection without locking internship access (#353, #355)', async () => {
     // Reject attempts to overwrite protected fields via .strict()
     const injectRes = await fetch(`${baseUrl}/api/companies/me`, {
       method: 'PATCH',
@@ -683,8 +708,8 @@ describe('Companies Module — #347, #348, #349, #350', () => {
     assert.equal(minorBody.data.verificationStatus, 'VERIFIED');
     assert.equal(minorBody.data.representative.jobTitle, 'Head of Engineering');
 
-    // Sensitive legal identity change triggers re-verification & re-locks internship access
-    const sensitiveUpdateRes = await fetch(`${baseUrl}/api/companies/me`, {
+    // Core company identity update persists cleanly without revoking internship access
+    const coreUpdateRes = await fetch(`${baseUrl}/api/companies/me`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -694,17 +719,17 @@ describe('Companies Module — #347, #348, #349, #350', () => {
         industrySector: 'Enterprise Software & Cloud',
       }),
     });
-    const sensitiveBody = (await sensitiveUpdateRes.json()) as {
+    const coreUpdateBody = (await coreUpdateRes.json()) as {
       data: { industrySector: string; verificationStatus: string };
     };
-    assert.equal(sensitiveUpdateRes.status, 200);
-    assert.equal(sensitiveBody.data.industrySector, 'Enterprise Software & Cloud');
-    assert.equal(sensitiveBody.data.verificationStatus, 'PENDING_VERIFICATION');
+    assert.equal(coreUpdateRes.status, 200);
+    assert.equal(coreUpdateBody.data.industrySector, 'Enterprise Software & Cloud');
+    assert.equal(coreUpdateBody.data.verificationStatus, 'VERIFIED');
 
-    const relockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
+    const stillUnlockedRes = await fetch(`${baseUrl}/api/companies/me/internship-access`, {
       headers: { Cookie: secondRepCookie },
     });
-    assert.equal(relockedRes.status, 403);
+    assert.equal(stillUnlockedRes.status, 200);
   });
 
   it('rejects unauthenticated requests to /api/companies with 401', async () => {

@@ -216,7 +216,16 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     });
   });
 
-  it('blocks unverified companies from creating or listing capacity announcements (#355, #361)', async () => {
+  it('blocks companies with suspended partnership from creating or listing capacity announcements (#355, #361)', async () => {
+    const suspendRes = await fetch(`${baseUrl}/api/companies/${compAId}/partnership`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
+      body: JSON.stringify({
+        partnershipStatus: 'SUSPENDED',
+      }),
+    });
+    assert.equal(suspendRes.status, 200);
+
     const createRes = await fetch(`${baseUrl}/api/companies/me/capacities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
@@ -233,16 +242,15 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     });
     assert.equal(listRes.status, 403);
 
-    // Verify Company A now for subsequent tests
-    const verifyRes = await fetch(`${baseUrl}/api/companies/${compAId}/partnership`, {
+    // Restore Company A to ACTIVE for subsequent tests
+    const restoreRes = await fetch(`${baseUrl}/api/companies/${compAId}/partnership`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
       body: JSON.stringify({
         partnershipStatus: 'ACTIVE',
-        verificationStatus: 'VERIFIED',
       }),
     });
-    assert.equal(verifyRes.status, 200);
+    assert.equal(restoreRes.status, 200);
   });
 
   it('validates input and creates a DRAFT capacity announcement (#361)', async () => {

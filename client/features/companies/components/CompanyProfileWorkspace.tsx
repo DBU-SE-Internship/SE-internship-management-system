@@ -25,15 +25,6 @@ function getPartnershipBadgeVariant(
   return 'outline';
 }
 
-function getVerificationBadgeVariant(
-  status: string
-): 'success' | 'warning' | 'destructive' | 'outline' {
-  if (status === 'VERIFIED') return 'success';
-  if (status === 'PENDING_VERIFICATION') return 'warning';
-  if (status === 'REJECTED') return 'destructive';
-  return 'outline';
-}
-
 export function CompanyProfileWorkspace() {
   const router = useRouter();
   const { data: session, isPending: isSessionPending } = useSession();
@@ -95,17 +86,14 @@ export function CompanyProfileWorkspace() {
                 </h1>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {profile.isProfileCompleted
-                    ? 'Company profile, verification status, and partnership details.'
-                    : 'Complete your required company details to submit your profile for verification.'}
+                    ? 'Company profile and partnership details.'
+                    : 'Complete and submit your required company details to unlock capacity and criteria management.'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={getPartnershipBadgeVariant(profile.partnershipStatus)}>
                   Partnership: {formatEnum(profile.partnershipStatus)}
-                </Badge>
-                <Badge variant={getVerificationBadgeVariant(profile.verificationStatus)}>
-                  {formatEnum(profile.verificationStatus)}
                 </Badge>
               </div>
             </div>

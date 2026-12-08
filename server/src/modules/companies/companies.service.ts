@@ -670,11 +670,6 @@ function evaluateCompanyAccessEligibility(
   if (!partnershipValidation.isValid) {
     blockingReasons.push(...partnershipValidation.reasons);
   }
-  if (company.verificationStatus !== 'VERIFIED') {
-    blockingReasons.push(
-      `Company profile verification status is ${company.verificationStatus}; Department Head verification is required.`
-    );
-  }
 
   return {
     partnershipValidation,
@@ -866,10 +861,7 @@ export async function getCompanyOnboardingStatus(
     nextRequiredStep = 'ACTIVATE_ACCOUNT';
   } else if (!company.isProfileCompleted) {
     nextRequiredStep = 'COMPLETE_PROFILE';
-  } else if (
-    !partnershipValidation.isValid ||
-    company.verificationStatus !== 'VERIFIED'
-  ) {
+  } else if (!partnershipValidation.isValid) {
     nextRequiredStep = 'AWAIT_VERIFICATION';
   }
 
@@ -991,10 +983,7 @@ export async function completeMyCompanyProfile(
   await assertUniqueCompanyIdentity(companyId, dto.name, dto.tinNumber);
 
   const completedAt = new Date();
-  const nextVerificationStatus: CompanyVerificationStatus =
-    existing.verificationStatus === 'VERIFIED'
-      ? 'VERIFIED'
-      : 'PENDING_VERIFICATION';
+  const nextVerificationStatus: CompanyVerificationStatus = 'VERIFIED';
 
   const result = await prisma.$transaction(async (tx: TxClient) => {
     const updatedCompany = await tx.company.update({
@@ -1014,6 +1003,7 @@ export async function completeMyCompanyProfile(
         isProfileCompleted: true,
         profileCompletedAt: completedAt,
         verificationStatus: nextVerificationStatus,
+        verifiedAt: existing.verifiedAt ?? completedAt,
       },
     });
 
@@ -1079,7 +1069,7 @@ export async function completeMyCompanyProfile(
           verificationStatus: updatedCompany.verificationStatus,
           profileCompletedAt: completedAt.toISOString(),
         },
-        note: 'Company profile completed by Company Representative and queued for verification.',
+        note: 'Company profile completed and submitted by Company Representative.',
       },
     });
 
@@ -1111,11 +1101,9 @@ export async function completeMyCompanyProfile(
   return mapCompanyToProfileDetail(result.updatedCompany, result.updatedRepUser);
 }
 
-const SENSITIVE_COMPANY_FIELDS = ['name', 'tinNumber', 'industrySector'] as const;
-
 /**
  * Updates permitted company profile fields (#353).
- * Enforces ownership, audit logging, and re-verification when core legal fields change.
+ * Enforces ownership and audit logging for profile changes.
  */
 export async function updateMyCompanyProfile(
   user: AuthenticatedUser,
@@ -1206,20 +1194,6 @@ export async function updateMyCompanyProfile(
     newValues.repDepartment = dto.repDepartment;
   }
 
-  const sensitiveChanged = SENSITIVE_COMPANY_FIELDS.some((field) =>
-    changedFields.includes(field)
-  );
-  const requiresReverification =
-    sensitiveChanged && existing.verificationStatus === 'VERIFIED';
-
-  if (requiresReverification) {
-    companyFieldUpdates.verificationStatus = 'PENDING_VERIFICATION';
-    companyFieldUpdates.verifiedAt = null;
-    companyFieldUpdates.verifiedBy = { disconnect: true };
-    companyFieldUpdates.verificationNote =
-      'Re-verification required after update to core company details.';
-  }
-
   const result = await prisma.$transaction(async (tx: TxClient) => {
     const updatedCompany =
       Object.keys(companyFieldUpdates).length > 0
@@ -1264,24 +1238,6 @@ export async function updateMyCompanyProfile(
           previousValues,
           newValues,
           note: 'Company profile updated by Company Representative.',
-        },
-      });
-    }
-
-    if (requiresReverification) {
-      await tx.companyAuditLog.create({
-        data: {
-          companyId,
-          actorId: user.id,
-          action: 'VERIFICATION_STATUS_CHANGED',
-          changedFields: ['verificationStatus', 'verificationNote'],
-          previousValues: { verificationStatus: existing.verificationStatus },
-          newValues: {
-            verificationStatus: 'PENDING_VERIFICATION',
-            verificationNote:
-              'Re-verification required after update to core company details.',
-          },
-          note: 'Verification reset to PENDING_VERIFICATION due to changes in core company identity fields.',
         },
       });
     }

@@ -19,32 +19,22 @@ function getPartnershipVariant(
   return 'outline';
 }
 
-function getVerificationVariant(
-  value: string
-): 'success' | 'warning' | 'destructive' | 'outline' {
-  if (value === 'VERIFIED') return 'success';
-  if (value === 'PENDING_VERIFICATION') return 'warning';
-  if (value === 'REJECTED') return 'destructive';
-  return 'outline';
-}
-
 export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
   return (
     <section
-      aria-labelledby="verification-status-heading"
+      aria-labelledby="partnership-status-heading"
       className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2
-            id="verification-status-heading"
+            id="partnership-status-heading"
             className="text-lg font-semibold text-foreground"
           >
-            Verification & partnership status
+            Partnership &amp; MoU status
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            University partnership validity, profile verification progress, and recent
-            audit activity.
+            University partnership validity, profile readiness, and recent audit activity.
           </p>
         </div>
         <Badge variant={status.canAccessInternshipFeatures ? 'success' : 'warning'}>
@@ -55,7 +45,7 @@ export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
       </div>
 
       {/* Status Summary Grid */}
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-border bg-muted/40 p-4">
           <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Profile completion
@@ -67,23 +57,7 @@ export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
             <p className="mt-2 text-xs text-muted-foreground">
               {status.profileCompletedAt
                 ? `Completed ${formatDate(status.profileCompletedAt)}`
-                : 'Required before verification'}
-            </p>
-          </dd>
-        </div>
-
-        <div className="rounded-lg border border-border bg-muted/40 p-4">
-          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Profile verification
-          </dt>
-          <dd className="mt-2">
-            <Badge variant={getVerificationVariant(status.verificationStatus)}>
-              {formatEnum(status.verificationStatus)}
-            </Badge>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {status.verifiedAt
-                ? `Verified ${formatDate(status.verifiedAt)}`
-                : 'Reviewed by Department Head'}
+                : 'Complete your profile to manage capacities'}
             </p>
           </dd>
         </div>
@@ -131,12 +105,9 @@ export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
         </dl>
       )}
 
-      {/* Verification Note from Department Head */}
+      {/* Partnership Note from Department Head */}
       {status.verificationNote && (
-        <Alert
-          variant={status.verificationStatus === 'REJECTED' ? 'error' : 'info'}
-          title="Department Head review note"
-        >
+        <Alert variant="info" title="Department Head note">
           {status.verificationNote}
         </Alert>
       )}
@@ -156,7 +127,7 @@ export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
       {status.recentAuditLogs.length > 0 && (
         <div className="space-y-3 border-t border-border pt-5">
           <h3 className="text-sm font-semibold text-foreground">
-            Recent profile & verification history
+            Recent profile &amp; partnership history
           </h3>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <table className="w-full min-w-[540px] text-left text-sm">
