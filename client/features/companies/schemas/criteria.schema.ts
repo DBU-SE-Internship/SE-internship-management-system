@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  courseCodeField,
+  noDigitTextField,
+  optionalMeaningfulTextField,
+  optionalNoDigitTextField,
+} from './validation.helpers';
 
 export const UNIVERSITY_GRADING_SCALE_MAX = 4.0;
 
@@ -33,10 +39,10 @@ export const academicEligibilityFormSchema = z
   .object({
     noMinimumCgpa: z.boolean(),
     minimumCgpa: z.string().trim(),
-    academicEligibilityNote: z
-      .string()
-      .trim()
-      .max(500, 'Academic eligibility note cannot exceed 500 characters'),
+    academicEligibilityNote: optionalMeaningfulTextField(
+      'Academic eligibility note',
+      500
+    ),
   })
   .superRefine((data, ctx) => {
     if (!data.noMinimumCgpa) {
@@ -75,15 +81,8 @@ export type AcademicEligibilityFormValues = z.infer<
 >;
 
 export const technicalSkillFormSchema = z.object({
-  skillName: z
-    .string()
-    .trim()
-    .min(1, 'Skill name is required')
-    .max(100, 'Skill name cannot exceed 100 characters'),
-  category: z
-    .string()
-    .trim()
-    .max(60, 'Category cannot exceed 60 characters'),
+  skillName: noDigitTextField('Skill name', 1, 100),
+  category: optionalNoDigitTextField('Skill category', 60, 2),
   requirementType: z.enum(['MANDATORY', 'PREFERRED'], {
     message: 'Requirement classification is required',
   }),
@@ -92,15 +91,8 @@ export const technicalSkillFormSchema = z.object({
 export type TechnicalSkillFormValues = z.infer<typeof technicalSkillFormSchema>;
 
 export const certificationFormSchema = z.object({
-  certificationName: z
-    .string()
-    .trim()
-    .min(2, 'Certification name must be at least 2 characters')
-    .max(150, 'Certification name cannot exceed 150 characters'),
-  issuingOrganization: z
-    .string()
-    .trim()
-    .max(120, 'Issuing organization cannot exceed 120 characters'),
+  certificationName: noDigitTextField('Certification name', 2, 150),
+  issuingOrganization: optionalNoDigitTextField('Issuing organization', 120, 2),
   requirementType: z.enum(['MANDATORY', 'PREFERRED'], {
     message: 'Requirement classification is required',
   }),
@@ -109,15 +101,8 @@ export const certificationFormSchema = z.object({
 export type CertificationFormValues = z.infer<typeof certificationFormSchema>;
 
 export const prerequisiteCourseFormSchema = z.object({
-  courseCode: z
-    .string()
-    .trim()
-    .max(24, 'Course code cannot exceed 24 characters'),
-  courseName: z
-    .string()
-    .trim()
-    .min(2, 'Course name must be at least 2 characters')
-    .max(150, 'Course name cannot exceed 150 characters'),
+  courseCode: courseCodeField(),
+  courseName: noDigitTextField('Course name', 2, 150),
   requirementType: z.enum(['MANDATORY', 'PREFERRED'], {
     message: 'Requirement classification is required',
   }),
@@ -146,10 +131,10 @@ export function createAllocationPreferenceFormSchema(maxSlots: number) {
         .string()
         .trim()
         .max(64, 'Policy code cannot exceed 64 characters'),
-      allocationPolicyJustification: z
-        .string()
-        .trim()
-        .max(500, 'Policy justification cannot exceed 500 characters'),
+      allocationPolicyJustification: optionalMeaningfulTextField(
+        'Policy justification',
+        500
+      ),
     })
     .superRefine((data, ctx) => {
       if (data.allocationPreferenceType === 'FEMALE_RESERVED_SLOTS') {

@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  optionalCourseCodeNullable,
+  optionalMeaningfulTextNullable,
+  optionalNoDigitTextNullable,
+  requiredNoDigitTextSchema,
+} from './companies.validation.helpers';
 
 export const UNIVERSITY_GRADING_SCALE_MIN = 0.0;
 export const UNIVERSITY_GRADING_SCALE_MAX = 4.0;
@@ -57,9 +63,9 @@ export const updateAcademicEligibilitySchema = z
         'Minimum CGPA may have at most 2 decimal places'
       )
       .nullable(),
-    academicEligibilityNote: optionalTrimmedString(
-      500,
-      'Academic eligibility note'
+    academicEligibilityNote: optionalMeaningfulTextNullable(
+      'Academic eligibility note',
+      500
     ),
   })
   .strict();
@@ -69,12 +75,8 @@ export const updateAcademicEligibilitySchema = z
  */
 export const skillInputSchema = z
   .object({
-    skillName: z
-      .string({ required_error: 'Skill name is required' })
-      .trim()
-      .min(1, 'Skill name is required')
-      .max(100, 'Skill name cannot exceed 100 characters'),
-    category: optionalTrimmedString(60, 'Skill category'),
+    skillName: requiredNoDigitTextSchema('Skill name', 1, 100),
+    category: optionalNoDigitTextNullable('Skill category', 60, 2),
     requirementType: requirementTypeSchema.default('MANDATORY'),
   })
   .strict();
@@ -93,13 +95,8 @@ export const addSkillsSchema = z.union([
 
 export const updateSkillSchema = z
   .object({
-    skillName: z
-      .string()
-      .trim()
-      .min(1, 'Skill name cannot be empty')
-      .max(100, 'Skill name cannot exceed 100 characters')
-      .optional(),
-    category: optionalTrimmedString(60, 'Skill category'),
+    skillName: requiredNoDigitTextSchema('Skill name', 1, 100).optional(),
+    category: optionalNoDigitTextNullable('Skill category', 60, 2),
     requirementType: requirementTypeSchema.optional(),
   })
   .strict()
@@ -112,12 +109,8 @@ export const updateSkillSchema = z
  */
 export const certificationInputSchema = z
   .object({
-    certificationName: z
-      .string({ required_error: 'Certification name is required' })
-      .trim()
-      .min(2, 'Certification name must be at least 2 characters')
-      .max(150, 'Certification name cannot exceed 150 characters'),
-    issuingOrganization: optionalTrimmedString(120, 'Issuing organization'),
+    certificationName: requiredNoDigitTextSchema('Certification name', 2, 150),
+    issuingOrganization: optionalNoDigitTextNullable('Issuing organization', 120, 2),
     requirementType: requirementTypeSchema.default('PREFERRED'),
   })
   .strict();
@@ -136,13 +129,8 @@ export const addCertificationsSchema = z.union([
 
 export const updateCertificationSchema = z
   .object({
-    certificationName: z
-      .string()
-      .trim()
-      .min(2, 'Certification name must be at least 2 characters')
-      .max(150, 'Certification name cannot exceed 150 characters')
-      .optional(),
-    issuingOrganization: optionalTrimmedString(120, 'Issuing organization'),
+    certificationName: requiredNoDigitTextSchema('Certification name', 2, 150).optional(),
+    issuingOrganization: optionalNoDigitTextNullable('Issuing organization', 120, 2),
     requirementType: requirementTypeSchema.optional(),
   })
   .strict()
@@ -155,12 +143,8 @@ export const updateCertificationSchema = z
  */
 export const prerequisiteCourseInputSchema = z
   .object({
-    courseCode: optionalTrimmedString(24, 'Course code'),
-    courseName: z
-      .string({ required_error: 'Course name is required' })
-      .trim()
-      .min(2, 'Course name must be at least 2 characters')
-      .max(150, 'Course name cannot exceed 150 characters'),
+    courseCode: optionalCourseCodeNullable(),
+    courseName: requiredNoDigitTextSchema('Course name', 2, 150),
     requirementType: requirementTypeSchema.default('MANDATORY'),
   })
   .strict();
@@ -179,13 +163,8 @@ export const addPrerequisiteCoursesSchema = z.union([
 
 export const updatePrerequisiteCourseSchema = z
   .object({
-    courseCode: optionalTrimmedString(24, 'Course code'),
-    courseName: z
-      .string()
-      .trim()
-      .min(2, 'Course name must be at least 2 characters')
-      .max(150, 'Course name cannot exceed 150 characters')
-      .optional(),
+    courseCode: optionalCourseCodeNullable(),
+    courseName: requiredNoDigitTextSchema('Course name', 2, 150).optional(),
     requirementType: requirementTypeSchema.optional(),
   })
   .strict()
@@ -221,9 +200,9 @@ export const updateAllocationPreferenceSchema = z
       .nullable()
       .optional(),
     allocationPolicyCode: optionalTrimmedString(64, 'Allocation policy code'),
-    allocationPolicyJustification: optionalTrimmedString(
-      500,
-      'Allocation policy justification'
+    allocationPolicyJustification: optionalMeaningfulTextNullable(
+      'Allocation policy justification',
+      500
     ),
   })
   .strict()
