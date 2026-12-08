@@ -1,0 +1,226 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import type { PaginationMeta } from '@/types/api.types';
+import {
+  getMyCompanyPlacementById,
+  listMyCompanyNotifications,
+  listMyCompanyPlacements,
+  markAllCompanyNotificationsRead,
+  markCompanyNotificationRead,
+} from '../api/placements.api';
+import type {
+  CompanyPlacementDetail,
+  CompanyPlacementNotificationItem,
+  CompanyPlacementStatus,
+  CompanyPlacementSummary,
+} from '../types/placements.types';
+
+interface UseCompanyPlacementsFilters {
+  page: number;
+  limit: number;
+  academicYear?: string;
+  status?: CompanyPlacementStatus;
+  search?: string;
+}
+
+export function useCompanyPlacements(filters: UseCompanyPlacementsFilters) {
+  const [placements, setPlacements] = useState<CompanyPlacementSummary[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const requestKey = `${filters.page}|${filters.limit}|${filters.academicYear ?? ''}|${filters.status ?? ''}|${filters.search ?? ''}|${reloadNonce}`;
+  const [settledKey, setSettledKey] = useState('');
+
+  const refresh = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    listMyCompanyPlacements({
+      page: filters.page,
+      limit: filters.limit,
+      academicYear: filters.academicYear,
+      status: filters.status,
+      search: filters.search,
+    })
+      .then((res) => {
+        if (active) {
+          setPlacements(res.data);
+          setPagination(res.pagination);
+          setErrorMessage(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load assigned students.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSettledKey(requestKey);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    filters.page,
+    filters.limit,
+    filters.academicYear,
+    filters.status,
+    filters.search,
+    requestKey,
+  ]);
+
+  return {
+    placements,
+    pagination,
+    isLoading: settledKey !== requestKey,
+    errorMessage,
+    refresh,
+  };
+}
+
+export function useCompanyPlacementDetail(placementId: string) {
+  const [placement, setPlacement] = useState<CompanyPlacementDetail | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const requestKey = `${placementId}|${reloadNonce}`;
+  const [settledKey, setSettledKey] = useState('');
+
+  const refresh = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    getMyCompanyPlacementById(placementId)
+      .then((data) => {
+        if (active) {
+          setPlacement(data);
+          setErrorMessage(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load placement details.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSettledKey(requestKey);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [placementId, requestKey]);
+
+  return {
+    placement,
+    isLoading: settledKey !== requestKey,
+    errorMessage,
+    refresh,
+  };
+}
+
+export function useCompanyNotifications(
+  page: number,
+  limit: number,
+  unreadOnly: boolean
+) {
+  const [notifications, setNotifications] = useState<
+    CompanyPlacementNotificationItem[]
+  >([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const requestKey = `${page}|${limit}|${unreadOnly}|${reloadNonce}`;
+  const [settledKey, setSettledKey] = useState('');
+
+  const refresh = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    listMyCompanyNotifications({ page, limit, unreadOnly })
+      .then((feed) => {
+        if (active) {
+          setNotifications(feed.items);
+          setUnreadCount(feed.unreadCount);
+          setPagination(feed.pagination);
+          setErrorMessage(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load placement notifications.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSettledKey(requestKey);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [page, limit, unreadOnly, requestKey]);
+
+  const markRead = useCallback(async (notificationId: string) => {
+    const updated = await markCompanyNotificationRead(notificationId);
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === notificationId ? updated : item))
+    );
+    setUnreadCount((count) => Math.max(0, count - 1));
+    return updated;
+  }, []);
+
+  const markAllRead = useCallback(async () => {
+    const res = await markAllCompanyNotificationsRead();
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((item) =>
+        item.isRead ? item : { ...item, isRead: true, readAt: nowIso }
+      )
+    );
+    setUnreadCount(0);
+    return res;
+  }, []);
+
+  return {
+    notifications,
+    unreadCount,
+    pagination,
+    isLoading: settledKey !== requestKey,
+    errorMessage,
+    refresh,
+    markRead,
+    markAllRead,
+  };
+}
