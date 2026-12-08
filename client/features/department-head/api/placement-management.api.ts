@@ -1,0 +1,93 @@
+import { apiClient } from '@/lib/api-client';
+import type { PaginatedResponse } from '@/types/api.types';
+import type {
+  PlacementRun,
+  PlacementRunFilters,
+  PlacementRunListResult,
+  PlacementRunSummary,
+} from '../types/placement-management.types';
+
+function buildRunQuery(filters: PlacementRunFilters): string {
+  const params = new URLSearchParams({
+    page: String(filters.page),
+    limit: String(filters.limit),
+  });
+  if (filters.academicYear) params.set('academicYear', filters.academicYear);
+  if (filters.status) params.set('status', filters.status);
+  return `?${params.toString()}`;
+}
+
+export async function fetchPlacementRuns(
+  filters: PlacementRunFilters
+): Promise<PlacementRunListResult> {
+  const response = await apiClient<
+    PlacementRunSummary[],
+    PaginatedResponse<PlacementRunSummary>
+  >(`/department-head/placements/runs${buildRunQuery(filters)}`);
+  return { items: response.data, pagination: response.pagination };
+}
+
+export async function fetchPlacementRun(runId: string): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}`
+  );
+  return response.data;
+}
+
+export async function createPlacementRun(
+  academicYear: string
+): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    '/department-head/placements/runs',
+    {
+      method: 'POST',
+      body: JSON.stringify({ academicYear }),
+    }
+  );
+  return response.data;
+}
+
+export async function generatePlacementRun(
+  runId: string
+): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}/match`,
+    { method: 'POST' }
+  );
+  return response.data;
+}
+
+export async function reviewPlacementRun(
+  runId: string,
+  status: 'APPROVED' | 'REJECTED',
+  note?: string
+): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}/review`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status, ...(note ? { note } : {}) }),
+    }
+  );
+  return response.data;
+}
+
+export interface PlacementFinalizationDate {
+  applicationId: string;
+  startDate: string;
+  endDate: string;
+}
+
+export async function finalizePlacementRun(
+  runId: string,
+  placements: PlacementFinalizationDate[]
+): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}/finalize`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ placements }),
+    }
+  );
+  return response.data;
+}
