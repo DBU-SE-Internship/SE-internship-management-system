@@ -214,7 +214,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
       : pathname.startsWith('/company-rep/capacities/') &&
           pathname !== '/company-rep/capacities/new'
         ? 'Capacity & Selection Criteria'
-        : PAGE_TITLES[pathname] ?? 'Dashboard';
+        : pathname.startsWith('/company-rep/students/')
+          ? 'Placement Details'
+          : PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
     <DashboardLayout
