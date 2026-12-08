@@ -50,12 +50,20 @@ export function CompanyRepOnboardingGate() {
               </p>
             </div>
 
-            <Link
-              href="/company-rep/profile"
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              Company profile
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/company-rep/capacities"
+                className={buttonVariants({ variant: 'primary', size: 'sm' })}
+              >
+                Capacity &amp; criteria
+              </Link>
+              <Link
+                href="/company-rep/profile"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Company profile
+              </Link>
+            </div>
           </div>
 
           <Card>
