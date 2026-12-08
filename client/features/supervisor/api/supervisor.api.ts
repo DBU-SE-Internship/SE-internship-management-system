@@ -15,16 +15,23 @@ import type {
   DailyAttendanceSheet,
   DirectChatMessage,
   EvaluationActionPayload,
+  FinalReportStatus,
   OpenConversationResult,
   RecordAttendancePayload,
   RecordAttendanceResult,
   RespondToVisitPayload,
   ReviewTaskPayload,
+  SaveFinalReportDraftPayload,
   SendChatMessagePayload,
   StudentDetails,
+  SubmitFinalReportPayload,
   SupervisorDashboardSummary,
   SupervisorEvaluationDetail,
   SupervisorEvaluationListItem,
+  SupervisorFinalReportDetail,
+  SupervisorFinalReportListItem,
+  SupervisorNotificationCategory,
+  SupervisorNotificationsFeed,
   SupervisorProject,
   SupervisorTaskDetail,
   SupervisorTaskListItem,
@@ -550,6 +557,103 @@ export async function uploadSupervisorChatAttachment(
     );
   }
   return data.data;
+}
+
+export async function fetchSupervisorFinalReports(query?: {
+  search?: string;
+  status?: FinalReportStatus;
+}): Promise<SupervisorFinalReportListItem[]> {
+  const params = new URLSearchParams();
+  if (query?.search) params.set('search', query.search);
+  if (query?.status) params.set('status', query.status);
+
+  const qs = params.toString();
+  const endpoint = qs
+    ? `/supervisor/final-reports?${qs}`
+    : '/supervisor/final-reports';
+  const response = await apiClient<SupervisorFinalReportListItem[]>(endpoint);
+  return response.data;
+}
+
+export async function fetchSupervisorFinalReportDetail(
+  studentId: string
+): Promise<SupervisorFinalReportDetail> {
+  const response = await apiClient<SupervisorFinalReportDetail>(
+    `/supervisor/final-reports/${encodeURIComponent(studentId)}`
+  );
+  return response.data;
+}
+
+export async function saveSupervisorFinalReportDraft(
+  studentId: string,
+  payload: SaveFinalReportDraftPayload
+): Promise<SupervisorFinalReportDetail> {
+  const response = await apiClient<SupervisorFinalReportDetail>(
+    `/supervisor/final-reports/${encodeURIComponent(studentId)}/draft`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function submitSupervisorFinalReport(
+  studentId: string,
+  payload: SubmitFinalReportPayload
+): Promise<SupervisorFinalReportDetail> {
+  const response = await apiClient<SupervisorFinalReportDetail>(
+    `/supervisor/final-reports/${encodeURIComponent(studentId)}/submit`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export function getSupervisorNotificationsStreamUrl(): string {
+  return `${RAW_SERVER_ORIGIN}/api/supervisor/notifications/stream`;
+}
+
+export async function fetchSupervisorNotifications(query?: {
+  category?: SupervisorNotificationCategory;
+  unreadOnly?: boolean;
+}): Promise<SupervisorNotificationsFeed> {
+  const params = new URLSearchParams();
+  if (query?.category) params.set('category', query.category);
+  if (query?.unreadOnly) params.set('unreadOnly', 'true');
+
+  const qs = params.toString();
+  const endpoint = qs
+    ? `/supervisor/notifications?${qs}`
+    : '/supervisor/notifications';
+  const response = await apiClient<SupervisorNotificationsFeed>(endpoint);
+  return response.data;
+}
+
+export async function markSupervisorNotificationRead(
+  notificationId: string
+): Promise<{ notificationId: string; isRead: boolean }> {
+  const response = await apiClient<{ notificationId: string; isRead: boolean }>(
+    `/supervisor/notifications/${encodeURIComponent(notificationId)}/read`,
+    {
+      method: 'PATCH',
+    }
+  );
+  return response.data;
+}
+
+export async function markAllSupervisorNotificationsRead(): Promise<{
+  readAllBefore: string;
+}> {
+  const response = await apiClient<{ readAllBefore: string }>(
+    '/supervisor/notifications/read-all',
+    {
+      method: 'POST',
+    }
+  );
+  return response.data;
 }
 
 export function getSupervisorErrorMessage(

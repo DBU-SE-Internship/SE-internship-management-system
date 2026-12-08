@@ -1,5 +1,6 @@
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import { AppError } from '../../../shared/utils/AppError';
+import { supervisorNotificationEventBus } from '../domain/notifications.events';
 import { VISIT_STATE_POLICY } from '../domain/visit.state';
 import {
   supervisorVisitRepository,
@@ -98,6 +99,21 @@ export class SupervisorVisitsService {
       supervisorNote: validated.supervisorNote,
       proposedRescheduleAt: validated.proposedRescheduleAt,
       respondedAt: new Date(),
+    });
+
+    supervisorNotificationEventBus.emit({
+      supervisorId,
+      type: 'VISIT_RESPONDED',
+      category: 'VISIT',
+      title:
+        updated.status === 'CONFIRMED'
+          ? 'Supervision Visit Confirmed'
+          : 'Visit Reschedule Proposed',
+      message: `${updated.advisorName} notified of ${updated.status.toLowerCase().replace('_', ' ')} for ${updated.studentName}.`,
+      actionUrl: '/supervisor/visits',
+      entityId: updated.id,
+      studentId: updated.studentId,
+      occurredAt: new Date().toISOString(),
     });
 
     return toVisitDTO(updated);

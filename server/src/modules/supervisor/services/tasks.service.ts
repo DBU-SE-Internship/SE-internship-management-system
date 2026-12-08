@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import { AppError } from '../../../shared/utils/AppError';
+import { supervisorNotificationEventBus } from '../domain/notifications.events';
 import { TASK_STATE_POLICY } from '../domain/task.state';
 import {
   recordBelongsToSupervisor,
@@ -394,6 +395,20 @@ class SupervisorTasksService {
 
     await this.ensureProjectRegistered(supervisorId, resolvedProjectName);
 
+    for (const detail of createdDetails) {
+      supervisorNotificationEventBus.emit({
+        supervisorId,
+        type: 'TASK_ASSIGNED',
+        category: 'TASK',
+        title: 'Task Assigned to Student',
+        message: `Assigned "${detail.title}" to ${detail.studentName}.`,
+        actionUrl: `/supervisor/tasks/${encodeURIComponent(detail.id)}`,
+        entityId: detail.id,
+        studentId: detail.studentId,
+        occurredAt: new Date().toISOString(),
+      });
+    }
+
     return {
       assignmentScope: 'ALL_ASSIGNED_STUDENTS',
       createdCount: createdDetails.length,
@@ -547,6 +562,17 @@ class SupervisorTasksService {
       const updated = await this.taskRepo.updateTask(task.id, {
         status: 'RETURNED',
       });
+      supervisorNotificationEventBus.emit({
+        supervisorId,
+        type: 'TASK_REVIEWED',
+        category: 'TASK',
+        title: 'Task Returned for Revision',
+        message: `Returned "${task.title}" (${task.studentName}) with review feedback.`,
+        actionUrl: `/supervisor/tasks/${encodeURIComponent(task.id)}`,
+        entityId: task.id,
+        studentId: task.studentId,
+        occurredAt: new Date().toISOString(),
+      });
       return this.assembleTaskDetail(updated);
     }
 
@@ -572,6 +598,18 @@ class SupervisorTasksService {
     const updated = await this.taskRepo.updateTask(task.id, {
       status: 'REVIEWED',
       awardedScore,
+    });
+
+    supervisorNotificationEventBus.emit({
+      supervisorId,
+      type: 'TASK_REVIEWED',
+      category: 'TASK',
+      title: 'Task Reviewed & Scored',
+      message: `Reviewed "${task.title}" for ${task.studentName} (${awardedScore} / ${task.maxScore}).`,
+      actionUrl: `/supervisor/tasks/${encodeURIComponent(task.id)}`,
+      entityId: task.id,
+      studentId: task.studentId,
+      occurredAt: new Date().toISOString(),
     });
 
     return this.assembleTaskDetail(updated);
@@ -791,6 +829,21 @@ class SupervisorTasksService {
 
     const updated = await this.taskRepo.updateTask(task.id, {
       status: 'SUBMITTED',
+    });
+
+    supervisorNotificationEventBus.emit({
+      supervisorId: task.supervisorId,
+      type: 'TASK_SUBMITTED',
+      category: 'TASK',
+      title:
+        nextVersion > 1
+          ? `Task Resubmitted (v${nextVersion})`
+          : 'New Task Submission',
+      message: `${task.studentName} submitted "${task.title}" for review.`,
+      actionUrl: `/supervisor/tasks/${encodeURIComponent(task.id)}`,
+      entityId: task.id,
+      studentId,
+      occurredAt: new Date().toISOString(),
     });
 
     const [submissions, evaluations] = await Promise.all([
