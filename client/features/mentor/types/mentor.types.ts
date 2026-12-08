@@ -313,3 +313,32 @@ export interface CreateInfoRequestPayload {
   target: 'STUDENT' | 'SUPERVISOR';
   message: string;
 }
+
+export type MentorNotificationCategory =
+  | 'REPORT'
+  | 'ATTENDANCE'
+  | 'VISIT'
+  | 'MESSAGE'
+  | 'ACTIVITY';
+
+export type MentorNotificationSeverity = 'INFO' | 'WARNING' | 'ACTION_REQUIRED';
+
+export interface MentorNotificationItem {
+  id: string;
+  category: MentorNotificationCategory;
+  severity: MentorNotificationSeverity;
+  title: string;
+  message: string;
+  studentId: string | null;
+  studentName: string | null;
+  actionHref: string;
+  actionLabel: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface MentorNotificationsResponse {
+  items: MentorNotificationItem[];
+  unreadCount: number;
+  totalCount: number;
+}

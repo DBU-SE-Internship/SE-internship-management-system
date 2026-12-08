@@ -32,8 +32,11 @@ import {
   getStudentProgressOverviewHandler,
   getUpcomingSupervisionVisitsHandler,
   getVisitSchedulableStudentsHandler,
+  listMentorNotificationsHandler,
   listMentorReportsHandler,
   listSupervisionVisitsHandler,
+  markAllMentorNotificationsReadHandler,
+  markMentorNotificationReadHandler,
   requestAdditionalProgressInfoHandler,
   reviewMentorReportHandler,
   submitProgressFeedbackHandler,
@@ -52,6 +55,8 @@ import {
   finalReportActionSchema,
   forwardMessageSchema,
   messageIdParamSchema,
+  notificationIdParamSchema,
+  notificationsQuerySchema,
   openConversationSchema,
   progressListQuerySchema,
   reportIdParamSchema,
@@ -219,6 +224,22 @@ mentorRoutes.get(
   '/reports/:reportId/pdf',
   validate({ params: reportIdParamSchema }),
   downloadReportPdfHandler
+);
+
+// Notifications
+mentorRoutes.get(
+  '/notifications',
+  validate({ query: notificationsQuerySchema }),
+  listMentorNotificationsHandler
+);
+mentorRoutes.patch(
+  '/notifications/read-all',
+  markAllMentorNotificationsReadHandler
+);
+mentorRoutes.patch(
+  '/notifications/:notificationId/read',
+  validate({ params: notificationIdParamSchema }),
+  markMentorNotificationReadHandler
 );
 
 export default mentorRoutes;

@@ -13,6 +13,8 @@ import type {
   DirectMessage,
   MentorAttendanceOverview,
   MentorDashboardSummary,
+  MentorNotificationCategory,
+  MentorNotificationsResponse,
   MentorProgressFeedback,
   MentorReport,
   NextSupervisionVisit,
@@ -398,6 +400,44 @@ export async function signOrSubmitFinalMentorReport(
       method: 'PATCH',
       body: JSON.stringify(payload),
     }
+  );
+  return response.data;
+}
+
+export async function fetchMentorNotifications(params?: {
+  category?: 'ALL' | MentorNotificationCategory;
+  unreadOnly?: boolean;
+}): Promise<MentorNotificationsResponse> {
+  const query = new URLSearchParams();
+  if (params?.category && params.category !== 'ALL') {
+    query.set('category', params.category);
+  }
+  if (params?.unreadOnly) {
+    query.set('unreadOnly', 'true');
+  }
+  const qs = query.toString();
+  const response = await apiClient<MentorNotificationsResponse>(
+    qs ? `/mentor/notifications?${qs}` : '/mentor/notifications'
+  );
+  return response.data;
+}
+
+export async function markMentorNotificationRead(
+  notificationId: string
+): Promise<{ notificationId: string; isRead: true }> {
+  const response = await apiClient<{ notificationId: string; isRead: true }>(
+    `/mentor/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: 'PATCH' }
+  );
+  return response.data;
+}
+
+export async function markAllMentorNotificationsRead(): Promise<{
+  markedCount: number;
+}> {
+  const response = await apiClient<{ markedCount: number }>(
+    '/mentor/notifications/read-all',
+    { method: 'PATCH' }
   );
   return response.data;
 }

@@ -306,3 +306,32 @@ export interface StudentProgressDetailDTO extends StudentProgressOverviewItemDTO
   feedbackHistory: MentorProgressFeedbackDTO[];
   infoRequests: ProgressInfoRequestDTO[];
 }
+
+export type MentorNotificationCategory =
+  | 'REPORT'
+  | 'ATTENDANCE'
+  | 'VISIT'
+  | 'MESSAGE'
+  | 'ACTIVITY';
+
+export type MentorNotificationSeverity = 'INFO' | 'WARNING' | 'ACTION_REQUIRED';
+
+export interface MentorNotificationItemDTO {
+  id: string;
+  category: MentorNotificationCategory;
+  severity: MentorNotificationSeverity;
+  title: string;
+  message: string;
+  studentId: string | null;
+  studentName: string | null;
+  actionHref: string;
+  actionLabel: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface MentorNotificationsResponseDTO {
+  items: MentorNotificationItemDTO[];
+  unreadCount: number;
+  totalCount: number;
+}

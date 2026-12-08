@@ -17,6 +17,11 @@ import {
 } from './mentor.service';
 import { getMentorAttendanceOverview } from './mentor-attendance.service';
 import {
+  listMentorNotifications,
+  markAllMentorNotificationsAsRead,
+  markNotificationAsRead,
+} from './mentor-notifications.service';
+import {
   addReportComment,
   buildReportPdfPreview,
   listMentorReports,
@@ -31,6 +36,7 @@ import type {
   CreateProgressFeedbackDTO,
   CreateSupervisionVisitDTO,
   FinalReportActionDTO,
+  NotificationsQueryDTO,
   ProgressListQueryDTO,
   ReportsListQueryDTO,
   ReviewReportDTO,
@@ -423,6 +429,49 @@ export async function downloadReportPdfHandler(
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
     res.status(200).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listMentorNotificationsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = req.query as unknown as NotificationsQueryDTO;
+    const data = await listMentorNotifications(req.user!.id, query);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function markMentorNotificationReadHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await markNotificationAsRead(
+      req.user!.id,
+      req.params.notificationId as string
+    );
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function markAllMentorNotificationsReadHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await markAllMentorNotificationsAsRead(req.user!.id);
+    res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

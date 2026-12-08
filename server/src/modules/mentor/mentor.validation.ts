@@ -211,6 +211,20 @@ export const finalReportActionSchema = z
     }
   });
 
+export const notificationIdParamSchema = z.object({
+  notificationId: z.string().trim().min(1, 'Invalid notification ID.').max(200),
+});
+
+export const notificationsQuerySchema = z.object({
+  category: z
+    .enum(['ALL', 'REPORT', 'ATTENDANCE', 'VISIT', 'MESSAGE', 'ACTIVITY'])
+    .optional(),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
 export type DashboardQueryDTO = z.infer<typeof dashboardQuerySchema>;
 export type ProgressListQueryDTO = z.infer<typeof progressListQuerySchema>;
 export type CreateProgressFeedbackDTO = z.infer<typeof createProgressFeedbackSchema>;
@@ -230,3 +244,4 @@ export type ReportsListQueryDTO = z.infer<typeof reportsListQuerySchema>;
 export type AddReportCommentDTO = z.infer<typeof addReportCommentSchema>;
 export type ReviewReportDTO = z.infer<typeof reviewReportSchema>;
 export type FinalReportActionDTO = z.infer<typeof finalReportActionSchema>;
+export type NotificationsQueryDTO = z.infer<typeof notificationsQuerySchema>;
