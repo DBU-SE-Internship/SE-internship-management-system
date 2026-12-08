@@ -30,44 +30,47 @@ function requireAuthenticatedUser(req: Request) {
   return req.user;
 }
 
-export function getCompanyFiltersHandler(
+export async function getCompanyFiltersHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     requireAuthenticatedUser(req);
-    const filters = getAvailableCompanyFilters();
+    const filters = await getAvailableCompanyFilters();
     ApiResponse.success(res, filters);
   } catch (error) {
     next(error);
   }
 }
 
-export function listAvailableCompaniesHandler(
+export async function listAvailableCompaniesHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
     const query = companySearchQuerySchema.parse(req.query);
-    const { items, pagination } = listAvailableCompanyCapacities(user.id, query);
+    const { items, pagination } = await listAvailableCompanyCapacities(
+      user.id,
+      query
+    );
     ApiResponse.paginated(res, items, pagination);
   } catch (error) {
     next(error);
   }
 }
 
-export function getAvailableCompanyByIdHandler(
+export async function getAvailableCompanyByIdHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
     const { capacityId } = req.params as unknown as CapacityIdParamDTO;
-    const company = getAvailableCompanyCapacityById(user.id, capacityId);
+    const company = await getAvailableCompanyCapacityById(user.id, capacityId);
     ApiResponse.success(res, company);
   } catch (error) {
     next(error);
@@ -88,30 +91,30 @@ export async function getStudentEligibilityHandler(
   }
 }
 
-export function listStudentApplicationsHandler(
+export async function listStudentApplicationsHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
     const query = applicationFilterQuerySchema.parse(req.query);
-    const applications = listStudentApplications(user.id, query);
+    const applications = await listStudentApplications(user.id, query);
     ApiResponse.success(res, applications);
   } catch (error) {
     next(error);
   }
 }
 
-export function getStudentApplicationByIdHandler(
+export async function getStudentApplicationByIdHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
     const { applicationId } = req.params as unknown as ApplicationIdParamDTO;
-    const application = getStudentApplicationById(user.id, applicationId);
+    const application = await getStudentApplicationById(user.id, applicationId);
     ApiResponse.success(res, application);
   } catch (error) {
     next(error);
@@ -214,15 +217,15 @@ export async function submitApplicationHandler(
   }
 }
 
-export function withdrawApplicationHandler(
+export async function withdrawApplicationHandler(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   try {
     const user = requireAuthenticatedUser(req);
     const { applicationId } = req.params as unknown as ApplicationIdParamDTO;
-    const application = withdrawStudentApplication(user.id, applicationId);
+    const application = await withdrawStudentApplication(user.id, applicationId);
     ApiResponse.success(
       res,
       application,
