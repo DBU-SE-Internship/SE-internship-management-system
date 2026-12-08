@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { AppError } from '../../../shared/utils/AppError';
+import { recordFinalizedCompanyPlacements } from '../../companies';
 import type {
   PaginatedResult,
   PlacementFinalizationDate,
@@ -506,8 +507,10 @@ export async function finalizePlacementRun(
   dto: FinalizePlacementRunDTO
 ): Promise<PlacementRunDTO> {
   assertPlacementApplicationPersistenceEnabled();
+  const createdPlacementIds: string[] = [];
+  let finalizedRunResult: PlacementRunDTO;
   try {
-    return await prisma.$transaction(
+    finalizedRunResult = await prisma.$transaction(
       async (transaction) => {
         const run = await getRunOrThrow(transaction, runId);
         if (
@@ -806,6 +809,7 @@ export async function finalizePlacementRun(
             application.applicationId,
             placement.id
           );
+          createdPlacementIds.push(placement.id);
         }
 
         const finalizedAt = new Date();
@@ -875,4 +879,9 @@ export async function finalizePlacementRun(
     }
     throw error;
   }
+
+  // Trigger post-commit company placement history & assignment notifications (FR-04.4)
+  await recordFinalizedCompanyPlacements(createdPlacementIds, finalizedById);
+
+  return finalizedRunResult;
 }
