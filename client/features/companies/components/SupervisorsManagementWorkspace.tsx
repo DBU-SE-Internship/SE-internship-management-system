@@ -5,16 +5,14 @@ import Link from 'next/link';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
-import {
-  LoadingSpinner,
-  PageLoader,
-} from '@/components/feedback/loading-spinner';
+import { PageLoader } from '@/components/feedback/loading-spinner';
 import { BackLink } from '@/components/ui/back-link';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { SummaryCard } from '@/components/ui/summary-card';
 import { cn, formatEnum } from '@/lib/utils';
 import type { UserStatus } from '@/types/auth.types';
 import {
@@ -43,33 +41,6 @@ const ACCOUNT_STATUS_OPTIONS = [
   { value: 'PENDING_PASSWORD_CHANGE', label: 'Pending activation' },
   { value: 'INACTIVE', label: 'Inactive' },
 ];
-
-function SummaryCard({
-  title,
-  value,
-  isLoading,
-}: {
-  title: string;
-  value: number | undefined;
-  isLoading: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <LoadingSpinner label={`Loading ${title.toLowerCase()}`} />
-        ) : (
-          <p className="text-3xl font-semibold text-foreground">{value ?? '—'}</p>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 export function SupervisorsManagementWorkspace() {
   const [searchInput, setSearchInput] = useState('');

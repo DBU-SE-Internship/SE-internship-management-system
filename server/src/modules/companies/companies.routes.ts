@@ -113,6 +113,15 @@ import {
   supervisorIdParamsSchema,
   updateSupervisorSchema,
 } from './supervisors.validation';
+import {
+  getMyCompanyRepSettingsHandler,
+  getMyCompanyReportsHandler,
+  updateMyCompanyRepSettingsHandler,
+} from './reports-settings.controller';
+import {
+  getCompanyReportsQuerySchema,
+  updateCompanyRepSettingsSchema,
+} from './reports-settings.validation';
 
 const router = Router();
 
@@ -169,6 +178,37 @@ router.get(
   requireRole([ROLES.COMPANY_REP]),
   requireVerifiedCompanyAccess,
   checkInternshipAccessHandler
+);
+
+// ---------------------------------------------------------------------------
+// Company Representative Reports & Settings
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/me/reports',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: getCompanyReportsQuerySchema }),
+  getMyCompanyReportsHandler
+);
+
+router.get(
+  '/me/settings',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  getMyCompanyRepSettingsHandler
+);
+
+router.patch(
+  '/me/settings',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  validate({ body: updateCompanyRepSettingsSchema }),
+  updateMyCompanyRepSettingsHandler
 );
 
 // ---------------------------------------------------------------------------
