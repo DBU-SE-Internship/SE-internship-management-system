@@ -34,6 +34,10 @@ export const createStudentMentorAssignmentSchema = z.object({
   mentorId: z.string().trim().min(1, 'Mentor ID is required').max(64),
 });
 
+export const assignStudentPlacementSchema = z.object({
+  capacityId: z.string().trim().min(1, 'Internship capacity is required').max(64),
+});
+
 export const opportunityParamsSchema = companyIdParamSchema.extend({
   opportunityId: z.string().trim().min(1, 'Opportunity ID is required'),
 });

@@ -3,12 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import type { PaginationMeta } from '@/types/api.types';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
-import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
@@ -19,25 +18,18 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { cn, formatDate, formatEnum } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { getSupervisorErrorMessage } from '../api/supervisor.api';
 import { useSupervisorAttendance } from '../hooks/useSupervisorAttendance';
+import { AttendanceHistoryMatrixCard } from './AttendanceHistoryMatrixCard';
+import { DbuMonthlyAttendanceCard } from './DbuMonthlyAttendanceCard';
 import type {
-  AttendanceHistoryItem,
   AttendanceStatus,
   AttendanceWarningAlert,
   DailyAttendanceSheetRow,
   StudentAttendanceSummary,
   UpdateAttendancePayload,
 } from '../types/supervisor.types';
-
-const STATUS_BADGE: Record<AttendanceStatus, BadgeVariant> = {
-  PRESENT: 'success',
-  ABSENT: 'destructive',
-  LATE: 'warning',
-  EXCUSED: 'secondary',
-};
 
 const ATTENDANCE_STATUS_OPTIONS: Array<{
   value: AttendanceStatus;
@@ -214,10 +206,18 @@ function DailyRollCallSection({
                       </span>
                       <Badge
                         variant={
-                          row.absenceThresholdReached ? 'destructive' : 'outline'
+                          row.absentDaysTotal > 5
+                            ? 'destructive'
+                            : row.absentDaysTotal === 5
+                              ? 'warning'
+                              : 'outline'
                         }
                       >
-                        {row.absentDaysTotal} / 5 Absent
+                        {row.absentDaysTotal > 5
+                          ? `${row.absentDaysTotal} Absent (> 5 Fail Flag)`
+                          : row.absentDaysTotal === 5
+                            ? '5 / 5 Absent (Final Warning)'
+                            : `${row.absentDaysTotal} / 5 Absent`}
                       </Badge>
                       {row.attendanceId ? (
                         <Badge variant="primary">Recorded</Badge>
@@ -289,7 +289,7 @@ function DailyRollCallSection({
         <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <p className="text-xs text-muted-foreground">
             {editableRows.length} editable student(s) on {formatDate(sheetDate)}.
-            Only <strong>ABSENT</strong> days count toward the 5-day alert.
+            Only <strong>ABSENT</strong> days count: 5 days = final warning; &gt; 5 days = fail decision by Department Head.
           </p>
           <Button
             type="button"
@@ -411,269 +411,6 @@ function StudentSummaryBreakdownPanel({
   );
 }
 
-function AttendanceHistorySection({
-  items,
-  pagination,
-  summaries,
-  studentFilter,
-  statusFilter,
-  fromDate,
-  toDate,
-  isLoading,
-  onStudentFilterChange,
-  onStatusFilterChange,
-  onFromDateChange,
-  onToDateChange,
-  onPageChange,
-  onUpdateRecord,
-}: Readonly<{
-  items: AttendanceHistoryItem[];
-  pagination: PaginationMeta | null;
-  summaries: StudentAttendanceSummary[];
-  studentFilter: string;
-  statusFilter: AttendanceStatus | '';
-  fromDate: string;
-  toDate: string;
-  isLoading: boolean;
-  onStudentFilterChange: (val: string) => void;
-  onStatusFilterChange: (val: AttendanceStatus | '') => void;
-  onFromDateChange: (val: string) => void;
-  onToDateChange: (val: string) => void;
-  onPageChange: (page: number) => void;
-  onUpdateRecord: (
-    attendanceId: string,
-    payload: UpdateAttendancePayload
-  ) => Promise<void>;
-}>) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editStatus, setEditStatus] = useState<AttendanceStatus>('PRESENT');
-  const [editRemark, setEditRemark] = useState('');
-  const [isUpdating, setIsUpdating] = useState(false);
-
-  const studentOptions = [
-    { value: '', label: 'All Students' },
-    ...summaries.map((s) => ({
-      value: s.studentId,
-      label: `${s.studentName} (${s.studentIdentifier})`,
-    })),
-  ];
-
-  const statusOptions = [
-    { value: '', label: 'All Statuses' },
-    ...ATTENDANCE_STATUS_OPTIONS,
-  ];
-
-  function startEdit(item: AttendanceHistoryItem) {
-    setEditingId(item.id);
-    setEditStatus(item.status);
-    setEditRemark(item.remark ?? '');
-  }
-
-  async function saveEdit(attendanceId: string) {
-    setIsUpdating(true);
-    try {
-      await onUpdateRecord(attendanceId, {
-        status: editStatus,
-        remark: editRemark.trim() || null,
-      });
-      setEditingId(null);
-    } finally {
-      setIsUpdating(false);
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader className="gap-4 border-b border-border pb-4">
-        <div>
-          <CardTitle>Attendance History</CardTitle>
-          <CardDescription>
-            Filter recorded attendance by student, status, or date range and update
-            previous entries while placements remain unlocked.
-          </CardDescription>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Select
-            label="Student"
-            options={studentOptions}
-            value={studentFilter}
-            onChange={(e) => onStudentFilterChange(e.target.value)}
-          />
-          <Select
-            label="Status"
-            options={statusOptions}
-            value={statusFilter}
-            onChange={(e) =>
-              onStatusFilterChange(e.target.value as AttendanceStatus | '')
-            }
-          />
-          <Input
-            label="From Date"
-            type="date"
-            value={fromDate}
-            onChange={(e) => onFromDateChange(e.target.value)}
-          />
-          <Input
-            label="To Date"
-            type="date"
-            value={toDate}
-            onChange={(e) => onToDateChange(e.target.value)}
-          />
-        </div>
-      </CardHeader>
-
-      <CardContent className="p-0">
-        {isLoading && items.length === 0 ? (
-          <PageLoader message="Loading attendance history..." />
-        ) : items.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              title="No attendance records found"
-              description={
-                studentFilter || statusFilter || fromDate || toDate
-                  ? 'Try adjusting or clearing your filters.'
-                  : 'Recorded daily attendance entries will appear here.'
-              }
-            />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Remark</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {items.map((item) => {
-                  const isEditing = editingId === item.id;
-                  return (
-                    <tr key={item.id} className="hover:bg-muted/30">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">
-                        {formatDate(item.date)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-foreground">
-                          {item.studentName}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {item.studentIdentifier}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        {isEditing ? (
-                          <select
-                            aria-label="Edit attendance status"
-                            value={editStatus}
-                            disabled={isUpdating}
-                            onChange={(e) =>
-                              setEditStatus(e.target.value as AttendanceStatus)
-                            }
-                            className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
-                          >
-                            {ATTENDANCE_STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <Badge variant={STATUS_BADGE[item.status]}>
-                            {formatEnum(item.status)}
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            maxLength={500}
-                            disabled={isUpdating}
-                            value={editRemark}
-                            onChange={(e) => setEditRemark(e.target.value)}
-                            placeholder="Remark..."
-                            className="h-8 w-full rounded-md border border-input bg-card px-2 text-xs text-foreground"
-                          />
-                        ) : (
-                          item.remark ?? '—'
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {isEditing ? (
-                          <div className="flex justify-end gap-1.5">
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={isUpdating}
-                              onClick={() => void saveEdit(item.id)}
-                            >
-                              Save
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={isUpdating}
-                              onClick={() => setEditingId(null)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        ) : item.isEditable ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => startEdit(item)}
-                          >
-                            Edit
-                          </Button>
-                        ) : (
-                          <Badge variant="outline">Locked</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardContent>
-
-      {pagination && pagination.totalPages > 1 && (
-        <CardFooter className="flex items-center justify-between border-t border-border pt-4">
-          <p className="text-xs text-muted-foreground">
-            Page {pagination.page} of {pagination.totalPages} (
-            {pagination.totalItems} records)
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!pagination.hasPrevPage}
-              onClick={() => onPageChange(pagination.page - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!pagination.hasNextPage}
-              onClick={() => onPageChange(pagination.page + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </CardFooter>
-      )}
-    </Card>
-  );
-}
-
 export function SupervisorAttendanceClient() {
   const searchParams = useSearchParams();
   const initialStudentId = searchParams.get('studentId') ?? '';
@@ -685,8 +422,9 @@ export function SupervisorAttendanceClient() {
     isLoadingSheet,
     sheetError,
     refreshSheet,
-    historyItems,
-    pagination,
+    historyDate,
+    setHistoryDate,
+    matrix,
     summariesData,
     isLoadingHistory,
     historyError,
@@ -695,16 +433,11 @@ export function SupervisorAttendanceClient() {
     setStudentFilter,
     statusFilter,
     setStatusFilter,
-    fromDate,
-    setFromDate,
-    toDate,
-    setToDate,
-    setPage,
     submitDailySheet,
     editAttendanceEntry,
   } = useSupervisorAttendance(initialStudentId);
 
-  const [activeTab, setActiveTab] = useState<'daily' | 'history'>(
+  const [activeTab, setActiveTab] = useState<'daily' | 'monthly' | 'history'>(
     initialStudentId ? 'history' : 'daily'
   );
   const [selectedSummaryId, setSelectedSummaryId] = useState<string | null>(
@@ -780,14 +513,14 @@ export function SupervisorAttendanceClient() {
       }
     >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Workplace Attendance Management
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Record daily attendance, review weekly/monthly summaries, and monitor
-              the 5-day strict absence warning threshold.
+              the 5-day warning and &gt; 5-day absence fail rules.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -811,7 +544,7 @@ export function SupervisorAttendanceClient() {
         </div>
 
         {/* Summary KPI Strip */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 print:hidden">
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Tracked Students</CardDescription>
@@ -837,9 +570,9 @@ export function SupervisorAttendanceClient() {
           </Card>
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Alert Rule</CardDescription>
-              <CardTitle className="text-base font-semibold">
-                &ge; {summariesData?.threshold ?? 5} Strict ABSENT Days
+              <CardDescription>Absence Rule</CardDescription>
+              <CardTitle className="text-sm font-semibold">
+                5 = Warning &bull; &gt; 5 = Fail (Dept. Head)
               </CardTitle>
             </CardHeader>
           </Card>
@@ -859,8 +592,16 @@ export function SupervisorAttendanceClient() {
 
         {triggeredAlerts.length > 0 && (
           <Alert
-            variant="warning"
-            title="5-Day Absence Threshold Reached (FR-5.4)"
+            variant={
+              triggeredAlerts.some((a) => a.totalAbsentDays > a.threshold)
+                ? 'error'
+                : 'warning'
+            }
+            title={
+              triggeredAlerts.some((a) => a.totalAbsentDays > a.threshold)
+                ? 'Absence Limit Exceeded (> 5 Days — Department Head Fail Review)'
+                : '5-Day Absence Final Warning (FR-5.4)'
+            }
           >
             <ul className="mt-1 list-disc space-y-1 pl-4 text-xs">
               {triggeredAlerts.map((alert) => (
@@ -869,8 +610,10 @@ export function SupervisorAttendanceClient() {
                     {alert.studentName} ({alert.studentIdentifier})
                   </strong>{' '}
                   now has <strong>{alert.totalAbsentDays}</strong> total{' '}
-                  <code>ABSENT</code> day(s) (threshold: {alert.threshold}) and is
-                  flagged for Department Head review.
+                  <code>ABSENT</code> day(s).{' '}
+                  {alert.totalAbsentDays > alert.threshold
+                    ? 'Exceeded the 5-day limit (> 5) — flagged for Department Head fail decision (not Mentor).'
+                    : 'Final warning only (5 / 5): student must not be absent above 5 days (> 5 triggers failure by Department Head).'}
                 </li>
               ))}
             </ul>
@@ -878,7 +621,7 @@ export function SupervisorAttendanceClient() {
         )}
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-border pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-border pb-3 print:hidden">
           <Button
             type="button"
             variant={activeTab === 'daily' ? 'primary' : 'outline'}
@@ -886,6 +629,14 @@ export function SupervisorAttendanceClient() {
             onClick={() => setActiveTab('daily')}
           >
             Daily Roll Call
+          </Button>
+          <Button
+            type="button"
+            variant={activeTab === 'monthly' ? 'primary' : 'outline'}
+            size="sm"
+            onClick={() => setActiveTab('monthly')}
+          >
+            Monthly DBU Sheet (Pages 4–5)
           </Button>
           <Button
             type="button"
@@ -906,6 +657,19 @@ export function SupervisorAttendanceClient() {
             onChangeDate={setSheetDate}
             onRetry={refreshSheet}
             onSaveBatch={handleSaveBatch}
+          />
+        ) : activeTab === 'monthly' ? (
+          <DbuMonthlyAttendanceCard
+            students={summaries.map((s) => ({
+              studentId: s.studentId,
+              studentName: s.studentName,
+              studentIdentifier: s.studentIdentifier,
+            }))}
+            initialStudentId={initialStudentId || undefined}
+            onJumpToDate={(date) => {
+              setSheetDate(date);
+              setActiveTab('daily');
+            }}
           />
         ) : (
           <div className="space-y-6">
@@ -979,14 +743,18 @@ export function SupervisorAttendanceClient() {
                             <td className="px-3 py-2.5">
                               <Badge
                                 variant={
-                                  s.absenceThresholdReached
+                                  s.absentDays > s.threshold
                                     ? 'destructive'
-                                    : 'success'
+                                    : s.absentDays === s.threshold
+                                      ? 'warning'
+                                      : 'success'
                                 }
                               >
-                                {s.absenceThresholdReached
-                                  ? `Flagged (${s.absentDays} Absent)`
-                                  : `${s.absentDays} / ${s.threshold} Absent`}
+                                {s.absentDays > s.threshold
+                                  ? `Fail Flag (${s.absentDays} > ${s.threshold} Absent)`
+                                  : s.absentDays === s.threshold
+                                    ? `Final Warning (${s.absentDays} / ${s.threshold})`
+                                    : `${s.absentDays} / ${s.threshold} Absent`}
                               </Badge>
                             </td>
                             <td className="px-3 py-2.5 text-right">
@@ -1020,21 +788,21 @@ export function SupervisorAttendanceClient() {
               />
             )}
 
-            <AttendanceHistorySection
-              items={historyItems}
-              pagination={pagination}
+            <AttendanceHistoryMatrixCard
+              matrix={matrix}
               summaries={summaries}
+              historyDate={historyDate}
               studentFilter={studentFilter}
               statusFilter={statusFilter}
-              fromDate={fromDate}
-              toDate={toDate}
               isLoading={isLoadingHistory}
+              onHistoryDateChange={setHistoryDate}
               onStudentFilterChange={setStudentFilter}
               onStatusFilterChange={setStatusFilter}
-              onFromDateChange={setFromDate}
-              onToDateChange={setToDate}
-              onPageChange={setPage}
               onUpdateRecord={handleUpdateEntry}
+              onJumpToDate={(date) => {
+                setSheetDate(date);
+                setActiveTab('daily');
+              }}
             />
           </div>
         )}

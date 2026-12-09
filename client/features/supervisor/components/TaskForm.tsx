@@ -61,7 +61,6 @@ interface EditTaskFormProps extends TaskFormBaseProps {
     projectName: string | null;
     title: string;
     instructions: string;
-    maxScore: number;
     dueDate: string | null;
     attachmentName: string | null;
     attachmentUrl: string | null;
@@ -78,7 +77,6 @@ interface FormFieldErrors {
   projectName?: string;
   title?: string;
   instructions?: string;
-  maxScore?: string;
   dueDate?: string;
   attachment?: string;
 }
@@ -149,9 +147,6 @@ export function TaskForm(props: TaskFormProps) {
   );
   const [instructions, setInstructions] = useState(
     mode === 'edit' ? props.initialValues.instructions : ''
-  );
-  const [maxScore, setMaxScore] = useState(
-    mode === 'edit' ? String(props.initialValues.maxScore) : '20'
   );
   const [dueDate, setDueDate] = useState(
     mode === 'edit' ? toDateInputValue(props.initialValues.dueDate) : ''
@@ -264,16 +259,6 @@ export function TaskForm(props: TaskFormProps) {
         'Instructions must be between 5 and 3000 characters.';
     }
 
-    const parsedMaxScore = Number(maxScore);
-    if (
-      !Number.isFinite(parsedMaxScore) ||
-      parsedMaxScore <= 0 ||
-      parsedMaxScore > 100
-    ) {
-      nextErrors.maxScore =
-        'Maximum score must be greater than 0 and at most 100.';
-    }
-
     if (dueDate.trim()) {
       const parsedDate = new Date(`${dueDate.trim()}T23:59:00.000Z`);
       if (Number.isNaN(parsedDate.getTime())) {
@@ -290,7 +275,6 @@ export function TaskForm(props: TaskFormProps) {
     if (isUploadingDoc || !validateForm()) return;
 
     const resolvedProjectName = getResolvedProjectName();
-    const parsedMaxScore = Number(maxScore);
     const normalizedDueDate = toIsoEndOfDay(dueDate);
     const attachmentPayload = attachment
       ? {
@@ -317,7 +301,6 @@ export function TaskForm(props: TaskFormProps) {
         projectName: resolvedProjectName,
         title: title.trim(),
         instructions: instructions.trim(),
-        maxScore: parsedMaxScore,
         dueDate: normalizedDueDate,
         ...attachmentPayload,
       });
@@ -329,7 +312,6 @@ export function TaskForm(props: TaskFormProps) {
       projectName: resolvedProjectName,
       title: title.trim(),
       instructions: instructions.trim(),
-      maxScore: parsedMaxScore,
       dueDate: normalizedDueDate,
       ...attachmentPayload,
     });
@@ -657,28 +639,13 @@ export function TaskForm(props: TaskFormProps) {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input
-              label="Maximum Score"
-              type="number"
-              required
-              min={1}
-              max={100}
-              step="0.5"
-              value={maxScore}
-              error={fieldErrors.maxScore}
-              hint="Must be greater than 0 (max 100)."
-              onChange={(e) => setMaxScore(e.target.value)}
-            />
-
-            <Input
-              label="Due Date (Optional)"
-              type="date"
-              value={dueDate}
-              error={fieldErrors.dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
-          </div>
+          <Input
+            label="Due Date (Optional)"
+            type="date"
+            value={dueDate}
+            error={fieldErrors.dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+          />
         </CardContent>
 
         <CardFooter className="justify-end gap-3 border-t border-border pt-4">

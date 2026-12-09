@@ -1,5 +1,6 @@
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import { verifySupervisorPlacementAccess } from '../shared/placement-access.guard';
+import { ATTENDANCE_POLICY } from '../domain/attendance.policy';
 import { ABSENCE_WARNING_THRESHOLD } from '../shared/supervisor.constants';
 import {
   supervisorPlacementRepository,
@@ -74,6 +75,8 @@ class SupervisorStudentsService {
         pendingReviewsCount,
         totalAbsentDays,
         absenceThresholdReached: totalAbsentDays >= ABSENCE_WARNING_THRESHOLD,
+        absenceFailureReached: totalAbsentDays > ABSENCE_WARNING_THRESHOLD,
+        absenceStatus: ATTENDANCE_POLICY.getAbsenceStatus(totalAbsentDays),
         evaluationStatus: evalRecord?.status ?? 'DRAFT',
         finalReportStatus: reportRecord?.status ?? 'NOT_STARTED',
       };
@@ -223,8 +226,6 @@ class SupervisorStudentsService {
         recentTasks: tasks.slice(0, 5).map((t) => ({
           id: t.id,
           title: t.title,
-          maxScore: t.maxScore,
-          awardedScore: t.awardedScore,
           dueDate: t.dueDate,
           status: t.status,
         })),
@@ -237,6 +238,8 @@ class SupervisorStudentsService {
         excusedDays: attendances.filter((a) => a.status === 'EXCUSED').length,
         threshold: ABSENCE_WARNING_THRESHOLD,
         absenceThresholdReached: absentDays >= ABSENCE_WARNING_THRESHOLD,
+        absenceFailureReached: absentDays > ABSENCE_WARNING_THRESHOLD,
+        absenceStatus: ATTENDANCE_POLICY.getAbsenceStatus(absentDays),
         recentRecords: sortedAttendances.slice(0, 7).map((a) => ({
           id: a.id,
           date: a.date,

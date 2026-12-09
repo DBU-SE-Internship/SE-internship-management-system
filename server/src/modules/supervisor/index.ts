@@ -8,7 +8,6 @@ export type {
   SubmitStudentTaskInput,
   SupervisorTaskStatus,
   TaskAssignmentScope,
-  TaskEvaluationDTO,
   TaskSubmissionDTO,
   UploadedAttachmentDTO,
 } from './types/tasks.types';

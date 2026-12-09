@@ -13,9 +13,12 @@ import type {
   CreateTaskPayload,
   CreateTasksResult,
   DailyAttendanceSheet,
+  DbuMonthlyAttendanceSheet,
   DirectChatMessage,
   EvaluationActionPayload,
   FinalReportStatus,
+  MonthlyAttendanceMatrix,
+  MonthlyEvaluationActionPayload,
   OpenConversationResult,
   RecordAttendancePayload,
   RecordAttendanceResult,
@@ -40,7 +43,6 @@ import type {
   SupervisorVisitsQuery,
   UpdateAttendancePayload,
   UpdateTaskPayload,
-  UpdateTaskScorePayload,
   UploadedAttachment,
 } from '../types/supervisor.types';
 
@@ -149,6 +151,9 @@ export async function fetchSupervisorTasks(
   if (query.limit) params.set('limit', String(query.limit));
   if (query.studentId) params.set('studentId', query.studentId);
   if (query.status) params.set('status', query.status);
+  if (query.hasSubmissions !== undefined) {
+    params.set('hasSubmissions', String(query.hasSubmissions));
+  }
   if (query.search?.trim()) params.set('search', query.search.trim());
   if (query.sortBy) params.set('sortBy', query.sortBy);
   if (query.order) params.set('order', query.order);
@@ -235,7 +240,7 @@ export async function cancelSupervisorTask(
 
 /**
  * Reviews a submitted task with feedback and either returns for revision or
- * approves and awards a bounded score (FR-3.6 - FR-3.8).
+ * approves the submission (FR-3.6).
  */
 export async function reviewSupervisorTask(
   taskId: string,
@@ -243,23 +248,6 @@ export async function reviewSupervisorTask(
 ): Promise<SupervisorTaskDetail> {
   const response = await apiClient<SupervisorTaskDetail>(
     `/supervisor/tasks/${encodeURIComponent(taskId)}/review`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }
-  );
-  return response.data;
-}
-
-/**
- * Edits a reviewed task's awarded score while evaluation is DRAFT (FR-3.7).
- */
-export async function updateSupervisorTaskScore(
-  taskId: string,
-  payload: UpdateTaskScorePayload
-): Promise<SupervisorTaskDetail> {
-  const response = await apiClient<SupervisorTaskDetail>(
-    `/supervisor/tasks/${encodeURIComponent(taskId)}/score`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -306,6 +294,36 @@ export async function submitSupervisorEvaluation(
 ): Promise<SupervisorEvaluationDetail> {
   const response = await apiClient<SupervisorEvaluationDetail>(
     `/supervisor/evaluations/${encodeURIComponent(studentId)}/submit`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function saveSupervisorMonthlyEvaluationDraft(
+  studentId: string,
+  monthNumber: 1 | 2 | 3 | 4,
+  payload: MonthlyEvaluationActionPayload
+): Promise<SupervisorEvaluationDetail> {
+  const response = await apiClient<SupervisorEvaluationDetail>(
+    `/supervisor/evaluations/${encodeURIComponent(studentId)}/monthly/${monthNumber}/draft`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function submitSupervisorMonthlyEvaluation(
+  studentId: string,
+  monthNumber: 1 | 2 | 3 | 4,
+  payload: MonthlyEvaluationActionPayload
+): Promise<SupervisorEvaluationDetail> {
+  const response = await apiClient<SupervisorEvaluationDetail>(
+    `/supervisor/evaluations/${encodeURIComponent(studentId)}/monthly/${monthNumber}/submit`,
     {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -376,6 +394,24 @@ export async function fetchSupervisorAttendanceSummaries(): Promise<AttendanceSu
   const response = await apiClient<AttendanceSummariesResponse>(
     '/supervisor/attendance/summaries'
   );
+  return response.data;
+}
+
+export async function fetchMonthlyAttendanceMatrix(query: {
+  month?: string;
+  studentId?: string;
+  status?: string;
+} = {}): Promise<MonthlyAttendanceMatrix> {
+  const params = new URLSearchParams();
+  if (query.month) params.set('month', query.month);
+  if (query.studentId) params.set('studentId', query.studentId);
+  if (query.status) params.set('status', query.status);
+
+  const qs = params.toString();
+  const endpoint = qs
+    ? `/supervisor/attendance/monthly-matrix?${qs}`
+    : '/supervisor/attendance/monthly-matrix';
+  const response = await apiClient<MonthlyAttendanceMatrix>(endpoint);
   return response.data;
 }
 
@@ -652,6 +688,18 @@ export async function markAllSupervisorNotificationsRead(): Promise<{
     {
       method: 'POST',
     }
+  );
+  return response.data;
+}
+
+export async function fetchSupervisorMonthlyAttendanceSheet(
+  studentId: string,
+  month?: string
+): Promise<DbuMonthlyAttendanceSheet> {
+  const params = new URLSearchParams({ studentId });
+  if (month) params.set('month', month);
+  const response = await apiClient<DbuMonthlyAttendanceSheet>(
+    `/supervisor/attendance/monthly-sheet?${params.toString()}`
   );
   return response.data;
 }

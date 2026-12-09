@@ -9,7 +9,6 @@ import {
   listSupervisorTasksHandler,
   reviewTaskSubmissionHandler,
   updateTaskHandler,
-  updateTaskScoreHandler,
   uploadTaskAttachmentHandler,
 } from '../controllers/tasks.controller';
 import {
@@ -19,7 +18,6 @@ import {
   reviewTaskSchema,
   taskIdParamsSchema,
   updateTaskSchema,
-  updateTaskScoreSchema,
 } from '../validations/tasks.validation';
 
 const tasksRoutes = Router();
@@ -72,12 +70,6 @@ tasksRoutes.patch(
   '/:taskId/review',
   validate({ params: taskIdParamsSchema, body: reviewTaskSchema }),
   reviewTaskSubmissionHandler
-);
-
-tasksRoutes.patch(
-  '/:taskId/score',
-  validate({ params: taskIdParamsSchema, body: updateTaskScoreSchema }),
-  updateTaskScoreHandler
 );
 
 export default tasksRoutes;

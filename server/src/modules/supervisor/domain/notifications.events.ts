@@ -64,12 +64,17 @@ supervisorAttendanceEventBus.subscribe((warning) => {
   if (warning.eventType !== 'ATTENDANCE_WARNING_5_ABSENT') {
     return;
   }
+  const exceededFailLimit = warning.totalAbsentDays > warning.threshold;
   supervisorNotificationEventBus.emit({
     supervisorId: warning.supervisorId,
     type: 'ABSENCE_THRESHOLD_5',
     category: 'ATTENDANCE',
-    title: '5-Day Absence Warning Triggered',
-    message: `${warning.studentName} (${warning.studentIdentifier}) reached ${warning.totalAbsentDays} ABSENT days as of ${warning.date}.`,
+    title: exceededFailLimit
+      ? 'Absence Limit Exceeded (> 5 Days — Department Head Review)'
+      : '5-Day Absence Final Warning',
+    message: exceededFailLimit
+      ? `${warning.studentName} (${warning.studentIdentifier}) reached ${warning.totalAbsentDays} ABSENT days (exceeded 5-day limit as of ${warning.date}; fail decision rests with the Department Head).`
+      : `${warning.studentName} (${warning.studentIdentifier}) reached 5 ABSENT days as of ${warning.date} (final warning only — must not be absent above 5 days).`,
     actionUrl: `/supervisor/attendance?studentId=${encodeURIComponent(warning.studentId)}`,
     entityId: warning.placementId,
     studentId: warning.studentId,

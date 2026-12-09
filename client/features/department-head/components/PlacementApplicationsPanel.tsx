@@ -13,19 +13,24 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import {
   fetchPlacementApplication,
-  fetchPlacementApplications,
+  fetchPlacementApplicationStudentGroups,
+  fetchPlacementApplicationSummary,
 } from '../api/placement-management.api';
 import type {
   PlacementApplication,
   PlacementApplicationsFilters,
-  PlacementApplicationsListResult,
+  PlacementApplicationParticipation,
+  PlacementApplicationStudentGroupsFilters,
+  PlacementApplicationStudentGroupsResult,
+  PlacementApplicationSummary,
 } from '../types/placement-management.types';
 
 const PAGE_SIZE = 10;
+const CURRENT_YEAR = String(new Date().getFullYear());
 
 const APPLICATION_STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -35,9 +40,23 @@ const APPLICATION_STATUS_OPTIONS = [
   { value: 'WITHDRAWN', label: 'Withdrawn' },
 ];
 
+const APPLICATION_PARTICIPATION_OPTIONS = [
+  { value: 'APPLIED', label: 'Students who applied' },
+  { value: 'NOT_APPLIED', label: 'Students who did not apply' },
+];
+
 type ApplicationListState =
   | { key: string; status: 'loading' }
-  | { key: string; status: 'success'; data: PlacementApplicationsListResult }
+  | {
+      key: string;
+      status: 'success';
+      data: PlacementApplicationStudentGroupsResult;
+    }
+  | { key: string; status: 'error'; errorMessage: string };
+
+type ApplicationSummaryState =
+  | { key: string; status: 'loading' }
+  | { key: string; status: 'success'; data: PlacementApplicationSummary }
   | { key: string; status: 'error'; errorMessage: string };
 
 type ApplicationDetailState =
@@ -70,6 +89,12 @@ function isApplicationStatus(
     value === 'REJECTED' ||
     value === 'WITHDRAWN'
   );
+}
+
+function isApplicationParticipation(
+  value: string
+): value is PlacementApplicationParticipation {
+  return value === 'APPLIED' || value === 'NOT_APPLIED';
 }
 
 function isSafeDocumentUrl(value: string): boolean {
@@ -193,13 +218,19 @@ function ApplicationDetails({ application }: { application: PlacementApplication
 }
 
 export function PlacementApplicationsPanel() {
-  const [academicYearInput, setAcademicYearInput] = useState('');
-  const [academicYear, setAcademicYear] = useState('');
+  const [academicYearInput, setAcademicYearInput] = useState(CURRENT_YEAR);
+  const [academicYear, setAcademicYear] = useState(CURRENT_YEAR);
   const [status, setStatus] = useState<PlacementApplicationsFilters['status']>();
+  const [participation, setParticipation] =
+    useState<PlacementApplicationParticipation>('APPLIED');
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedApplicationId, setSelectedApplicationId] = useState('');
   const [listState, setListState] = useState<ApplicationListState>({
+    key: '',
+    status: 'loading',
+  });
+  const [summaryState, setSummaryState] = useState<ApplicationSummaryState>({
     key: '',
     status: 'loading',
   });
@@ -209,31 +240,34 @@ export function PlacementApplicationsPanel() {
   });
   const [detailReloadKey, setDetailReloadKey] = useState(0);
 
-  const filters = useMemo<PlacementApplicationsFilters>(
+  const filters = useMemo<PlacementApplicationStudentGroupsFilters>(
     () => ({
       page,
       limit: PAGE_SIZE,
-      ...(academicYear ? { academicYear } : {}),
+      academicYear,
       ...(status ? { status } : {}),
+      participation,
     }),
-    [page, academicYear, status]
+    [page, academicYear, status, participation]
   );
   const listRequestKey = [
     filters.page,
     filters.limit,
     filters.academicYear ?? '',
     filters.status ?? '',
+    filters.participation,
     reloadKey,
   ].join('|');
+  const summaryRequestKey = `${academicYear}|${reloadKey}`;
   const detailRequestKey = `${selectedApplicationId}|${detailReloadKey}`;
 
   useEffect(() => {
     let active = true;
-    void fetchPlacementApplications(filters)
+    void fetchPlacementApplicationStudentGroups(filters)
       .then((result) => {
         if (!active) return;
         setListState({ key: listRequestKey, status: 'success', data: result });
-        setSelectedApplicationId(result.items[0]?.id ?? '');
+        setSelectedApplicationId(result.items[0]?.applications[0]?.id ?? '');
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -247,6 +281,30 @@ export function PlacementApplicationsPanel() {
       active = false;
     };
   }, [filters, listRequestKey]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPlacementApplicationSummary(academicYear)
+      .then((summary) => {
+        if (!active) return;
+        setSummaryState({
+          key: summaryRequestKey,
+          status: 'success',
+          data: summary,
+        });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSummaryState({
+          key: summaryRequestKey,
+          status: 'error',
+          errorMessage: getErrorMessage(error),
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [academicYear, summaryRequestKey]);
 
   useEffect(() => {
     if (!selectedApplicationId) return;
@@ -283,6 +341,16 @@ export function PlacementApplicationsPanel() {
     listState.key === listRequestKey && listState.status === 'error'
       ? listState.errorMessage
       : null;
+  const summary =
+    summaryState.key === summaryRequestKey && summaryState.status === 'success'
+      ? summaryState.data
+      : null;
+  const summaryLoading =
+    summaryState.key !== summaryRequestKey || summaryState.status === 'loading';
+  const summaryError =
+    summaryState.key === summaryRequestKey && summaryState.status === 'error'
+      ? summaryState.errorMessage
+      : null;
   const selectedApplication =
     detailState.key === detailRequestKey && detailState.status === 'success'
       ? detailState.data
@@ -311,12 +379,11 @@ export function PlacementApplicationsPanel() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
-          <Input
+        <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_200px_240px_auto]">
+          <YearPicker
             label="Academic year"
-            placeholder="e.g. 2026/27"
             value={academicYearInput}
-            onChange={(event) => setAcademicYearInput(event.target.value)}
+            onChange={setAcademicYearInput}
           />
           <Select
             label="Application status"
@@ -328,10 +395,63 @@ export function PlacementApplicationsPanel() {
               setPage(1);
             }}
           />
+          <Select
+            label="Student application filter"
+            options={APPLICATION_PARTICIPATION_OPTIONS}
+            value={participation}
+            onChange={(event) => {
+              if (!isApplicationParticipation(event.target.value)) return;
+              setParticipation(event.target.value);
+              setPage(1);
+            }}
+          />
           <Button variant="outline" onClick={applyFilters}>
             Apply filters
           </Button>
         </div>
+
+        {summaryLoading ? (
+          <PageLoader message="Loading application statistics..." />
+        ) : summaryError ? (
+          <Alert variant="error" title="Could not load application statistics">
+            <p>{summaryError}</p>
+            <Button
+              className="mt-3"
+              size="sm"
+              variant="outline"
+              onClick={() => setReloadKey((current) => current + 1)}
+            >
+              Retry
+            </Button>
+          </Alert>
+        ) : summary ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-border bg-card p-4">
+              <p className="text-sm text-muted-foreground">
+                Active students · {summary.academicYear}
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-foreground">
+                {summary.totalActiveStudents}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-4">
+              <p className="text-sm text-muted-foreground">
+                Students who applied
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-foreground">
+                {summary.studentsWithApplications}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-4">
+              <p className="text-sm text-muted-foreground">
+                Students who did not apply
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-foreground">
+                {summary.studentsWithoutApplications}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {listLoading ? (
           <PageLoader message="Loading student applications..." />
@@ -349,79 +469,105 @@ export function PlacementApplicationsPanel() {
           </Alert>
         ) : !list || list.items.length === 0 ? (
           <EmptyState
-            title="No student applications"
-            description="Applications submitted for this academic year and status will appear here."
+            title={
+              participation === 'APPLIED'
+                ? 'No students who applied'
+                : 'No students without applications'
+            }
+            description={`No active students match this filter for academic year ${academicYear}.`}
           />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Student</th>
-                    <th className="px-4 py-3 font-medium">Company / opportunity</th>
-                    <th className="px-4 py-3 font-medium">Preference</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Submitted</th>
-                    <th className="px-4 py-3 font-medium">Details</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {list.items.map((application) => (
-                    <tr
-                      key={application.id}
-                      className={
-                        application.id === selectedApplicationId
-                          ? 'bg-primary-light/40'
-                          : ''
-                      }
-                    >
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-foreground">
-                          {application.student.fullName}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {application.student.studentId || 'No student ID'}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-foreground">
-                          {application.opportunity.companyName}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {application.opportunity.title}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 text-foreground">
-                        #{application.priority}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={statusVariant(application.status)}>
-                          {formatStatus(application.status)}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">
-                        {formatDate(application.createdAt)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Button
-                          size="sm"
-                          variant={
-                            application.id === selectedApplicationId
-                              ? 'primary'
-                              : 'outline'
-                          }
-                          onClick={() =>
-                            setSelectedApplicationId(application.id)
-                          }
-                        >
-                          Inspect
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-2">
+              {list.items.map((group) => (
+                <details
+                  key={group.student.userId}
+                  className="rounded-lg border border-border bg-card"
+                >
+                  <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-[220px] flex-1">
+                      <p className="font-medium text-foreground">
+                        {group.student.fullName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {group.student.studentId || 'No student ID'} ·{' '}
+                        {group.student.email}
+                      </p>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {group.applications.length === 0
+                        ? `No application for ${academicYear}`
+                        : `${group.applications.length} preference${group.applications.length === 1 ? '' : 's'} · expand to see company choices`}
+                    </p>
+                  </summary>
+                  <div className="overflow-x-auto border-t border-border">
+                    {group.applications.length === 0 ? (
+                      <p className="px-4 py-4 text-sm text-muted-foreground">
+                        This active student has not submitted an application for {academicYear}.
+                      </p>
+                    ) : (
+                      <table className="w-full min-w-[760px] text-left text-sm">
+                        <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                          <tr>
+                            <th className="px-4 py-3 font-medium">Company / opportunity</th>
+                            <th className="px-4 py-3 font-medium">Preference</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                            <th className="px-4 py-3 font-medium">Submitted</th>
+                            <th className="px-4 py-3 font-medium">Details</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {group.applications.map((application) => (
+                            <tr
+                              key={application.id}
+                              className={
+                                application.id === selectedApplicationId
+                                  ? 'bg-primary-light/40'
+                                  : ''
+                              }
+                            >
+                              <td className="px-4 py-3">
+                                <p className="font-medium text-foreground">
+                                  {application.opportunity.companyName}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {application.opportunity.title}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3 text-foreground">
+                                #{application.priority}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge variant={statusVariant(application.status)}>
+                                  {formatStatus(application.status)}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                {formatDate(application.createdAt)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Button
+                                  size="sm"
+                                  variant={
+                                    application.id === selectedApplicationId
+                                      ? 'primary'
+                                      : 'outline'
+                                  }
+                                  onClick={() =>
+                                    setSelectedApplicationId(application.id)
+                                  }
+                                >
+                                  Inspect
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </details>
+              ))}
             </div>
             {list.pagination.totalPages > 1 && (
               <div className="flex items-center justify-between gap-3">
