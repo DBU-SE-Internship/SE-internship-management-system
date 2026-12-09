@@ -561,6 +561,7 @@ model CompanyCapacity {
   prerequisiteCourses CompanyCapacityPrerequisiteCourse[]
   criteriaHistories   CompanyCapacityCriteriaHistory[]
   applications        InternshipApplication[]
+  placements          Placement[]
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
@@ -724,6 +725,8 @@ model Placement {
   assignmentLetterUrl String?
   assignedById        String
   assignedBy          User            @relation("PlacementAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  capacityId          String?
+  capacity            CompanyCapacity? @relation(fields: [capacityId], references: [id], onDelete: Restrict)
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
@@ -742,6 +745,7 @@ model Placement {
   @@index([mentorId])
   @@index([supervisorId])
   @@index([status])
+  @@index([capacityId, status])
   @@index([mentorId, status, academicYear])
   @@map("placements")
 }

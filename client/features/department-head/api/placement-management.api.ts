@@ -67,7 +67,6 @@ export async function fetchPlacementApplicationSummary(
   );
   return response.data;
 }
-
 export async function fetchPlacementApplication(
   applicationId: string
 ): Promise<PlacementApplication> {
@@ -135,26 +134,6 @@ export async function reviewPlacementRun(
     {
       method: 'PATCH',
       body: JSON.stringify({ status, ...(note ? { note } : {}) }),
-    }
-  );
-  return response.data;
-}
-
-export interface PlacementFinalizationDate {
-  applicationId: string;
-  startDate: string;
-  endDate: string;
-}
-
-export async function finalizePlacementRun(
-  runId: string,
-  placements: PlacementFinalizationDate[]
-): Promise<PlacementRun> {
-  const response = await apiClient<PlacementRun>(
-    `/department-head/placements/runs/${encodeURIComponent(runId)}/finalize`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ placements }),
     }
   );
   return response.data;

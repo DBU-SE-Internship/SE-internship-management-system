@@ -10,6 +10,8 @@ export interface YearPickerProps {
   minYear?: number;
   maxYear?: number;
   required?: boolean;
+  clearable?: boolean;
+  emptyLabel?: string;
   error?: string;
   hint?: string;
   className?: string;
@@ -24,6 +26,8 @@ export function YearPicker({
   minYear = DEFAULT_CURRENT_YEAR - 15,
   maxYear = DEFAULT_CURRENT_YEAR + 5,
   required = false,
+  clearable = false,
+  emptyLabel = 'Select year',
   error,
   hint,
   className,
@@ -116,7 +120,9 @@ export function YearPicker({
           error && 'border-destructive focus:ring-destructive'
         )}
       >
-        <span className="font-medium tabular-nums">{focusedYear}</span>
+        <span className={cn('font-medium tabular-nums', !value && 'text-muted-foreground')}>
+          {value || emptyLabel}
+        </span>
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
@@ -158,6 +164,23 @@ export function YearPicker({
           </button>
 
           <div className="my-1 flex flex-col gap-1 select-none">
+            {clearable && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={!value}
+                onClick={() => {
+                  onChange('');
+                  setIsOpen(false);
+                }}
+                className={cn(
+                  'w-full rounded-md py-1.5 text-center text-sm transition-colors hover:bg-muted/50',
+                  !value ? 'font-semibold text-primary' : 'text-muted-foreground'
+                )}
+              >
+                {emptyLabel}
+              </button>
+            )}
             {pastYear !== null ? (
               <button
                 type="button"
@@ -175,7 +198,7 @@ export function YearPicker({
             <button
               type="button"
               role="option"
-              aria-selected={true}
+              aria-selected={value === String(focusedYear)}
               onClick={() => setIsOpen(false)}
               className="w-full rounded-md border border-primary/25 bg-primary/10 py-2 text-center text-base font-semibold tabular-nums text-primary opacity-100 shadow-xs transition-all"
             >

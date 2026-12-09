@@ -7,44 +7,6 @@ export const createPlacementRunSchema = z.object({
     .regex(/^\d{4}$/, 'Enter a four-digit calendar year, such as 2026.'),
 });
 
-const placementDateSchema = z
-  .string()
-  .min(1, 'Placement date is required.')
-  .refine((value) => !Number.isNaN(Date.parse(value)), 'Enter a valid date.');
-
-export const finalizePlacementRunSchema = z
-  .object({
-    placements: z
-      .array(
-        z.object({
-          applicationId: z.string().min(1),
-          startDate: placementDateSchema,
-          endDate: placementDateSchema,
-        })
-      )
-      .max(1000),
-  })
-  .superRefine(({ placements }, context) => {
-    const seenApplicationIds = new Set<string>();
-    for (const [index, placement] of placements.entries()) {
-      if (new Date(placement.endDate) <= new Date(placement.startDate)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['placements', index, 'endDate'],
-          message: 'End date must be after start date.',
-        });
-      }
-      if (seenApplicationIds.has(placement.applicationId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['placements', index, 'applicationId'],
-          message: 'An allocation can only be finalized once.',
-        });
-      }
-      seenApplicationIds.add(placement.applicationId);
-    }
-  });
-
 const studentSchema = z
   .object({
     userId: z.string(),
@@ -192,7 +154,4 @@ export const placementMatchingResultSchema = z
 
 export type CreatePlacementRunValues = z.infer<
   typeof createPlacementRunSchema
->;
-export type FinalizePlacementRunValues = z.infer<
-  typeof finalizePlacementRunSchema
 >;

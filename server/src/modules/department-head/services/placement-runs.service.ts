@@ -3,13 +3,11 @@ import { prisma } from '../../../config/prisma';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
   PaginatedResult,
-  PlacementFinalizationDate,
   PlacementRunDTO,
   PlacementRunSummaryDTO,
 } from '../types/placement-management.types';
 import type {
   CreatePlacementRunDTO,
-  FinalizePlacementRunDTO,
   PlacementRunListQueryDTO,
   ReviewPlacementRunDTO,
   UpdatePlacementRunStatusDTO,
@@ -23,7 +21,6 @@ import {
 } from './placement-matching.validation';
 import {
   canDeleteRejectedPlacementRun,
-  canFinalizePlacementRun,
   canReviewPlacementRun,
   canUpdatePlacementRunStatus,
 } from './placement-run-lifecycle';
@@ -175,29 +172,6 @@ function getAllocatedApplications(
   );
 }
 
-function mapFinalizationDates(
-  matchingResult: PlacementMatchingStoredResult,
-  dates: PlacementFinalizationDate[]
-): Map<string, PlacementFinalizationDate> {
-  const allocated = getAllocatedApplications(matchingResult);
-  const dateByApplicationId = new Map(
-    dates.map((placement) => [placement.applicationId, placement])
-  );
-  if (
-    dates.length !== allocated.length ||
-    allocated.some(
-      (application) => !dateByApplicationId.has(application.applicationId)
-    )
-  ) {
-    throw new AppError(
-      'Provide exact start and end dates for every allocated application, and no others.',
-      422,
-      'VALIDATION_ERROR'
-    );
-  }
-  return dateByApplicationId;
-}
-
 function hasCurrentSourceSnapshot(
   stored: PlacementMatchingStoredApplication,
   current: CurrentMatchingApplication,
@@ -253,13 +227,6 @@ function groupByCapacity(
   return grouped;
 }
 
-function isConcurrencyConflict(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    (error.code === 'P2002' || error.code === 'P2034')
-  );
-}
-
 async function getRunOrThrow(
   transaction: TxClient,
   runId: string
@@ -269,6 +236,25 @@ async function getRunOrThrow(
     throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
   }
   return run;
+}
+
+export function addCalendarMonths(date: Date, months: number): Date {
+  const result = new Date(date);
+  const originalDay = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDayOfMonth = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  result.setUTCDate(Math.min(originalDay, lastDayOfMonth));
+  return result;
+}
+
+function isConcurrencyConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    (error.code === 'P2002' || error.code === 'P2034')
+  );
 }
 
 export async function listPlacementRuns(
@@ -359,14 +345,13 @@ export async function createPlacementRun(
           where: {
             academicYear: dto.academicYear,
             status: { in: ['PENDING', 'RUNNING', 'COMPLETED'] },
-            reviewStatus: { in: ['PENDING', 'APPROVED'] },
-            finalizedAt: null,
+            reviewStatus: 'PENDING',
           },
           select: { id: true },
         });
         if (conflictingRun) {
           throw new AppError(
-            'An unfinalized placement run already exists for this academic year.',
+            'An active or awaiting-review placement run already exists for this academic year.',
             409,
             'CONFLICT'
           );
@@ -495,73 +480,19 @@ export async function generatePlacementRun(
   }
 }
 
-export async function reviewPlacementRun(
+async function approveAndAllocatePlacementRun(
   runId: string,
-  dto: ReviewPlacementRunDTO,
-  reviewedById: string
-): Promise<PlacementRunDTO> {
-  const current = await prisma.placementRun.findUnique({ where: { id: runId } });
-  if (!current) {
-    throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
-  }
-  if (!canReviewPlacementRun(current.status, current.reviewStatus)) {
-    throw new AppError(
-      'Only completed, unreviewed placement runs can be reviewed.',
-      409,
-      'CONFLICT'
-    );
-  }
-  const matchingResult = parseMatchingResult(current.provisionalResults);
-  if (matchingResult.academicYear !== current.academicYear) {
-    throw new AppError(
-      'The stored matching results do not match the placement run academic year.',
-      409,
-      'CONFLICT'
-    );
-  }
-
-  const updated = await prisma.placementRun.updateMany({
-    where: {
-      id: runId,
-      status: 'COMPLETED',
-      reviewStatus: 'PENDING',
-    },
-    data: {
-      reviewStatus: dto.status,
-      reviewedById,
-      reviewedAt: new Date(),
-      reviewNote: dto.note ?? null,
-    },
-  });
-  if (updated.count !== 1) {
-    throw new AppError(
-      'The placement run changed before the review could be saved.',
-      409,
-      'CONFLICT'
-    );
-  }
-  return getPlacementRun(runId);
-}
-
-export async function finalizePlacementRun(
-  runId: string,
-  finalizedById: string,
-  dto: FinalizePlacementRunDTO
+  approvedById: string,
+  reviewNote?: string
 ): Promise<PlacementRunDTO> {
   assertPlacementApplicationPersistenceEnabled();
   try {
     return await prisma.$transaction(
       async (transaction) => {
         const run = await getRunOrThrow(transaction, runId);
-        if (
-          !canFinalizePlacementRun(
-            run.status,
-            run.reviewStatus,
-            run.finalizedAt
-          )
-        ) {
+        if (!canReviewPlacementRun(run.status, run.reviewStatus)) {
           throw new AppError(
-            'Only an approved, completed, unfinalized run can be finalized.',
+            'Only completed, unreviewed placement runs can be approved.',
             409,
             'CONFLICT'
           );
@@ -576,10 +507,6 @@ export async function finalizePlacementRun(
           );
         }
         const allocatedApplications = getAllocatedApplications(matchingResult);
-        const datesByApplicationId = mapFinalizationDates(
-          matchingResult,
-          dto.placements
-        );
         const allocatedStudentIds = new Set(
           allocatedApplications.map((application) => application.student.userId)
         );
@@ -628,7 +555,7 @@ export async function finalizePlacementRun(
           ])
         );
         const groupedApplications = groupByCapacity(allocatedApplications);
-        const now = new Date();
+        const approvedAt = new Date();
 
         for (const application of allocatedApplications) {
           const currentApplication = currentApplications.get(
@@ -653,7 +580,7 @@ export async function finalizePlacementRun(
             )
           ) {
             throw new AppError(
-              'Student, application, company, or opportunity data changed after matching. Generate a new run before finalizing.',
+              'Student, application, company, or opportunity data changed after matching. Generate a new run before approval.',
               409,
               'CONFLICT'
             );
@@ -663,7 +590,7 @@ export async function finalizePlacementRun(
             currentApplication.status !== 'APPROVED'
           ) {
             throw new AppError(
-              'An allocated application is no longer eligible for finalization.',
+              'An allocated application is no longer eligible for approval.',
               409,
               'CONFLICT'
             );
@@ -682,7 +609,7 @@ export async function finalizePlacementRun(
           if (
             opportunity.status !== 'APPROVED' ||
             opportunity.companyStatus !== 'ACTIVE' ||
-            Date.parse(opportunity.applicationDeadline) < now.getTime()
+            Date.parse(opportunity.applicationDeadline) < approvedAt.getTime()
           ) {
             throw new AppError(
               'An allocated opportunity is no longer approved, active, or within its application deadline.',
@@ -695,7 +622,11 @@ export async function finalizePlacementRun(
         for (const [capacityId, applications] of groupedApplications) {
           const opportunity = currentOpportunities.get(capacityId);
           if (!opportunity) {
-            throw new AppError('Internship opportunity not found.', 404, 'NOT_FOUND');
+            throw new AppError(
+              'Internship opportunity not found.',
+              404,
+              'NOT_FOUND'
+            );
           }
           if (applications.length > opportunity.remainingSlots) {
             throw new AppError(
@@ -723,7 +654,7 @@ export async function finalizePlacementRun(
             const usage = opportunity.genderUsage;
             if (!usage.known) {
               throw new AppError(
-                'Existing gender-specific capacity usage is uncertain; this opportunity requires manual reconciliation before finalization.',
+                'Existing gender-specific capacity usage is uncertain; this opportunity requires manual reconciliation before approval.',
                 409,
                 'CONFLICT'
               );
@@ -776,7 +707,7 @@ export async function finalizePlacementRun(
         for (const assignment of mentorAssignments) {
           if (mentorByStudentId.has(assignment.studentId)) {
             throw new AppError(
-              'A student has multiple active academic mentor assignments; resolve them before finalization.',
+              'A student has multiple active academic mentor assignments; resolve them before approval.',
               409,
               'CONFLICT'
             );
@@ -795,7 +726,6 @@ export async function finalizePlacementRun(
           mentorByStudentId.set(assignment.studentId, assignment.mentorId);
         }
 
-        const placementIdByApplicationId = new Map<string, string>();
         for (const [capacityId, applications] of groupedApplications) {
           const capacityUpdate = await transaction.companyCapacity.updateMany({
             where: {
@@ -815,17 +745,16 @@ export async function finalizePlacementRun(
           }
         }
 
+        const placementEndDate = addCalendarMonths(approvedAt, 4);
+        const placementIdByApplicationId = new Map<string, string>();
         for (const application of allocatedApplications) {
           const capacityId = application.opportunity?.capacityId;
           const opportunity = capacityId
             ? currentOpportunities.get(capacityId)
             : undefined;
-          const finalizationDate = datesByApplicationId.get(
-            application.applicationId
-          );
-          if (!opportunity || !finalizationDate) {
+          if (!opportunity || !capacityId) {
             throw new AppError(
-              'Finalization data is incomplete for an allocated application.',
+              'An allocated opportunity is no longer available.',
               409,
               'CONFLICT'
             );
@@ -834,14 +763,15 @@ export async function finalizePlacementRun(
             data: {
               studentId: application.student.userId,
               companyId: opportunity.companyId,
+              capacityId,
               mentorId: mentorByStudentId.get(application.student.userId) ?? null,
               supervisorId: null,
               applicationId: application.applicationId,
               academicYear: run.academicYear,
-              startDate: new Date(finalizationDate.startDate),
-              endDate: new Date(finalizationDate.endDate),
+              startDate: approvedAt,
+              endDate: placementEndDate,
               status: 'ASSIGNED',
-              assignedById: finalizedById,
+              assignedById: approvedById,
             },
             select: { id: true },
           });
@@ -851,16 +781,14 @@ export async function finalizePlacementRun(
           );
         }
 
-        const finalizedAt = new Date();
         const finalizedResults = toInputJsonObject({
           matchingResult,
-          finalizedAt: finalizedAt.toISOString(),
+          finalizedAt: approvedAt.toISOString(),
           placements: allocatedApplications.map((application) => {
-            const dates = datesByApplicationId.get(application.applicationId);
             const placementId = placementIdByApplicationId.get(
               application.applicationId
             );
-            if (!dates || !placementId) {
+            if (!placementId) {
               throw new AppError(
                 'Finalization data is incomplete for an allocated application.',
                 500,
@@ -870,8 +798,8 @@ export async function finalizePlacementRun(
             return {
               applicationId: application.applicationId,
               placementId,
-              startDate: dates.startDate,
-              endDate: dates.endDate,
+              startDate: approvedAt.toISOString(),
+              endDate: placementEndDate.toISOString(),
             };
           }),
         });
@@ -879,19 +807,23 @@ export async function finalizePlacementRun(
           where: {
             id: runId,
             status: 'COMPLETED',
-            reviewStatus: 'APPROVED',
+            reviewStatus: 'PENDING',
             finalizedAt: null,
           },
           data: {
             status: 'FINALIZED',
-            finalizedById,
-            finalizedAt,
+            reviewStatus: 'APPROVED',
+            reviewedById: approvedById,
+            reviewedAt: approvedAt,
+            reviewNote: reviewNote ?? null,
+            finalizedById: approvedById,
+            finalizedAt: approvedAt,
             finalizedResults,
           },
         });
         if (updated.count !== 1) {
           throw new AppError(
-            'The placement run changed before it could be finalized.',
+            'The placement run changed before approval and allocation could be saved.',
             409,
             'CONFLICT'
           );
@@ -918,4 +850,57 @@ export async function finalizePlacementRun(
     }
     throw error;
   }
+}
+
+export async function reviewPlacementRun(
+  runId: string,
+  dto: ReviewPlacementRunDTO,
+  reviewedById: string
+): Promise<PlacementRunDTO> {
+  if (dto.status === 'APPROVED') {
+    return approveAndAllocatePlacementRun(runId, reviewedById, dto.note);
+  }
+
+  const current = await prisma.placementRun.findUnique({ where: { id: runId } });
+  if (!current) {
+    throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
+  }
+  if (!canReviewPlacementRun(current.status, current.reviewStatus)) {
+    throw new AppError(
+      'Only completed, unreviewed placement runs can be reviewed.',
+      409,
+      'CONFLICT'
+    );
+  }
+  const matchingResult = parseMatchingResult(current.provisionalResults);
+  if (matchingResult.academicYear !== current.academicYear) {
+    throw new AppError(
+      'The stored matching results do not match the placement run academic year.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  const reviewedAt = new Date();
+  const updated = await prisma.placementRun.updateMany({
+    where: {
+      id: runId,
+      status: 'COMPLETED',
+      reviewStatus: 'PENDING',
+    },
+    data: {
+      reviewStatus: dto.status,
+      reviewedById,
+      reviewedAt,
+      reviewNote: dto.note ?? null,
+    },
+  });
+  if (updated.count !== 1) {
+    throw new AppError(
+      'The placement run changed before the review could be saved.',
+      409,
+      'CONFLICT'
+    );
+  }
+  return getPlacementRun(runId);
 }

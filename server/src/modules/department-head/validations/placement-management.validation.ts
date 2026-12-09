@@ -95,38 +95,6 @@ export const createPlacementRunSchema = z.object({
   academicYear: academicYearSchema,
 });
 
-const placementFinalizationDateSchema = z
-  .object({
-    applicationId: z.string().trim().min(1).max(64),
-    startDate: z.string().datetime(),
-    endDate: z.string().datetime(),
-  })
-  .refine(
-    (placement) => new Date(placement.endDate) > new Date(placement.startDate),
-    {
-      message: 'Placement end date must be after its start date.',
-      path: ['endDate'],
-    }
-  );
-
-export const finalizePlacementRunSchema = z
-  .object({
-    placements: z.array(placementFinalizationDateSchema).max(1000),
-  })
-  .superRefine(({ placements }, context) => {
-    const seenApplicationIds = new Set<string>();
-    for (const [index, placement] of placements.entries()) {
-      if (seenApplicationIds.has(placement.applicationId)) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['placements', index, 'applicationId'],
-          message: 'Each allocated application can be finalized only once.',
-        });
-      }
-      seenApplicationIds.add(placement.applicationId);
-    }
-  });
-
 export const updatePlacementRunStatusSchema = z.object({
   status: z.literal('FAILED'),
 });
@@ -156,9 +124,6 @@ export type PlacementRunListQueryDTO = z.infer<
   typeof placementRunListQuerySchema
 >;
 export type CreatePlacementRunDTO = z.infer<typeof createPlacementRunSchema>;
-export type FinalizePlacementRunDTO = z.infer<
-  typeof finalizePlacementRunSchema
->;
 export type UpdatePlacementRunStatusDTO = z.infer<
   typeof updatePlacementRunStatusSchema
 >;

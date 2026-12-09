@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
@@ -9,7 +9,6 @@ import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { YearPicker } from '@/components/ui/year-picker';
 import {
@@ -17,17 +16,14 @@ import {
   deletePlacementRun,
   fetchPlacementRun,
   fetchPlacementRuns,
-  finalizePlacementRun,
   generatePlacementRun,
   reviewPlacementRun,
 } from '../api/placement-management.api';
 import { PlacementApplicationsPanel } from './PlacementApplicationsPanel';
 import {
   createPlacementRunSchema,
-  finalizePlacementRunSchema,
   placementMatchingResultSchema,
   type CreatePlacementRunValues,
-  type FinalizePlacementRunValues,
 } from '../schemas/placement-management.schema';
 import type {
   PlacementMatchingApplication,
@@ -83,7 +79,7 @@ function runStateLabel(run: PlacementRunSummary): string {
     return 'Awaiting Department Head review';
   }
   if (run.status === 'COMPLETED' && run.reviewStatus === 'APPROVED') {
-    return 'Approved; awaiting finalization';
+    return 'Approved; allocations remain provisional';
   }
   if (run.status === 'COMPLETED' && run.reviewStatus === 'REJECTED') {
     return 'Review rejected';
@@ -527,18 +523,6 @@ export function PlacementManagementPage() {
     control: createForm.control,
     name: 'academicYear',
   });
-  const {
-    control,
-    register,
-    handleSubmit: handleFinalizeSubmit,
-    reset: resetFinalizeForm,
-    formState: { errors: dateErrors, isSubmitting: isFinalizing },
-  } = useForm<FinalizePlacementRunValues>({
-    resolver: zodResolver(finalizePlacementRunSchema),
-    defaultValues: { placements: [] },
-  });
-  const { fields } = useFieldArray({ control, name: 'placements' });
-
   useEffect(() => {
     let active = true;
     void fetchPlacementRuns(filters)
@@ -644,14 +628,6 @@ export function PlacementManagementPage() {
       ),
     [studentPreferenceGroups]
   );
-  const allocatedApplications = useMemo(
-    () => matchingResult?.applications.filter(
-      (application) =>
-        application.allocation.status === 'ALLOCATED' &&
-        application.allocation.selected
-    ) ?? [],
-    [matchingResult]
-  );
   const manualReviewApplications = useMemo(
     () =>
       manualReviewStudentGroups.flatMap((group) =>
@@ -659,35 +635,13 @@ export function PlacementManagementPage() {
       ),
     [manualReviewStudentGroups]
   );
-  const matchingGeneratedAt = matchingResult?.generatedAt ?? '';
-
-  useEffect(() => {
-    if (!matchingResult) {
-      resetFinalizeForm({ placements: [] });
-      return;
-    }
-    resetFinalizeForm({
-      placements: allocatedApplications.map((application) => ({
-        applicationId: application.applicationId,
-        startDate: '',
-        endDate: '',
-      })),
-    });
-  }, [
-    selectedRunId,
-    matchingGeneratedAt,
-    matchingResult,
-    allocatedApplications,
-    resetFinalizeForm,
-  ]);
-
   const currentYearConflict = runs.some(
     (run) =>
       run.academicYear === createAcademicYear.trim() &&
       (run.status === 'PENDING' ||
         run.status === 'RUNNING' ||
         (run.status === 'COMPLETED' &&
-          (run.reviewStatus === 'PENDING' || run.reviewStatus === 'APPROVED')))
+          run.reviewStatus === 'PENDING'))
   );
 
   function reloadAfterMutation() {
@@ -768,7 +722,7 @@ export function PlacementManagementPage() {
     if (
       status === 'APPROVED' &&
       !window.confirm(
-        'Approve these provisional allocations for finalization? Approval does not create placements.'
+        'Approve and finalize this run? This automatically creates placements and applies the fixed four-month internship period.'
       )
     ) {
       return;
@@ -784,37 +738,9 @@ export function PlacementManagementPage() {
       );
       setMutationMessage(
         status === 'APPROVED'
-          ? 'Placement run approved. Supply exact placement dates to finalize.'
+          ? 'Placement run finalized and placements allocated for four months.'
           : 'Placement run review was rejected.'
       );
-      reloadAfterMutation();
-    } catch (error: unknown) {
-      setMutationError(getErrorMessage(error));
-    } finally {
-      setActiveAction(null);
-    }
-  }
-
-  async function onFinalize(values: FinalizePlacementRunValues) {
-    if (!selectedRun) return;
-    if (
-      !window.confirm(
-        `Finalize ${values.placements.length} placement${values.placements.length === 1 ? '' : 's'}? This creates records and updates opportunity capacity.`
-      )
-    ) {
-      return;
-    }
-    setMutationError(null);
-    setMutationMessage(null);
-    setActiveAction(selectedRun.id);
-    try {
-      const placements = values.placements.map((placement) => ({
-        applicationId: placement.applicationId,
-        startDate: new Date(`${placement.startDate}T00:00:00.000Z`).toISOString(),
-        endDate: new Date(`${placement.endDate}T00:00:00.000Z`).toISOString(),
-      }));
-      await finalizePlacementRun(selectedRun.id, placements);
-      setMutationMessage('Placement run finalized and placement records were created.');
       reloadAfterMutation();
     } catch (error: unknown) {
       setMutationError(getErrorMessage(error));
@@ -833,8 +759,6 @@ export function PlacementManagementPage() {
     selectedRun?.status === 'PENDING' || selectedRun?.status === 'FAILED';
   const awaitingReview =
     selectedRun?.status === 'COMPLETED' && selectedRun.reviewStatus === 'PENDING';
-  const canFinalize =
-    selectedRun?.status === 'COMPLETED' && selectedRun.reviewStatus === 'APPROVED';
 
   return (
     <div className="space-y-6">
@@ -843,7 +767,7 @@ export function PlacementManagementPage() {
           Internship Placement Management
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Generate explainable provisional allocations, review capacity and decisions, then approve and finalize with exact placement dates.
+          Generate explainable allocations and review the capacity and decisions. Approving a run automatically creates placement records and marks it finalized.
         </p>
       </header>
 
@@ -864,7 +788,7 @@ export function PlacementManagementPage() {
         <CardHeader>
           <CardTitle>Create a placement run</CardTitle>
           <CardDescription>
-            One unfinalized run per academic year may be active at a time.
+            One active or awaiting-review run per academic year may be open at a time.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -897,7 +821,7 @@ export function PlacementManagementPage() {
           </form>
           {currentYearConflict && (
             <p className="mt-2 text-sm text-secondary-foreground">
-              An active or approved unfinalized run already exists for this academic year.
+              An active or awaiting-review run already exists for this academic year.
             </p>
           )}
         </CardContent>
@@ -1126,7 +1050,7 @@ export function PlacementManagementPage() {
                     {selectedRun.provisionalResults === null
                       ? 'This completed run has no stored matching results.'
                       : 'Stored matching results do not match the supported response format.'}{' '}
-                    Review and finalization are disabled.
+                    Review is disabled.
                   </Alert>
                 )}
 
@@ -1224,7 +1148,7 @@ export function PlacementManagementPage() {
                       <CardHeader>
                         <CardTitle>Department Head review</CardTitle>
                         <CardDescription>
-                          Approval authorizes finalization only; it does not create placements.
+                          Approval finalizes the run, creates placement records, and applies the fixed four-month internship period automatically.
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
@@ -1239,7 +1163,7 @@ export function PlacementManagementPage() {
                               }
                             />
                             <span>
-                              I reviewed the manual-review cases; they remain unallocated and are not included in finalization.
+                              I reviewed the manual-review cases; they remain unallocated and are not automatically placed.
                             </span>
                           </label>
                         )}
@@ -1258,7 +1182,7 @@ export function PlacementManagementPage() {
                             disabled={manualCasesPresent && !acknowledgedManualReview}
                             onClick={() => void onReviewRun('APPROVED')}
                           >
-                            Approve provisional allocations
+                            Approve and allocate placements
                           </Button>
                           <Button
                             variant="outline"
@@ -1272,85 +1196,6 @@ export function PlacementManagementPage() {
                     </Card>
                   )}
 
-                  {canFinalize && (
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Finalize approved placements</CardTitle>
-                        <CardDescription>
-                          Enter exact dates for every allocation. Dates are not inferred from opportunity duration.
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        {manualCasesPresent && (
-                          <Alert variant="warning" title="Manual-review records remain unallocated">
-                            Only the approved allocations below will be finalized. Manual-review cases are not converted into placements.
-                          </Alert>
-                        )}
-                        <form
-                          className="mt-4 space-y-4"
-                          onSubmit={handleFinalizeSubmit(onFinalize)}
-                        >
-                          {fields.length === 0 ? (
-                            <EmptyState
-                              title="This run has no allocations to finalize"
-                              description="You can finalize the approved run without creating any placement records."
-                            />
-                          ) : (
-                            <div className="space-y-3">
-                              {fields.map((field, index) => {
-                                const application = allocatedApplications.find(
-                                  (item) => item.applicationId === field.applicationId
-                                );
-                                return (
-                                  <div
-                                    key={field.id}
-                                    className="grid gap-3 rounded-lg border border-border p-4 md:grid-cols-[minmax(0,1fr)_200px_200px]"
-                                  >
-                                    <div className="self-center">
-                                      {application && <StudentSummary application={application} />}
-                                      <p className="mt-1 text-xs text-muted-foreground">
-                                        {application?.opportunity?.companyName} · {application?.opportunity?.title}
-                                      </p>
-                                    </div>
-                                    <Input
-                                      type="date"
-                                      label="Start date"
-                                      {...register(`placements.${index}.startDate`)}
-                                      error={dateErrors.placements?.[index]?.startDate?.message}
-                                      required
-                                    />
-                                    <Input
-                                      type="date"
-                                      label="End date"
-                                      {...register(`placements.${index}.endDate`)}
-                                      error={dateErrors.placements?.[index]?.endDate?.message}
-                                      required
-                                    />
-                                    <input
-                                      type="hidden"
-                                      {...register(`placements.${index}.applicationId`)}
-                                    />
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                          <Button
-                            type="submit"
-                            isLoading={isFinalizing || activeAction === selectedRun.id}
-                          >
-                            Finalize approved run
-                          </Button>
-                        </form>
-                      </CardContent>
-                    </Card>
-                  )}
-
-                  {selectedRun.status === 'FINALIZED' && (
-                    <Alert variant="success" title="Placement run finalized">
-                      The approved placements were created in the existing placement records.
-                    </Alert>
-                  )}
                 </>
               )}
             </>

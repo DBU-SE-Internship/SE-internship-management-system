@@ -164,12 +164,6 @@ export interface PlacementApplicationSummaryDTO {
   studentsWithoutApplications: number;
 }
 
-export interface PlacementFinalizationDate {
-  applicationId: string;
-  startDate: string;
-  endDate: string;
-}
-
 export interface PlacementRunDTO {
   id: string;
   academicYear: string;

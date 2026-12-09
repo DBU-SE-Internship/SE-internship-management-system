@@ -3,7 +3,6 @@ import { validate } from '../../../shared/middleware/validate';
 import {
   createPlacementRunHandler,
   deleteRejectedPlacementRunHandler,
-  finalizePlacementRunHandler,
   getPlacementApplicationHandler,
   getPlacementApplicationSummaryHandler,
   getPlacementHandler,
@@ -24,7 +23,6 @@ import {
   applicationIdParamSchema,
   capacityIdParamSchema,
   createPlacementRunSchema,
-  finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
   placementApplicationStudentGroupsQuerySchema,
   placementApplicationSummaryQuerySchema,
@@ -138,13 +136,4 @@ placementManagementRoutes.patch(
   }),
   reviewPlacementRunHandler
 );
-placementManagementRoutes.post(
-  '/runs/:runId/finalize',
-  validate({
-    params: placementRunIdParamSchema,
-    body: finalizePlacementRunSchema,
-  }),
-  finalizePlacementRunHandler
-);
-
 export default placementManagementRoutes;

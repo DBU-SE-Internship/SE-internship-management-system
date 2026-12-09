@@ -15,7 +15,6 @@ import {
 import {
   createPlacementRun,
   deleteRejectedPlacementRun,
-  finalizePlacementRun,
   generatePlacementRun,
   getPlacementRun,
   listPlacementRuns,
@@ -26,7 +25,6 @@ import {
   applicationIdParamSchema,
   capacityIdParamSchema,
   createPlacementRunSchema,
-  finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
   placementApplicationStudentGroupsQuerySchema,
   placementApplicationSummaryQuerySchema,
@@ -54,7 +52,6 @@ export async function listPlacementStudentsHandler(
     next(error);
   }
 }
-
 export async function getPlacementStudentHandler(
   req: Request,
   res: Response,
@@ -276,21 +273,6 @@ export async function reviewPlacementRunHandler(
     const dto = reviewPlacementRunSchema.parse(req.body);
     const run = await reviewPlacementRun(runId, dto, req.user!.id);
     ApiResponse.success(res, run, 'Placement run review saved.');
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function finalizePlacementRunHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const { runId } = placementRunIdParamSchema.parse(req.params);
-    const dto = finalizePlacementRunSchema.parse(req.body);
-    const run = await finalizePlacementRun(runId, req.user!.id, dto);
-    ApiResponse.success(res, run, 'Placement run finalized.');
   } catch (error) {
     next(error);
   }
