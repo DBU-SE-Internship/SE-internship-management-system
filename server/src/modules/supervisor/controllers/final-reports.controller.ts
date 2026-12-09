@@ -17,6 +17,10 @@ function getAuthenticatedUserId(req: Request): string {
   return req.user.id;
 }
 
+function getAuthenticatedSupervisorName(req: Request): string {
+  return req.user?.name?.trim() || 'Company Supervisor';
+}
+
 export async function listSupervisorFinalReportsHandler(
   req: Request,
   res: Response,
@@ -50,7 +54,8 @@ export async function getSupervisorFinalReportDetailHandler(
     const { studentId } = studentIdParamsSchema.parse(req.params);
     const detail = await supervisorFinalReportsService.getFinalReportDetail(
       supervisorId,
-      studentId
+      studentId,
+      getAuthenticatedSupervisorName(req)
     );
 
     ApiResponse.success(
@@ -75,7 +80,8 @@ export async function saveSupervisorFinalReportDraftHandler(
     const updated = await supervisorFinalReportsService.saveDraft(
       supervisorId,
       studentId,
-      body
+      body,
+      getAuthenticatedSupervisorName(req)
     );
 
     ApiResponse.success(res, updated, 'Final report draft saved successfully');
@@ -96,7 +102,8 @@ export async function submitSupervisorFinalReportHandler(
     const submitted = await supervisorFinalReportsService.submitFinalReport(
       supervisorId,
       studentId,
-      body
+      body,
+      getAuthenticatedSupervisorName(req)
     );
 
     ApiResponse.success(

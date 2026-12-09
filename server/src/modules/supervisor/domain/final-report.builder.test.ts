@@ -211,6 +211,21 @@ test('final report validation schemas differentiate flexible drafts from strict 
       attendanceOverview: '95% effective attendance rate across 60 internship days.',
       strengths: 'Strong TypeScript debugging and clear communication.',
       recommendation: 'Recommended for successful internship completion.',
+      dbuAssessment: {
+        organizationBenefit:
+          'Automated daily reporting workflows and improved REST API latency.',
+        functionalArea: 'Backend Engineering',
+        functionalAreaStrengths:
+          'Strong grasp of TypeScript, SQL modeling, and REST error handling.',
+        overallExperienceRating: 'EXCELLENT',
+        observedDevelopment:
+          'Grew significantly in automated testing and code review discipline.',
+        completedProjectsSummary:
+          'Core API: Implemented authentication and reporting modules.',
+        projectRating: 'VERY_GOOD',
+        wouldEmployAgain: 'YES',
+        employAgainReason: 'Reliable contributor with fast onboarding.',
+      },
     }).success,
     true
   );

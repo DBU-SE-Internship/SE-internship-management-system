@@ -1,6 +1,8 @@
 import { AppError } from '../../../shared/utils/AppError';
+import { EMPTY_DBU_FINAL_REPORT_ASSESSMENT } from '../repositories/final-report-assessment.store';
 import { ATTENDANCE_POLICY } from './attendance.policy';
 import type {
+  DbuFinalReportAssessmentDTO,
   FinalReportDetailDTO,
   FinalReportEvaluationStatus,
   FinalReportSnapshotMetrics,
@@ -58,24 +60,46 @@ export const FINAL_REPORT_POLICY = {
         'VALIDATION_ERROR'
       );
     }
+    const dbu = input.dbuAssessment;
+    if (
+      !dbu ||
+      !dbu.organizationBenefit.trim() ||
+      !dbu.functionalArea.trim() ||
+      !dbu.functionalAreaStrengths.trim() ||
+      !dbu.observedDevelopment.trim() ||
+      !dbu.completedProjectsSummary.trim()
+    ) {
+      throw new AppError(
+        'All required DBU overall assessment questions (organization benefit, functional area, development observed, and completed projects) must be filled before final submission.',
+        422,
+        'VALIDATION_ERROR'
+      );
+    }
   },
 };
 
 /**
- * GoF Builder Pattern: Pre-assembles live tasks, evaluation scores, and attendance summaries
- * alongside any saved SupervisorFinalReport DRAFT/SUBMITTED record.
+ * GoF Builder Pattern: Pre-assembles live tasks, evaluation scores, attendance summaries,
+ * and DBU Page-7 overall assessment fields alongside any saved SupervisorFinalReport record.
  */
 export class FinalReportBuilder {
   private placement!: SupervisorPlacementRecord;
+  private supervisorName = 'Company Supervisor';
   private tasks: SupervisorTaskRecord[] = [];
   private evaluation:
     | Pick<EvaluationSummaryRecord, 'status' | 'percentage'>
     | undefined;
   private attendances: AttendanceRecord[] = [];
   private existingReport: StoredFinalReportRecord | null = null;
+  private dbuAssessment: DbuFinalReportAssessmentDTO | null = null;
 
   withPlacement(placement: SupervisorPlacementRecord): this {
     this.placement = placement;
+    return this;
+  }
+
+  withSupervisorName(name: string): this {
+    this.supervisorName = name.trim() || 'Company Supervisor';
     return this;
   }
 
@@ -98,14 +122,21 @@ export class FinalReportBuilder {
     return this;
   }
 
+  withDbuAssessment(assessment: DbuFinalReportAssessmentDTO | null): this {
+    this.dbuAssessment = assessment;
+    return this;
+  }
+
   private buildMetricsAndAutoText(): {
     metrics: FinalReportSnapshotMetrics;
     autoTasksOverview: string;
     autoAttendanceOverview: string;
+    autoProjectsSummary: string;
   } {
     const activeTasks = this.tasks.filter((t) => t.status !== 'CANCELLED');
     const reviewedTasks = activeTasks.filter((t) => t.status === 'REVIEWED');
     const submittedTasks = activeTasks.filter((t) => t.status === 'SUBMITTED');
+    const projectTasks = activeTasks.filter((t) => t.taskType === 'PROJECT');
 
     let totalMaxPoints = 0;
     let totalAwardedPoints = 0;
@@ -133,7 +164,7 @@ export class FinalReportBuilder {
         ? 'No active workplace tasks have been recorded for this placement yet.'
         : `Completed review on ${reviewedTasks.length} of ${activeTasks.length} active workplace task(s) (${submittedTasks.length} awaiting review), earning ${totalAwardedPoints} / ${totalMaxPoints} raw task points.${
             evaluationPercentage !== null
-              ? ` Overall weighted supervisor evaluation score: ${evaluationPercentage.toFixed(2)}% (${evaluationStatus}).`
+              ? ` Overall supervisor evaluation score: ${evaluationPercentage.toFixed(2)}% (${evaluationStatus}).`
               : ''
           }`;
 
@@ -141,10 +172,23 @@ export class FinalReportBuilder {
       attendanceSummary.totalDaysRecorded === 0
         ? 'No daily workplace attendance logs have been recorded yet.'
         : `Recorded ${attendanceSummary.totalDaysRecorded} attendance day(s): ${attendanceSummary.presentDays} present, ${attendanceSummary.lateDays} late, ${attendanceSummary.excusedDays} excused, and ${attendanceSummary.absentDays} absent (${attendanceSummary.attendanceRate.toFixed(1)}% effective attendance rate).${
-            attendanceSummary.absenceThresholdReached
-              ? ' Note: Student reached the 5-day ABSENT warning threshold.'
-              : ''
+            attendanceSummary.absenceFailureReached
+              ? ' Note: Student exceeded the 5-day ABSENT limit (> 5 days — flagged for Department Head fail decision).'
+              : attendanceSummary.absenceThresholdReached
+                ? ' Note: Student reached 5 ABSENT days (final warning only; must not exceed 5 days).'
+                : ''
           }`;
+
+    const projectSource = projectTasks.length > 0 ? projectTasks : reviewedTasks;
+    const autoProjectsSummary =
+      projectSource.length === 0
+        ? ''
+        : projectSource
+            .slice(0, 6)
+            .map((t) =>
+              t.projectName ? `${t.projectName}: ${t.title}` : t.title
+            )
+            .join('; ');
 
     return {
       metrics: {
@@ -165,17 +209,30 @@ export class FinalReportBuilder {
       },
       autoTasksOverview,
       autoAttendanceOverview,
+      autoProjectsSummary,
     };
   }
 
   buildDetail(): FinalReportDetailDTO {
-    const { metrics, autoTasksOverview, autoAttendanceOverview } =
-      this.buildMetricsAndAutoText();
+    const {
+      metrics,
+      autoTasksOverview,
+      autoAttendanceOverview,
+      autoProjectsSummary,
+    } = this.buildMetricsAndAutoText();
 
     const report = this.existingReport;
     const status: FinalReportStatusDTO = report?.status ?? 'NOT_STARTED';
     const isLocked = status === 'SUBMITTED';
     const canEdit = !isLocked && this.placement.status !== 'TERMINATED';
+
+    const baseAssessment =
+      this.dbuAssessment ?? EMPTY_DBU_FINAL_REPORT_ASSESSMENT;
+    const resolvedAssessment: DbuFinalReportAssessmentDTO = {
+      ...baseAssessment,
+      completedProjectsSummary:
+        baseAssessment.completedProjectsSummary || autoProjectsSummary,
+    };
 
     return {
       reportId: report?.id ?? null,
@@ -185,6 +242,7 @@ export class FinalReportBuilder {
       studentIdentifier: this.placement.studentIdentifier,
       studentDepartment: this.placement.studentDepartment,
       companyName: this.placement.companyName,
+      supervisorName: this.supervisorName,
       advisorName: this.placement.advisorName,
       advisorEmail: this.placement.advisorEmail,
       placementStatus: this.placement.status,
@@ -201,6 +259,8 @@ export class FinalReportBuilder {
       recommendation: report?.recommendation ?? '',
       autoGeneratedTasksOverview: autoTasksOverview,
       autoGeneratedAttendanceOverview: autoAttendanceOverview,
+      autoGeneratedProjectsSummary: autoProjectsSummary,
+      dbuAssessment: resolvedAssessment,
       metrics,
     };
   }

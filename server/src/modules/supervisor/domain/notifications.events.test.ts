@@ -98,6 +98,8 @@ test('supervisorNotificationEventBus bridges 5-day attendance alerts via GoF Obs
     status: 'ABSENT',
     totalAbsentDays: 5,
     threshold: 5,
+    absenceFailureReached: false,
+    absenceStatus: 'WARNING',
     crossedThresholdNow: true,
     occurredAt: '2026-12-07T12:00:00.000Z',
   });

@@ -83,8 +83,16 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
               {formatEnum(placement.status)}
             </Badge>
             {attendanceSummary.absenceThresholdReached && (
-              <Badge variant="destructive">
-                {attendanceSummary.absentDays} / {attendanceSummary.threshold} Absent Days
+              <Badge
+                variant={
+                  attendanceSummary.absentDays > attendanceSummary.threshold
+                    ? 'destructive'
+                    : 'warning'
+                }
+              >
+                {attendanceSummary.absentDays > attendanceSummary.threshold
+                  ? `${attendanceSummary.absentDays} Absent (> 5 Dept. Head Fail Flag)`
+                  : `5 / ${attendanceSummary.threshold} Absent (Final Warning)`}
               </Badge>
             )}
           </div>
@@ -103,9 +111,21 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
 
       {/* FR-5.4 / FR-2.5 Absence Alert */}
       {attendanceSummary.absenceThresholdReached && (
-        <Alert variant="warning" title="Five-Day Absence Threshold Reached">
-          This student has accumulated {attendanceSummary.absentDays} strict ABSENT days
-          (threshold: {attendanceSummary.threshold}). Flagged for Department Head review.
+        <Alert
+          variant={
+            attendanceSummary.absentDays > attendanceSummary.threshold
+              ? 'error'
+              : 'warning'
+          }
+          title={
+            attendanceSummary.absentDays > attendanceSummary.threshold
+              ? 'Absence Limit Exceeded (> 5 Days — Department Head Review)'
+              : '5-Day Absence Final Warning'
+          }
+        >
+          {attendanceSummary.absentDays > attendanceSummary.threshold
+            ? `This student has accumulated ${attendanceSummary.absentDays} strict ABSENT days (exceeded the 5-day limit). Flagged for Department Head fail decision (not Mentor).`
+            : 'This student has accumulated 5 strict ABSENT days. This is a final warning only: must not be absent above 5 days (> 5 triggers failure by the Department Head).'}
         </Alert>
       )}
 
@@ -227,11 +247,9 @@ export function StudentDetailsView({ details }: StudentDetailsViewProps) {
                         {task.title}
                       </Link>
                       <p className="text-xs text-muted-foreground">
-                        Max: {task.maxScore}
-                        {task.awardedScore !== null
-                          ? ` • Awarded: ${task.awardedScore}`
-                          : ''}
-                        {task.dueDate ? ` • Due ${formatDate(task.dueDate)}` : ''}
+                        {task.dueDate
+                          ? `Due ${formatDate(task.dueDate)}`
+                          : 'No deadline'}
                       </p>
                     </div>
                     <Badge variant={TASK_BADGE[task.status]}>

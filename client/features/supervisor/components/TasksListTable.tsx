@@ -84,10 +84,10 @@ export function TasksListTable({
       <CardHeader className="gap-4 border-b border-border pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Workplace Tasks</CardTitle>
+            <CardTitle>Assigned Tasks &amp; Projects</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              Manage assigned internship tasks, inspect resubmissions, and score
-              completed work.
+              Assign workplace tasks or projects to interns and manage active
+              task instructions and deadlines.
             </p>
           </div>
           <Link
@@ -147,11 +147,9 @@ export function TasksListTable({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/60 text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="px-6 py-3 font-semibold">Task</th>
+                  <th className="px-6 py-3 font-semibold">Task / Project</th>
                   <th className="px-6 py-3 font-semibold">Student</th>
                   <th className="px-6 py-3 font-semibold">Status</th>
-                  <th className="px-6 py-3 font-semibold">Submissions</th>
-                  <th className="px-6 py-3 font-semibold">Score</th>
                   <th className="px-6 py-3 font-semibold">Due Date</th>
                   <th className="px-6 py-3 text-right font-semibold">Action</th>
                 </tr>
@@ -193,26 +191,6 @@ export function TasksListTable({
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">
-                      {task.submissionsCount === 0
-                        ? 'None yet'
-                        : `${task.submissionsCount} version${
-                            task.submissionsCount === 1 ? '' : 's'
-                          } (v${task.latestSubmissionVersion ?? 1})`}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-foreground">
-                      {task.status === 'CANCELLED' ? (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          Excluded
-                        </span>
-                      ) : task.awardedScore !== null ? (
-                        `${task.awardedScore} / ${task.maxScore}`
-                      ) : (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          — / {task.maxScore}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-xs text-muted-foreground whitespace-nowrap">
                       {task.dueDate ? formatDate(task.dueDate) : 'No deadline'}
                     </td>
                     <td className="px-6 py-4 text-right whitespace-nowrap">
@@ -220,7 +198,7 @@ export function TasksListTable({
                         href={`/supervisor/tasks/${encodeURIComponent(task.id)}`}
                         className={buttonVariants({ variant: 'outline', size: 'sm' })}
                       >
-                        {task.status === 'SUBMITTED' ? 'Review' : 'Details'}
+                        Manage
                       </Link>
                     </td>
                   </tr>
@@ -289,11 +267,11 @@ export function SupervisorTasksClient() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Task Management &amp; Reviews
+              Assign Tasks &amp; Projects
             </h1>
             <p className="text-sm text-muted-foreground">
-              Assign workplace tasks, review resubmissions, provide feedback, and
-              score deliverables.
+              Create, assign, edit, and manage workplace tasks and projects for
+              your assigned students.
             </p>
           </div>
           <Button

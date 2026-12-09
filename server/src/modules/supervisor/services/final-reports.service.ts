@@ -5,6 +5,10 @@ import {
 } from '../domain/final-report.builder';
 import { supervisorNotificationEventBus } from '../domain/notifications.events';
 import {
+  finalReportAssessmentStore,
+  type IFinalReportAssessmentStore,
+} from '../repositories/final-report-assessment.store';
+import {
   supervisorFinalReportRepository,
   type ISupervisorFinalReportRepository,
 } from '../repositories/final-report.repository';
@@ -27,7 +31,8 @@ import type {
 export class SupervisorFinalReportsService {
   constructor(
     private readonly placementRepo: ISupervisorPlacementRepository = supervisorPlacementRepository,
-    private readonly reportRepo: ISupervisorFinalReportRepository = supervisorFinalReportRepository
+    private readonly reportRepo: ISupervisorFinalReportRepository = supervisorFinalReportRepository,
+    private readonly assessmentStore: IFinalReportAssessmentStore = finalReportAssessmentStore
   ) {}
 
   async listFinalReports(
@@ -99,7 +104,8 @@ export class SupervisorFinalReportsService {
 
   async getFinalReportDetail(
     supervisorId: string,
-    studentId: string
+    studentId: string,
+    supervisorName = 'Company Supervisor'
   ): Promise<FinalReportDetailDTO> {
     const placement = await verifySupervisorPlacementAccess(
       supervisorId,
@@ -107,25 +113,30 @@ export class SupervisorFinalReportsService {
       this.placementRepo
     );
 
-    const [tasks, attendances, evaluations, existingReport] = await Promise.all([
-      this.placementRepo.findTasksByPlacementIds([placement.id]),
-      this.placementRepo.findAttendanceByPlacementIds([placement.id]),
-      this.placementRepo.findEvaluationsByPlacementIds([placement.id]),
-      this.reportRepo.findByPlacementId(placement.id),
-    ]);
+    const [tasks, attendances, evaluations, existingReport, assessment] =
+      await Promise.all([
+        this.placementRepo.findTasksByPlacementIds([placement.id]),
+        this.placementRepo.findAttendanceByPlacementIds([placement.id]),
+        this.placementRepo.findEvaluationsByPlacementIds([placement.id]),
+        this.reportRepo.findByPlacementId(placement.id),
+        this.assessmentStore.findByPlacementId(placement.id),
+      ]);
 
     return new FinalReportBuilder()
       .withPlacement(placement)
+      .withSupervisorName(supervisorName)
       .withTasks(tasks, evaluations[0])
       .withAttendance(attendances)
       .withExistingReport(existingReport)
+      .withDbuAssessment(assessment)
       .buildDetail();
   }
 
   async saveDraft(
     supervisorId: string,
     studentId: string,
-    input: SaveFinalReportDraftInput
+    input: SaveFinalReportDraftInput,
+    supervisorName = 'Company Supervisor'
   ): Promise<FinalReportDetailDTO> {
     const placement = await verifySupervisorPlacementAccess(
       supervisorId,
@@ -137,51 +148,66 @@ export class SupervisorFinalReportsService {
     const existing = await this.reportRepo.findByPlacementId(placement.id);
     FINAL_REPORT_POLICY.assertEditable(existing?.status ?? 'NOT_STARTED');
 
-    const [tasks, attendances, evaluations] = await Promise.all([
-      this.placementRepo.findTasksByPlacementIds([placement.id]),
-      this.placementRepo.findAttendanceByPlacementIds([placement.id]),
-      this.placementRepo.findEvaluationsByPlacementIds([placement.id]),
-    ]);
+    const [tasks, attendances, evaluations, currentAssessment] =
+      await Promise.all([
+        this.placementRepo.findTasksByPlacementIds([placement.id]),
+        this.placementRepo.findAttendanceByPlacementIds([placement.id]),
+        this.placementRepo.findEvaluationsByPlacementIds([placement.id]),
+        this.assessmentStore.findByPlacementId(placement.id),
+      ]);
 
     const assembled = new FinalReportBuilder()
       .withPlacement(placement)
+      .withSupervisorName(supervisorName)
       .withTasks(tasks, evaluations[0])
       .withAttendance(attendances)
       .withExistingReport(existing)
+      .withDbuAssessment(currentAssessment)
       .buildDetail();
 
-    const saved = await this.reportRepo.upsertReport({
-      placementId: placement.id,
-      supervisorId,
-      studentId: placement.studentId,
-      completionSummary: input.completionSummary.trim(),
-      tasksOverview:
-        input.tasksOverview !== undefined
-          ? input.tasksOverview.trim() || null
-          : assembled.tasksOverview,
-      attendanceOverview:
-        input.attendanceOverview !== undefined
-          ? input.attendanceOverview.trim() || null
-          : assembled.attendanceOverview,
-      strengths: input.strengths?.trim() || null,
-      areasForImprovement: input.areasForImprovement?.trim() || null,
-      recommendation: input.recommendation?.trim() || null,
-      status: 'DRAFT',
-      submittedAt: null,
-    });
+    const [saved, savedAssessment] = await Promise.all([
+      this.reportRepo.upsertReport({
+        placementId: placement.id,
+        supervisorId,
+        studentId: placement.studentId,
+        completionSummary: input.completionSummary.trim(),
+        tasksOverview:
+          input.tasksOverview !== undefined
+            ? input.tasksOverview.trim() || null
+            : assembled.tasksOverview,
+        attendanceOverview:
+          input.attendanceOverview !== undefined
+            ? input.attendanceOverview.trim() || null
+            : assembled.attendanceOverview,
+        strengths: input.strengths?.trim() || null,
+        areasForImprovement: input.areasForImprovement?.trim() || null,
+        recommendation: input.recommendation?.trim() || null,
+        status: 'DRAFT',
+        submittedAt: null,
+      }),
+      input.dbuAssessment
+        ? this.assessmentStore.saveByPlacementId(
+            placement.id,
+            input.dbuAssessment
+          )
+        : Promise.resolve(currentAssessment),
+    ]);
 
     return new FinalReportBuilder()
       .withPlacement(placement)
+      .withSupervisorName(supervisorName)
       .withTasks(tasks, evaluations[0])
       .withAttendance(attendances)
       .withExistingReport(saved)
+      .withDbuAssessment(savedAssessment)
       .buildDetail();
   }
 
   async submitFinalReport(
     supervisorId: string,
     studentId: string,
-    input: SubmitFinalReportInput
+    input: SubmitFinalReportInput,
+    supervisorName = 'Company Supervisor'
   ): Promise<FinalReportDetailDTO> {
     const placement = await verifySupervisorPlacementAccess(
       supervisorId,
@@ -200,19 +226,35 @@ export class SupervisorFinalReportsService {
       this.placementRepo.findEvaluationsByPlacementIds([placement.id]),
     ]);
 
-    const submitted = await this.reportRepo.upsertReport({
-      placementId: placement.id,
-      supervisorId,
-      studentId: placement.studentId,
-      completionSummary: input.completionSummary.trim(),
-      tasksOverview: input.tasksOverview.trim(),
-      attendanceOverview: input.attendanceOverview.trim(),
-      strengths: input.strengths.trim(),
-      areasForImprovement: input.areasForImprovement?.trim() || null,
-      recommendation: input.recommendation.trim(),
-      status: 'SUBMITTED',
-      submittedAt: new Date(),
-    });
+    const dbu = input.dbuAssessment;
+    const recommendationSummary = `${input.recommendation.trim()} [Overall Rating: ${dbu.overallExperienceRating}, Project Rating: ${dbu.projectRating}, Would Employ Again: ${dbu.wouldEmployAgain}]`;
+
+    const [submitted, savedAssessment] = await Promise.all([
+      this.reportRepo.upsertReport({
+        placementId: placement.id,
+        supervisorId,
+        studentId: placement.studentId,
+        completionSummary: input.completionSummary.trim(),
+        tasksOverview: input.tasksOverview.trim(),
+        attendanceOverview: input.attendanceOverview.trim(),
+        strengths: input.strengths.trim(),
+        areasForImprovement: input.areasForImprovement?.trim() || null,
+        recommendation: recommendationSummary,
+        status: 'SUBMITTED',
+        submittedAt: new Date(),
+      }),
+      this.assessmentStore.saveByPlacementId(placement.id, {
+        organizationBenefit: dbu.organizationBenefit.trim(),
+        functionalArea: dbu.functionalArea.trim(),
+        functionalAreaStrengths: dbu.functionalAreaStrengths.trim(),
+        overallExperienceRating: dbu.overallExperienceRating,
+        observedDevelopment: dbu.observedDevelopment.trim(),
+        completedProjectsSummary: dbu.completedProjectsSummary.trim(),
+        projectRating: dbu.projectRating,
+        wouldEmployAgain: dbu.wouldEmployAgain,
+        employAgainReason: dbu.employAgainReason?.trim() ?? '',
+      }),
+    ]);
 
     supervisorNotificationEventBus.emit({
       supervisorId,
@@ -228,9 +270,11 @@ export class SupervisorFinalReportsService {
 
     return new FinalReportBuilder()
       .withPlacement(placement)
+      .withSupervisorName(supervisorName)
       .withTasks(tasks, evaluations[0])
       .withAttendance(attendances)
       .withExistingReport(submitted)
+      .withDbuAssessment(savedAssessment)
       .buildDetail();
   }
 
