@@ -1,3 +1,5 @@
+import type { PaginationMeta } from '@/types/api.types';
+
 export type PlacementRunStatus =
   | 'PENDING'
   | 'RUNNING'
@@ -37,14 +39,63 @@ export interface PlacementRunFilters {
 
 export interface PlacementRunListResult {
   items: PlacementRunSummary[];
-  pagination: {
-    page: number;
-    limit: number;
-    totalItems: number;
-    totalPages: number;
-    hasNextPage: boolean;
-    hasPrevPage: boolean;
+  pagination: PaginationMeta;
+}
+
+export interface PlacementApplication {
+  id: string;
+  student: {
+    userId: string;
+    studentId: string | null;
+    fullName: string;
+    email: string;
+    gender: 'MALE' | 'FEMALE' | null;
+    cgpa: number | null;
+    department: string;
+    program: string;
+    batch: string;
   };
+  opportunity: {
+    capacityId: string;
+    title: string;
+    companyId: string;
+    companyName: string;
+    academicYear: string;
+    totalSlots: number;
+    remainingSlots: number;
+    minimumGpa: number | null;
+    requiredSkills: string[];
+    location: string;
+  };
+  priority: number;
+  preferredPosition: string | null;
+  preferredLocation: string;
+  skills: string[];
+  cgpaSnapshot: number | null;
+  resumeUrl: string | null;
+  resumeFileName: string | null;
+  previousExperience: string | null;
+  certificateUrl: string | null;
+  certificateFileName: string | null;
+  coverNote: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+  reviewedById: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlacementApplicationsFilters {
+  page: number;
+  limit: number;
+  academicYear?: string;
+  status?: PlacementApplication['status'];
+}
+
+export interface PlacementApplicationsListResult {
+  items: PlacementApplication[];
+  pagination: PaginationMeta;
 }
 
 export interface PlacementMatchingResult {

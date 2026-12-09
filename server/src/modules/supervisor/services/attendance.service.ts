@@ -13,9 +13,12 @@ import type {
   AttendanceSummariesResponseDTO,
   AttendanceWarningEventPayload,
   DailyAttendanceSheetDTO,
+  DbuMonthlyAttendanceSheetDTO,
   FlaggedAttendanceStudentDTO,
   ListAttendanceQueryInput,
   MentorStudentProgressDTO,
+  MonthlyAttendanceMatrixDTO,
+  MonthlyMatrixCellDTO,
   RecordAttendanceNormalizedInput,
   RecordAttendanceResultDTO,
   StoredAttendanceEntry,
@@ -73,11 +76,18 @@ function buildAttendanceEventPayload(params: {
   previousAbsentDays: number;
   currentAbsentDays: number;
 }): AttendanceWarningEventPayload {
-  const crossedThresholdNow =
+  const crossedWarningNow =
     params.previousAbsentDays < ABSENCE_WARNING_THRESHOLD &&
     params.currentAbsentDays >= ABSENCE_WARNING_THRESHOLD;
+  const crossedFailureNow =
+    params.previousAbsentDays <= ABSENCE_WARNING_THRESHOLD &&
+    params.currentAbsentDays > ABSENCE_WARNING_THRESHOLD;
+  const crossedThresholdNow = crossedWarningNow || crossedFailureNow;
 
   const isWarning = params.currentAbsentDays >= ABSENCE_WARNING_THRESHOLD;
+  const absenceStatus = ATTENDANCE_POLICY.getAbsenceStatus(
+    params.currentAbsentDays
+  );
 
   return {
     eventType: isWarning
@@ -93,6 +103,8 @@ function buildAttendanceEventPayload(params: {
     status: params.status,
     totalAbsentDays: params.currentAbsentDays,
     threshold: ABSENCE_WARNING_THRESHOLD,
+    absenceFailureReached: params.currentAbsentDays > ABSENCE_WARNING_THRESHOLD,
+    absenceStatus,
     crossedThresholdNow,
     occurredAt: new Date().toISOString(),
   };
@@ -140,6 +152,8 @@ class SupervisorAttendanceService {
         lockReason,
         absentDaysTotal,
         absenceThresholdReached: absentDaysTotal >= ABSENCE_WARNING_THRESHOLD,
+        absenceFailureReached: absentDaysTotal > ABSENCE_WARNING_THRESHOLD,
+        absenceStatus: ATTENDANCE_POLICY.getAbsenceStatus(absentDaysTotal),
       };
     });
 
@@ -417,6 +431,111 @@ class SupervisorAttendanceService {
 
     const records = await this.repo.findAttendanceByPlacementIds([placement.id]);
     return toStudentSummaryDTO(placement, records);
+  }
+
+  async getDbuMonthlyAttendanceSheet(
+    supervisorId: string,
+    studentId: string,
+    requestedMonth?: string,
+    supervisorName = 'Company Supervisor'
+  ): Promise<DbuMonthlyAttendanceSheetDTO> {
+    const placement =
+      await this.repo.findPlacementContextForSupervisorStudent(
+        supervisorId,
+        studentId
+      );
+    if (!placement) {
+      throw new AppError(
+        'Access denied: you are not assigned as the Workplace Supervisor for this student.',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    const month = requestedMonth ?? new Date().toISOString().slice(0, 7);
+    const records = await this.repo.findAttendanceByPlacementIds([placement.id]);
+    const overall = ATTENDANCE_POLICY.summarize(records);
+    const grid = ATTENDANCE_POLICY.buildDbuMonthlyGrid(month, records);
+
+    return {
+      month,
+      monthLabel: grid.monthLabel,
+      studentId: placement.studentId,
+      studentName: placement.studentName,
+      studentIdentifier: placement.studentIdentifier,
+      companyName: placement.companyName,
+      supervisorName,
+      totalAbsentInMonth: grid.totalAbsentInMonth,
+      totalPresentInMonth: grid.totalPresentInMonth,
+      totalLateInMonth: grid.totalLateInMonth,
+      totalExcusedInMonth: grid.totalExcusedInMonth,
+      totalAbsentOverall: overall.absentDays,
+      absenceThresholdReached: overall.absenceThresholdReached,
+      absenceFailureReached: overall.absenceFailureReached,
+      absenceStatus: overall.absenceStatus,
+      weeks: grid.weeks,
+    };
+  }
+
+  async getMonthlyAttendanceMatrix(
+    supervisorId: string,
+    requestedMonth?: string,
+    studentIdFilter?: string,
+    statusFilter?: StoredAttendanceEntry['status']
+  ): Promise<MonthlyAttendanceMatrixDTO> {
+    const month = requestedMonth ?? new Date().toISOString().slice(0, 7);
+    const { monthLabel, days } = ATTENDANCE_POLICY.buildMonthWeekdayColumns(month);
+
+    const placements =
+      await this.repo.findSupervisorPlacementsWithEvalStatus(supervisorId);
+    const scopedPlacements = studentIdFilter
+      ? placements.filter((p) => p.studentId === studentIdFilter)
+      : placements;
+
+    const allRecords = await this.repo.findAttendanceByPlacementIds(
+      scopedPlacements.map((p) => p.id)
+    );
+
+    const rows = scopedPlacements
+      .map((placement) => {
+        const lockReason = ATTENDANCE_POLICY.getLockReason(
+          placement.status,
+          placement.evaluationStatus
+        );
+        const isEditable = lockReason === null;
+        const cells: Record<string, MonthlyMatrixCellDTO> = {};
+
+        for (const rec of allRecords) {
+          if (rec.placementId !== placement.id) continue;
+          if (!rec.date.startsWith(`${month}-`)) continue;
+          if (statusFilter && rec.status !== statusFilter) continue;
+          cells[rec.date] = {
+            attendanceId: rec.id,
+            status: rec.status,
+            remark: rec.remark,
+            isEditable,
+            lockReason,
+          };
+        }
+
+        return {
+          studentId: placement.studentId,
+          studentName: placement.studentName,
+          studentIdentifier: placement.studentIdentifier,
+          placementId: placement.id,
+          isEditable,
+          lockReason,
+          cells,
+        };
+      })
+      .sort((a, b) => a.studentName.localeCompare(b.studentName));
+
+    return {
+      month,
+      monthLabel,
+      days,
+      rows,
+    };
   }
 
   async getStudentOwnAttendance(

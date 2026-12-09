@@ -52,8 +52,10 @@ const PAGE_TITLES: Record<string, string> = {
   // Supervisor
   '/supervisor':                 'Overview',
   '/supervisor/students':        'My Students',
-  '/supervisor/tasks':           'Task Management',
+  '/supervisor/tasks':           'Assign Tasks',
+  '/supervisor/submissions':     'Task Submissions',
   '/supervisor/attendance':      'Attendance',
+  '/supervisor/evaluations':     'Evaluations',
   '/supervisor/reports':         'Reports',
   '/supervisor/visits':          'Supervision Visits',
   '/supervisor/messages':        'Messages',

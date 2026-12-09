@@ -159,11 +159,18 @@ export function AssignedStudentsTable({
                     <td className="px-6 py-4 whitespace-nowrap">
                       <Badge
                         variant={
-                          student.absenceThresholdReached ? 'destructive' : 'outline'
+                          student.totalAbsentDays > 5
+                            ? 'destructive'
+                            : student.totalAbsentDays === 5
+                              ? 'warning'
+                              : 'outline'
                         }
                       >
-                        {student.totalAbsentDays} Absent
-                        {student.absenceThresholdReached ? ' (Alert)' : ''}
+                        {student.totalAbsentDays > 5
+                          ? `${student.totalAbsentDays} Absent (> 5 Fail Flag)`
+                          : student.totalAbsentDays === 5
+                            ? '5 / 5 Absent (Warning)'
+                            : `${student.totalAbsentDays} Absent`}
                       </Badge>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">

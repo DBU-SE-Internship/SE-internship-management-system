@@ -75,7 +75,7 @@ export function SupervisorDashboardCards({ summary }: SupervisorDashboardCardsPr
           </div>
           <CardTitle className="text-3xl font-bold tabular-nums">
             <Link
-              href="/supervisor/tasks"
+              href="/supervisor/submissions"
               className="hover:text-primary focus-visible:underline focus-visible:outline-none"
             >
               {pendingTaskReviewsCount}
@@ -84,12 +84,12 @@ export function SupervisorDashboardCards({ summary }: SupervisorDashboardCardsPr
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Student task submissions awaiting feedback or scoring.
+            Student task submissions awaiting supervisor review and feedback.
           </p>
         </CardContent>
         <CardFooter>
           <Link
-            href="/supervisor/tasks"
+            href="/supervisor/submissions"
             className={buttonVariants({
               variant: 'outline',
               size: 'sm',
@@ -128,7 +128,8 @@ export function SupervisorDashboardCards({ summary }: SupervisorDashboardCardsPr
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Students who reached 5 or more total ABSENT days.
+            Students at 5 ABSENT days (final warning) or &gt; 5 ABSENT days
+            (Department Head fail review).
           </p>
         </CardContent>
         <CardFooter>

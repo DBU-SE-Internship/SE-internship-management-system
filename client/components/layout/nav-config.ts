@@ -56,6 +56,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Overview', href: '/supervisor' },
     { label: 'Assigned Students', href: '/supervisor/students' },
     { label: 'Tasks', href: '/supervisor/tasks' },
+    { label: 'Submissions', href: '/supervisor/submissions' },
     { label: 'Attendance', href: '/supervisor/attendance' },
     { label: 'Student Reports', href: '/supervisor/reports' },
     { label: 'Department Reports', href: '/supervisor/department-reports' },

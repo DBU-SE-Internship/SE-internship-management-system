@@ -191,6 +191,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Dashboard',     href: '/supervisor',               icon: Icons.home },
     { label: 'My Students',   href: '/supervisor/students',      icon: Icons.users },
     { label: 'Tasks',         href: '/supervisor/tasks',         icon: Icons.check },
+    { label: 'Submissions',   href: '/supervisor/submissions',   icon: Icons.clipboard },
     { label: 'Attendance',    href: '/supervisor/attendance',    icon: Icons.calendar },
     { label: 'Evaluations (Grading)', href: '/supervisor/evaluations', icon: Icons.star },
     { label: 'Reports',       href: '/supervisor/reports',       icon: Icons.file },

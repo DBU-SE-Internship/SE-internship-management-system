@@ -1,11 +1,24 @@
 import { apiClient } from '@/lib/api-client';
 import type { PaginatedResponse } from '@/types/api.types';
 import type {
+  PlacementApplication,
+  PlacementApplicationsFilters,
+  PlacementApplicationsListResult,
   PlacementRun,
   PlacementRunFilters,
   PlacementRunListResult,
   PlacementRunSummary,
 } from '../types/placement-management.types';
+
+function buildApplicationQuery(filters: PlacementApplicationsFilters): string {
+  const params = new URLSearchParams({
+    page: String(filters.page),
+    limit: String(filters.limit),
+  });
+  if (filters.academicYear) params.set('academicYear', filters.academicYear);
+  if (filters.status) params.set('status', filters.status);
+  return `?${params.toString()}`;
+}
 
 function buildRunQuery(filters: PlacementRunFilters): string {
   const params = new URLSearchParams({
@@ -15,6 +28,25 @@ function buildRunQuery(filters: PlacementRunFilters): string {
   if (filters.academicYear) params.set('academicYear', filters.academicYear);
   if (filters.status) params.set('status', filters.status);
   return `?${params.toString()}`;
+}
+
+export async function fetchPlacementApplications(
+  filters: PlacementApplicationsFilters
+): Promise<PlacementApplicationsListResult> {
+  const response = await apiClient<
+    PlacementApplication[],
+    PaginatedResponse<PlacementApplication>
+  >(`/department-head/placements/applications${buildApplicationQuery(filters)}`);
+  return { items: response.data, pagination: response.pagination };
+}
+
+export async function fetchPlacementApplication(
+  applicationId: string
+): Promise<PlacementApplication> {
+  const response = await apiClient<PlacementApplication>(
+    `/department-head/placements/applications/${encodeURIComponent(applicationId)}`
+  );
+  return response.data;
 }
 
 export async function fetchPlacementRuns(

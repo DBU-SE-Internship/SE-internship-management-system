@@ -1,3 +1,4 @@
+import type { AbsenceAlertLevelDTO } from './attendance.types';
 import type { PlacementStatus } from './dashboard.types';
 
 export type StudentSex = 'MALE' | 'FEMALE';
@@ -30,6 +31,8 @@ export interface AssignedStudentListItemDTO {
   pendingReviewsCount: number;
   totalAbsentDays: number;
   absenceThresholdReached: boolean;
+  absenceFailureReached: boolean;
+  absenceStatus: AbsenceAlertLevelDTO;
   evaluationStatus: StudentEvaluationStatus;
   finalReportStatus: StudentFinalReportStatus;
 }
@@ -44,8 +47,6 @@ interface StudentTasksOverviewDTO {
   recentTasks: Array<{
     id: string;
     title: string;
-    maxScore: number;
-    awardedScore: number | null;
     dueDate: string | null;
     status: 'ASSIGNED' | 'SUBMITTED' | 'REVIEWED' | 'RETURNED' | 'CANCELLED';
   }>;
@@ -59,6 +60,8 @@ interface StudentAttendanceOverviewDTO {
   excusedDays: number;
   threshold: number;
   absenceThresholdReached: boolean;
+  absenceFailureReached: boolean;
+  absenceStatus: AbsenceAlertLevelDTO;
   recentRecords: Array<{
     id: string;
     date: string;
