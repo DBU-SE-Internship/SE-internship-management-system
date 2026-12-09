@@ -19,6 +19,11 @@ import {
   listDepartmentHeadStudentsHandler,
 } from '../controllers/students.controller';
 import {
+  assignStudentPlacementHandler,
+  listStudentPlacementOptionsHandler,
+  unassignStudentPlacementHandler,
+} from '../controllers/student-placement-adjustments.controller';
+import {
   getDepartmentHeadAttendanceRecordHandler,
   getDepartmentHeadAttendanceReportSummaryHandler,
   getDepartmentHeadStudentAttendanceSummaryHandler,
@@ -36,6 +41,7 @@ import {
   companyListQuerySchema,
   companyParamsSchema,
   availableMentorListQuerySchema,
+  assignStudentPlacementSchema,
   createStudentMentorAssignmentSchema,
   studentListQuerySchema,
   studentParamsSchema,
@@ -99,6 +105,24 @@ departmentHeadRoutes.get(
   '/students/:studentId',
   validate({ params: studentParamsSchema }),
   getDepartmentHeadStudentProfileHandler
+);
+departmentHeadRoutes.get(
+  '/students/:studentId/placement-options',
+  validate({ params: studentParamsSchema }),
+  listStudentPlacementOptionsHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/placement',
+  validate({
+    params: studentParamsSchema,
+    body: assignStudentPlacementSchema,
+  }),
+  assignStudentPlacementHandler
+);
+departmentHeadRoutes.delete(
+  '/students/:studentId/placement',
+  validate({ params: studentParamsSchema }),
+  unassignStudentPlacementHandler
 );
 departmentHeadRoutes.post(
   '/students/:studentId/mentor-assignment',

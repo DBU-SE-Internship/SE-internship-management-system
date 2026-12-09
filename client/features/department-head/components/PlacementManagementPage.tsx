@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
@@ -9,23 +9,21 @@ import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import {
   createPlacementRun,
+  deletePlacementRun,
   fetchPlacementRun,
   fetchPlacementRuns,
-  finalizePlacementRun,
   generatePlacementRun,
   reviewPlacementRun,
 } from '../api/placement-management.api';
 import { PlacementApplicationsPanel } from './PlacementApplicationsPanel';
 import {
   createPlacementRunSchema,
-  finalizePlacementRunSchema,
   placementMatchingResultSchema,
   type CreatePlacementRunValues,
-  type FinalizePlacementRunValues,
 } from '../schemas/placement-management.schema';
 import type {
   PlacementMatchingApplication,
@@ -39,6 +37,7 @@ import type {
 } from '../types/placement-management.types';
 
 const PAGE_SIZE = 10;
+const CURRENT_YEAR = String(new Date().getFullYear());
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -80,7 +79,7 @@ function runStateLabel(run: PlacementRunSummary): string {
     return 'Awaiting Department Head review';
   }
   if (run.status === 'COMPLETED' && run.reviewStatus === 'APPROVED') {
-    return 'Approved; awaiting finalization';
+    return 'Approved; allocations remain provisional';
   }
   if (run.status === 'COMPLETED' && run.reviewStatus === 'REJECTED') {
     return 'Review rejected';
@@ -130,17 +129,56 @@ function StudentSummary({
   );
 }
 
+interface StudentPreferenceGroup {
+  studentId: string;
+  applications: PlacementMatchingApplication[];
+  allocatedApplication: PlacementMatchingApplication | null;
+  hasManualReview: boolean;
+}
+
+function groupApplicationsByStudent(
+  applications: PlacementMatchingApplication[]
+): StudentPreferenceGroup[] {
+  const grouped = new Map<string, PlacementMatchingApplication[]>();
+  for (const application of applications) {
+    const studentApplications = grouped.get(application.student.userId) ?? [];
+    studentApplications.push(application);
+    grouped.set(application.student.userId, studentApplications);
+  }
+
+  return Array.from(grouped, ([studentId, studentApplications]) => {
+    const sortedApplications = [...studentApplications].sort(
+      (left, right) => left.preferenceRank - right.preferenceRank
+    );
+    return {
+      studentId,
+      applications: sortedApplications,
+      allocatedApplication:
+        sortedApplications.find(
+          (application) =>
+            application.allocation.status === 'ALLOCATED' &&
+            application.allocation.selected
+        ) ?? null,
+      hasManualReview: sortedApplications.some(isManualReview),
+    };
+  }).sort((left, right) =>
+    left.applications[0].student.fullName.localeCompare(
+      right.applications[0].student.fullName
+    )
+  );
+}
+
 function ApplicationDecisionTable({
   applications,
-  showOpportunity,
+  showStudent = true,
 }: {
   applications: PlacementMatchingApplication[];
-  showOpportunity: boolean;
+  showStudent?: boolean;
 }) {
   if (applications.length === 0) {
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
-        No applications in this group.
+        No preferences to display.
       </p>
     );
   }
@@ -150,8 +188,8 @@ function ApplicationDecisionTable({
       <table className="w-full min-w-[920px] text-left text-sm">
         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
           <tr>
-            <th className="px-4 py-3 font-medium">Student</th>
-            {showOpportunity && <th className="px-4 py-3 font-medium">Company / opportunity</th>}
+            {showStudent && <th className="px-4 py-3 font-medium">Student</th>}
+            <th className="px-4 py-3 font-medium">Company / opportunity</th>
             <th className="px-4 py-3 font-medium">Preference</th>
             <th className="px-4 py-3 font-medium">Score</th>
             <th className="px-4 py-3 font-medium">Eligibility</th>
@@ -161,19 +199,19 @@ function ApplicationDecisionTable({
         <tbody className="divide-y divide-border">
           {applications.map((application) => (
             <tr key={application.applicationId} className="align-top">
-              <td className="px-4 py-4">
-                <StudentSummary application={application} />
-              </td>
-              {showOpportunity && (
+              {showStudent && (
                 <td className="px-4 py-4">
-                  <p className="font-medium text-foreground">
-                    {application.opportunity?.companyName || 'Opportunity unavailable'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {application.opportunity?.title || 'No opportunity linked'}
-                  </p>
+                  <StudentSummary application={application} />
                 </td>
               )}
+              <td className="px-4 py-4">
+                <p className="font-medium text-foreground">
+                  {application.opportunity?.companyName || 'Opportunity unavailable'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {application.opportunity?.title || 'No opportunity linked'}
+                </p>
+              </td>
               <td className="px-4 py-4 text-foreground">
                 #{application.preferenceRank}
                 {application.preferredPosition && (
@@ -227,10 +265,16 @@ function ApplicationDecisionTable({
                 <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-muted-foreground">
                   {decisionReasons(application).length > 0 ? (
                     decisionReasons(application).map((reason, index) => (
-                      <li key={`${application.applicationId}-${index}`}>{reason}</li>
+                      <li key={`${application.applicationId}-${index}`}>
+                        {reason}
+                      </li>
                     ))
                   ) : (
-                    <li>Eligible and allocated by the matching run.</li>
+                    <li>
+                      {application.allocation.selected
+                        ? 'Allocated by the matching run.'
+                        : 'No additional matching notes.'}
+                    </li>
                   )}
                 </ul>
               </td>
@@ -238,6 +282,72 @@ function ApplicationDecisionTable({
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function StudentPreferenceGroupsTable({
+  groups,
+}: {
+  groups: StudentPreferenceGroup[];
+}) {
+  if (groups.length === 0) {
+    return (
+      <p className="py-6 text-center text-sm text-muted-foreground">
+        No students in this group.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {groups.map((group) => {
+        const firstApplication = group.applications[0];
+        const isAllocated = group.allocatedApplication !== null;
+        const statusLabel = isAllocated
+          ? 'Allocated'
+          : group.hasManualReview
+            ? 'Manual review'
+            : 'Unallocated';
+        const statusVariant = isAllocated
+          ? 'success'
+          : group.hasManualReview
+            ? 'warning'
+            : 'outline';
+
+        return (
+          <details
+            key={group.studentId}
+            className="rounded-lg border border-border bg-card"
+          >
+            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-[220px] flex-1">
+                <StudentSummary application={firstApplication} />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {group.applications.length} preference
+                  {group.applications.length === 1 ? '' : 's'} · expand to see company choices
+                </p>
+              </div>
+              <div className="text-left sm:text-right">
+                <Badge variant={statusVariant}>{statusLabel}</Badge>
+                {group.allocatedApplication && (
+                  <p className="mt-1 text-sm font-medium text-foreground">
+                    {group.allocatedApplication.opportunity?.companyName ||
+                      'Opportunity unavailable'}{' '}
+                    · preference #{group.allocatedApplication.preferenceRank}
+                  </p>
+                )}
+              </div>
+            </summary>
+            <div className="border-t border-border px-2">
+              <ApplicationDecisionTable
+                applications={group.applications}
+                showStudent={false}
+              />
+            </div>
+          </details>
+        );
+      })}
     </div>
   );
 }
@@ -369,8 +479,8 @@ type PlacementRunDetailState =
   | { key: string; status: 'error'; errorMessage: string };
 
 export function PlacementManagementPage() {
-  const [filterYearInput, setFilterYearInput] = useState('');
-  const [academicYearFilter, setAcademicYearFilter] = useState('');
+  const [filterYearInput, setFilterYearInput] = useState(CURRENT_YEAR);
+  const [academicYearFilter, setAcademicYearFilter] = useState(CURRENT_YEAR);
   const [statusFilter, setStatusFilter] = useState<PlacementRunStatus | ''>('');
   const [page, setPage] = useState(1);
   const [reloadListKey, setReloadListKey] = useState(0);
@@ -407,24 +517,12 @@ export function PlacementManagementPage() {
 
   const createForm = useForm<CreatePlacementRunValues>({
     resolver: zodResolver(createPlacementRunSchema),
-    defaultValues: { academicYear: '' },
+    defaultValues: { academicYear: CURRENT_YEAR },
   });
   const createAcademicYear = useWatch({
     control: createForm.control,
     name: 'academicYear',
   });
-  const {
-    control,
-    register,
-    handleSubmit: handleFinalizeSubmit,
-    reset: resetFinalizeForm,
-    formState: { errors: dateErrors, isSubmitting: isFinalizing },
-  } = useForm<FinalizePlacementRunValues>({
-    resolver: zodResolver(finalizePlacementRunSchema),
-    defaultValues: { placements: [] },
-  });
-  const { fields } = useFieldArray({ control, name: 'placements' });
-
   useEffect(() => {
     let active = true;
     void fetchPlacementRuns(filters)
@@ -503,60 +601,77 @@ export function PlacementManagementPage() {
     () => (selectedRun ? parseMatchingResult(selectedRun) : null),
     [selectedRun]
   );
-  const allocatedApplications = useMemo(
-    () => matchingResult?.applications.filter(
-      (application) =>
-        application.allocation.status === 'ALLOCATED' &&
-        application.allocation.selected
-    ) ?? [],
+  const studentPreferenceGroups = useMemo(
+    () => groupApplicationsByStudent(matchingResult?.applications ?? []),
     [matchingResult]
+  );
+  const allocatedStudentGroups = useMemo(
+    () =>
+      studentPreferenceGroups.filter(
+        (group) => group.allocatedApplication !== null
+      ),
+    [studentPreferenceGroups]
+  );
+  const manualReviewStudentGroups = useMemo(
+    () =>
+      studentPreferenceGroups.filter(
+        (group) =>
+          group.allocatedApplication === null && group.hasManualReview
+      ),
+    [studentPreferenceGroups]
+  );
+  const unallocatedStudentGroups = useMemo(
+    () =>
+      studentPreferenceGroups.filter(
+        (group) =>
+          group.allocatedApplication === null && !group.hasManualReview
+      ),
+    [studentPreferenceGroups]
   );
   const manualReviewApplications = useMemo(
-    () => matchingResult?.applications.filter(isManualReview) ?? [],
-    [matchingResult]
+    () =>
+      manualReviewStudentGroups.flatMap((group) =>
+        group.applications.filter(isManualReview)
+      ),
+    [manualReviewStudentGroups]
   );
-  const unallocatedApplications = useMemo(
-    () => matchingResult?.applications.filter(
-      (application) =>
-        application.allocation.status !== 'ALLOCATED' &&
-        !isManualReview(application)
-    ) ?? [],
-    [matchingResult]
-  );
-  const matchingGeneratedAt = matchingResult?.generatedAt ?? '';
-
-  useEffect(() => {
-    if (!matchingResult) {
-      resetFinalizeForm({ placements: [] });
-      return;
-    }
-    resetFinalizeForm({
-      placements: allocatedApplications.map((application) => ({
-        applicationId: application.applicationId,
-        startDate: '',
-        endDate: '',
-      })),
-    });
-  }, [
-    selectedRunId,
-    matchingGeneratedAt,
-    matchingResult,
-    allocatedApplications,
-    resetFinalizeForm,
-  ]);
-
   const currentYearConflict = runs.some(
     (run) =>
       run.academicYear === createAcademicYear.trim() &&
       (run.status === 'PENDING' ||
         run.status === 'RUNNING' ||
         (run.status === 'COMPLETED' &&
-          (run.reviewStatus === 'PENDING' || run.reviewStatus === 'APPROVED')))
+          run.reviewStatus === 'PENDING'))
   );
 
   function reloadAfterMutation() {
     setReloadListKey((current) => current + 1);
     setDetailReloadKey((current) => current + 1);
+  }
+
+  async function onDeleteRejectedRun(run: PlacementRunSummary) {
+    if (run.reviewStatus !== 'REJECTED') return;
+    if (
+      !window.confirm(
+        `Permanently delete the rejected placement run for ${run.academicYear}? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setMutationError(null);
+    setMutationMessage(null);
+    setActiveAction(run.id);
+    try {
+      await deletePlacementRun(run.id);
+      if (selectedRunId === run.id) setSelectedRunId('');
+      setMutationMessage(`Rejected placement run for ${run.academicYear} deleted.`);
+      reloadAfterMutation();
+    } catch (error: unknown) {
+      setMutationError(getErrorMessage(error));
+    } finally {
+      setActiveAction(null);
+    }
   }
 
   async function onCreateRun(values: CreatePlacementRunValues) {
@@ -568,7 +683,7 @@ export function PlacementManagementPage() {
       setSelectedRunId(run.id);
       setMutationMessage(`Placement run for ${run.academicYear} was created.`);
       reloadAfterMutation();
-      createForm.reset({ academicYear: '' });
+      createForm.reset({ academicYear: CURRENT_YEAR });
     } catch (error: unknown) {
       setMutationError(getErrorMessage(error));
     } finally {
@@ -607,7 +722,7 @@ export function PlacementManagementPage() {
     if (
       status === 'APPROVED' &&
       !window.confirm(
-        'Approve these provisional allocations for finalization? Approval does not create placements.'
+        'Approve and finalize this run? This automatically creates placements and applies the fixed four-month internship period.'
       )
     ) {
       return;
@@ -623,37 +738,9 @@ export function PlacementManagementPage() {
       );
       setMutationMessage(
         status === 'APPROVED'
-          ? 'Placement run approved. Supply exact placement dates to finalize.'
+          ? 'Placement run finalized and placements allocated for four months.'
           : 'Placement run review was rejected.'
       );
-      reloadAfterMutation();
-    } catch (error: unknown) {
-      setMutationError(getErrorMessage(error));
-    } finally {
-      setActiveAction(null);
-    }
-  }
-
-  async function onFinalize(values: FinalizePlacementRunValues) {
-    if (!selectedRun) return;
-    if (
-      !window.confirm(
-        `Finalize ${values.placements.length} placement${values.placements.length === 1 ? '' : 's'}? This creates records and updates opportunity capacity.`
-      )
-    ) {
-      return;
-    }
-    setMutationError(null);
-    setMutationMessage(null);
-    setActiveAction(selectedRun.id);
-    try {
-      const placements = values.placements.map((placement) => ({
-        applicationId: placement.applicationId,
-        startDate: new Date(`${placement.startDate}T00:00:00.000Z`).toISOString(),
-        endDate: new Date(`${placement.endDate}T00:00:00.000Z`).toISOString(),
-      }));
-      await finalizePlacementRun(selectedRun.id, placements);
-      setMutationMessage('Placement run finalized and placement records were created.');
       reloadAfterMutation();
     } catch (error: unknown) {
       setMutationError(getErrorMessage(error));
@@ -672,8 +759,6 @@ export function PlacementManagementPage() {
     selectedRun?.status === 'PENDING' || selectedRun?.status === 'FAILED';
   const awaitingReview =
     selectedRun?.status === 'COMPLETED' && selectedRun.reviewStatus === 'PENDING';
-  const canFinalize =
-    selectedRun?.status === 'COMPLETED' && selectedRun.reviewStatus === 'APPROVED';
 
   return (
     <div className="space-y-6">
@@ -682,7 +767,7 @@ export function PlacementManagementPage() {
           Internship Placement Management
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Generate explainable provisional allocations, review capacity and decisions, then approve and finalize with exact placement dates.
+          Generate explainable allocations and review the capacity and decisions. Approving a run automatically creates placement records and marks it finalized.
         </p>
       </header>
 
@@ -703,7 +788,7 @@ export function PlacementManagementPage() {
         <CardHeader>
           <CardTitle>Create a placement run</CardTitle>
           <CardDescription>
-            One unfinalized run per academic year may be active at a time.
+            One active or awaiting-review run per academic year may be open at a time.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -712,12 +797,18 @@ export function PlacementManagementPage() {
             onSubmit={createForm.handleSubmit(onCreateRun)}
           >
             <div className="w-full max-w-xs">
-              <Input
-                label="Academic year"
-                placeholder="e.g. 2026/27"
-                {...createForm.register('academicYear')}
-                error={createForm.formState.errors.academicYear?.message}
-                required
+              <Controller
+                control={createForm.control}
+                name="academicYear"
+                render={({ field, fieldState }) => (
+                  <YearPicker
+                    label="Placement year"
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={fieldState.error?.message}
+                    required
+                  />
+                )}
               />
             </div>
             <Button
@@ -730,7 +821,7 @@ export function PlacementManagementPage() {
           </form>
           {currentYearConflict && (
             <p className="mt-2 text-sm text-secondary-foreground">
-              An active or approved unfinalized run already exists for this academic year.
+              An active or awaiting-review run already exists for this academic year.
             </p>
           )}
         </CardContent>
@@ -743,11 +834,10 @@ export function PlacementManagementPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
-            <Input
+            <YearPicker
               label="Academic year"
               value={filterYearInput}
-              placeholder="e.g. 2026/27"
-              onChange={(event) => setFilterYearInput(event.target.value)}
+              onChange={setFilterYearInput}
             />
             <Select
               label="Execution status"
@@ -792,7 +882,7 @@ export function PlacementManagementPage() {
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 font-medium">Review</th>
                       <th className="px-4 py-3 font-medium">Created</th>
-                      <th className="px-4 py-3 font-medium">Details</th>
+                      <th className="px-4 py-3 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -819,13 +909,25 @@ export function PlacementManagementPage() {
                           {formatDateTime(run.createdAt)}
                         </td>
                         <td className="px-4 py-3">
-                          <Button
-                            size="sm"
-                            variant={run.id === selectedRunId ? 'primary' : 'outline'}
-                            onClick={() => setSelectedRunId(run.id)}
-                          >
-                            View run
-                          </Button>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant={run.id === selectedRunId ? 'primary' : 'outline'}
+                              onClick={() => setSelectedRunId(run.id)}
+                            >
+                              View run
+                            </Button>
+                            {run.reviewStatus === 'REJECTED' && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                isLoading={activeAction === run.id}
+                                onClick={() => void onDeleteRejectedRun(run)}
+                              >
+                                Delete rejected run
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -948,7 +1050,7 @@ export function PlacementManagementPage() {
                     {selectedRun.provisionalResults === null
                       ? 'This completed run has no stored matching results.'
                       : 'Stored matching results do not match the supported response format.'}{' '}
-                    Review and finalization are disabled.
+                    Review is disabled.
                   </Alert>
                 )}
 
@@ -983,45 +1085,48 @@ export function PlacementManagementPage() {
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Provisional allocations ({allocatedApplications.length})</CardTitle>
+                      <CardTitle>
+                        Provisional allocations ({allocatedStudentGroups.length} students)
+                      </CardTitle>
                       <CardDescription>
-                        Each allocation includes its preference, score components, eligibility decision, and matching rationale.
+                        Expand a student to review all preferences and see which company was selected.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <ApplicationDecisionTable
-                        applications={allocatedApplications}
-                        showOpportunity
+                      <StudentPreferenceGroupsTable
+                        groups={allocatedStudentGroups}
                       />
                     </CardContent>
                   </Card>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Manual-review cases ({manualReviewApplications.length})</CardTitle>
+                      <CardTitle>
+                        Manual-review students ({manualReviewStudentGroups.length})
+                      </CardTitle>
                       <CardDescription>
-                        These records are not automatically allocated. Incomplete score components are shown as unavailable.
+                        Expand a student to inspect each preference and its review reason.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <ApplicationDecisionTable
-                        applications={manualReviewApplications}
-                        showOpportunity
+                      <StudentPreferenceGroupsTable
+                        groups={manualReviewStudentGroups}
                       />
                     </CardContent>
                   </Card>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Unallocated applications ({unallocatedApplications.length})</CardTitle>
+                      <CardTitle>
+                        Unallocated students ({unallocatedStudentGroups.length})
+                      </CardTitle>
                       <CardDescription>
-                        Reasons below explain ineligibility, capacity limits, or selection of a higher preference.
+                        Students appear here only when none of their preferences was allocated. Expand a student to review all company choices and reasons.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <ApplicationDecisionTable
-                        applications={unallocatedApplications}
-                        showOpportunity
+                      <StudentPreferenceGroupsTable
+                        groups={unallocatedStudentGroups}
                       />
                     </CardContent>
                   </Card>
@@ -1043,7 +1148,7 @@ export function PlacementManagementPage() {
                       <CardHeader>
                         <CardTitle>Department Head review</CardTitle>
                         <CardDescription>
-                          Approval authorizes finalization only; it does not create placements.
+                          Approval finalizes the run, creates placement records, and applies the fixed four-month internship period automatically.
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
@@ -1058,7 +1163,7 @@ export function PlacementManagementPage() {
                               }
                             />
                             <span>
-                              I reviewed the manual-review cases; they remain unallocated and are not included in finalization.
+                              I reviewed the manual-review cases; they remain unallocated and are not automatically placed.
                             </span>
                           </label>
                         )}
@@ -1077,7 +1182,7 @@ export function PlacementManagementPage() {
                             disabled={manualCasesPresent && !acknowledgedManualReview}
                             onClick={() => void onReviewRun('APPROVED')}
                           >
-                            Approve provisional allocations
+                            Approve and allocate placements
                           </Button>
                           <Button
                             variant="outline"
@@ -1091,85 +1196,6 @@ export function PlacementManagementPage() {
                     </Card>
                   )}
 
-                  {canFinalize && (
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Finalize approved placements</CardTitle>
-                        <CardDescription>
-                          Enter exact dates for every allocation. Dates are not inferred from opportunity duration.
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        {manualCasesPresent && (
-                          <Alert variant="warning" title="Manual-review records remain unallocated">
-                            Only the approved allocations below will be finalized. Manual-review cases are not converted into placements.
-                          </Alert>
-                        )}
-                        <form
-                          className="mt-4 space-y-4"
-                          onSubmit={handleFinalizeSubmit(onFinalize)}
-                        >
-                          {fields.length === 0 ? (
-                            <EmptyState
-                              title="This run has no allocations to finalize"
-                              description="You can finalize the approved run without creating any placement records."
-                            />
-                          ) : (
-                            <div className="space-y-3">
-                              {fields.map((field, index) => {
-                                const application = allocatedApplications.find(
-                                  (item) => item.applicationId === field.applicationId
-                                );
-                                return (
-                                  <div
-                                    key={field.id}
-                                    className="grid gap-3 rounded-lg border border-border p-4 md:grid-cols-[minmax(0,1fr)_200px_200px]"
-                                  >
-                                    <div className="self-center">
-                                      {application && <StudentSummary application={application} />}
-                                      <p className="mt-1 text-xs text-muted-foreground">
-                                        {application?.opportunity?.companyName} · {application?.opportunity?.title}
-                                      </p>
-                                    </div>
-                                    <Input
-                                      type="date"
-                                      label="Start date"
-                                      {...register(`placements.${index}.startDate`)}
-                                      error={dateErrors.placements?.[index]?.startDate?.message}
-                                      required
-                                    />
-                                    <Input
-                                      type="date"
-                                      label="End date"
-                                      {...register(`placements.${index}.endDate`)}
-                                      error={dateErrors.placements?.[index]?.endDate?.message}
-                                      required
-                                    />
-                                    <input
-                                      type="hidden"
-                                      {...register(`placements.${index}.applicationId`)}
-                                    />
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                          <Button
-                            type="submit"
-                            isLoading={isFinalizing || activeAction === selectedRun.id}
-                          >
-                            Finalize approved run
-                          </Button>
-                        </form>
-                      </CardContent>
-                    </Card>
-                  )}
-
-                  {selectedRun.status === 'FINALIZED' && (
-                    <Alert variant="success" title="Placement run finalized">
-                      The approved placements were created in the existing placement records.
-                    </Alert>
-                  )}
                 </>
               )}
             </>

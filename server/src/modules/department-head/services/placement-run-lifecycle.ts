@@ -20,14 +20,14 @@ export function canReviewPlacementRun(
   return status === 'COMPLETED' && reviewStatus === 'PENDING';
 }
 
-export function canFinalizePlacementRun(
+export function canDeleteRejectedPlacementRun(
   status: PlacementRunExecutionStatus,
   reviewStatus: PlacementRunReviewStatus,
   finalizedAt: Date | null
 ): boolean {
   return (
     status === 'COMPLETED' &&
-    reviewStatus === 'APPROVED' &&
+    reviewStatus === 'REJECTED' &&
     finalizedAt === null
   );
 }

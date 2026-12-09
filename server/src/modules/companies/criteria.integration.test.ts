@@ -237,7 +237,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: '2026/27',
+        academicYear: '2026',
         semester: 'FIRST',
         totalCapacity: 5,
         status: 'DRAFT',
@@ -865,7 +865,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
 
     // Student sees approved selection criteria via approved-capacities (#385)
     const studentList = await fetch(
-      `${baseUrl}/api/companies/approved-capacities?academicYear=2026/27`,
+      `${baseUrl}/api/companies/approved-capacities?academicYear=2026`,
       { headers: { Cookie: studentCookie } }
     );
     assert.equal(studentList.status, 200);

@@ -93,9 +93,34 @@ export interface PlacementApplicationsFilters {
   status?: PlacementApplication['status'];
 }
 
+export type PlacementApplicationParticipation = 'APPLIED' | 'NOT_APPLIED';
+
+export interface PlacementApplicationStudentGroupsFilters
+  extends PlacementApplicationsFilters {
+  academicYear: string;
+  participation: PlacementApplicationParticipation;
+}
+
 export interface PlacementApplicationsListResult {
   items: PlacementApplication[];
   pagination: PaginationMeta;
+}
+
+export interface PlacementApplicationStudentGroup {
+  student: PlacementApplication['student'];
+  applications: PlacementApplication[];
+}
+
+export interface PlacementApplicationStudentGroupsResult {
+  items: PlacementApplicationStudentGroup[];
+  pagination: PaginationMeta;
+}
+
+export interface PlacementApplicationSummary {
+  academicYear: string;
+  totalActiveStudents: number;
+  studentsWithApplications: number;
+  studentsWithoutApplications: number;
 }
 
 export interface PlacementMatchingResult {
