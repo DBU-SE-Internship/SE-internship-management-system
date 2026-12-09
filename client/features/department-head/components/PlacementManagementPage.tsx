@@ -19,6 +19,7 @@ import {
   generatePlacementRun,
   reviewPlacementRun,
 } from '../api/placement-management.api';
+import { PlacementApplicationsPanel } from './PlacementApplicationsPanel';
 import {
   createPlacementRunSchema,
   finalizePlacementRunSchema,
@@ -695,6 +696,8 @@ export function PlacementManagementPage() {
           {mutationMessage}
         </Alert>
       )}
+
+      <PlacementApplicationsPanel />
 
       <Card>
         <CardHeader>
