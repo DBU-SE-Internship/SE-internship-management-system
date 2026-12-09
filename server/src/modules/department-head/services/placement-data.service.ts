@@ -5,12 +5,16 @@ import { AppError } from '../../../shared/utils/AppError';
 import type {
   PaginatedResult,
   PlacementApplicationDTO,
+  PlacementApplicationStudentGroupDTO,
+  PlacementApplicationSummaryDTO,
   PlacementOpportunityListItem,
   PlacementRecordDTO,
   PlacementStudentListItem,
 } from '../types/placement-management.types';
 import type {
   PlacementApplicationListQueryDTO,
+  PlacementApplicationStudentGroupsQueryDTO,
+  PlacementApplicationSummaryQueryDTO,
   PlacementListQueryDTO,
   PlacementOpportunityListQueryDTO,
   PlacementStudentListQueryDTO,
@@ -494,15 +498,21 @@ function mapApplication(application: ApplicationRecord): PlacementApplicationDTO
   };
 }
 
-export async function listPlacementApplications(
-  query: PlacementApplicationListQueryDTO
-): Promise<PaginatedResult<PlacementApplicationDTO>> {
-  const where: Prisma.InternshipApplicationWhereInput = {
+function buildApplicationWhere(
+  query: Pick<PlacementApplicationListQueryDTO, 'academicYear' | 'status'>
+): Prisma.InternshipApplicationWhereInput {
+  return {
     ...(query.status ? { status: query.status } : {}),
     ...(query.academicYear
       ? { capacity: { is: { academicYear: query.academicYear } } }
       : {}),
   };
+}
+
+export async function listPlacementApplications(
+  query: PlacementApplicationListQueryDTO
+): Promise<PaginatedResult<PlacementApplicationDTO>> {
+  const where = buildApplicationWhere(query);
   try {
     const [records, totalItems] = await prisma.$transaction([
       prisma.internshipApplication.findMany({
@@ -517,6 +527,147 @@ export async function listPlacementApplications(
     return {
       items: records.map(mapApplication),
       pagination: paginationMeta(query.page, query.limit, totalItems),
+    };
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2021'
+    ) {
+      throw new AppError(
+        'Persistent application records are unavailable until the additive placement migration is applied.',
+        503,
+        'SERVICE_UNAVAILABLE'
+      );
+    }
+    throw error;
+  }
+}
+
+export async function listPlacementApplicationStudentGroups(
+  query: PlacementApplicationStudentGroupsQueryDTO
+): Promise<PaginatedResult<PlacementApplicationStudentGroupDTO>> {
+  const academicYearWhere = buildApplicationWhere({
+    academicYear: query.academicYear,
+  });
+  const applicationsWhere = buildApplicationWhere(query);
+  const activeStudentUserWhere: Prisma.UserWhereInput = {
+    role: ROLES.STUDENT,
+    portalType: PORTAL_TYPES.INSIDER,
+    status: 'ACTIVE',
+  };
+  const studentWhere: Prisma.StudentProfileWhereInput = {
+    enrollmentStatus: 'ACTIVE',
+    user: {
+      is: {
+        ...activeStudentUserWhere,
+        internshipApplications:
+          query.participation === 'APPLIED'
+            ? { some: applicationsWhere }
+            : { none: academicYearWhere },
+      },
+    },
+  };
+
+  try {
+    const [records, totalItems] = await prisma.$transaction([
+      prisma.studentProfile.findMany({
+        where: studentWhere,
+        select: {
+          ...placementStudentSelect,
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              status: true,
+              identifier: true,
+              internshipApplications: {
+                where: applicationsWhere,
+                include: applicationInclude,
+                orderBy: [{ priority: 'asc' }, { createdAt: 'desc' }],
+              },
+            },
+          },
+        },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { studentId: 'asc' }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      prisma.studentProfile.count({ where: studentWhere }),
+    ]);
+
+    return {
+      items: records.map((record) => {
+        const student = mapStudent(record);
+        return {
+          student: {
+            userId: student.userId,
+            studentId: student.studentId,
+            fullName: student.fullName,
+            email: student.email,
+            gender: student.gender,
+            cgpa: student.cgpa,
+            department: student.department,
+            program: student.program,
+            batch: student.batch,
+          },
+          applications: record.user.internshipApplications.map(mapApplication),
+        };
+      }),
+      pagination: paginationMeta(query.page, query.limit, totalItems),
+    };
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2021'
+    ) {
+      throw new AppError(
+        'Persistent application records are unavailable until the additive placement migration is applied.',
+        503,
+        'SERVICE_UNAVAILABLE'
+      );
+    }
+    throw error;
+  }
+}
+
+export async function getPlacementApplicationSummary(
+  query: PlacementApplicationSummaryQueryDTO
+): Promise<PlacementApplicationSummaryDTO> {
+  const activeUserWhere: Prisma.UserWhereInput = {
+    role: ROLES.STUDENT,
+    portalType: PORTAL_TYPES.INSIDER,
+    status: 'ACTIVE',
+  };
+  const activeStudentsWhere: Prisma.StudentProfileWhereInput = {
+    enrollmentStatus: 'ACTIVE',
+    user: { is: activeUserWhere },
+  };
+  const studentsWithApplicationsWhere: Prisma.StudentProfileWhereInput = {
+    enrollmentStatus: 'ACTIVE',
+    user: {
+      is: {
+        ...activeUserWhere,
+        internshipApplications: {
+          some: buildApplicationWhere({ academicYear: query.academicYear }),
+        },
+      },
+    },
+  };
+
+  try {
+    const [totalActiveStudents, studentsWithApplications] =
+      await prisma.$transaction([
+        prisma.studentProfile.count({ where: activeStudentsWhere }),
+        prisma.studentProfile.count({ where: studentsWithApplicationsWhere }),
+      ]);
+
+    return {
+      academicYear: query.academicYear,
+      totalActiveStudents,
+      studentsWithApplications,
+      studentsWithoutApplications:
+        totalActiveStudents - studentsWithApplications,
     };
   } catch (error) {
     if (

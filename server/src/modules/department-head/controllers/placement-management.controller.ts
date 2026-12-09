@@ -3,15 +3,18 @@ import { ApiResponse } from '../../../shared/utils/apiResponse';
 import {
   getPlacement,
   getPlacementApplication,
+  getPlacementApplicationSummary,
   getPlacementOpportunity,
   getPlacementStudent,
   listPlacementApplications,
+  listPlacementApplicationStudentGroups,
   listPlacementOpportunities,
   listPlacementStudents,
   listPlacements,
 } from '../services/placement-data.service';
 import {
   createPlacementRun,
+  deleteRejectedPlacementRun,
   finalizePlacementRun,
   generatePlacementRun,
   getPlacementRun,
@@ -25,6 +28,8 @@ import {
   createPlacementRunSchema,
   finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
+  placementApplicationStudentGroupsQuerySchema,
+  placementApplicationSummaryQuerySchema,
   placementListQuerySchema,
   placementOpportunityListQuerySchema,
   placementRunIdParamSchema,
@@ -134,6 +139,34 @@ export async function listPlacementApplicationsHandler(
   }
 }
 
+export async function listPlacementApplicationStudentGroupsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = placementApplicationStudentGroupsQuerySchema.parse(req.query);
+    const result = await listPlacementApplicationStudentGroups(query);
+    ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPlacementApplicationSummaryHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = placementApplicationSummaryQuerySchema.parse(req.query);
+    const summary = await getPlacementApplicationSummary(query);
+    ApiResponse.success(res, summary);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getPlacementApplicationHandler(
   req: Request,
   res: Response,
@@ -185,6 +218,20 @@ export async function getPlacementRunHandler(
     const { runId } = placementRunIdParamSchema.parse(req.params);
     const run = await getPlacementRun(runId);
     ApiResponse.success(res, run);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteRejectedPlacementRunHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { runId } = placementRunIdParamSchema.parse(req.params);
+    const result = await deleteRejectedPlacementRun(runId);
+    ApiResponse.success(res, result, 'Rejected placement run deleted.');
   } catch (error) {
     next(error);
   }

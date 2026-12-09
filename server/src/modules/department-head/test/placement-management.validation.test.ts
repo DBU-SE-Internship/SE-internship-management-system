@@ -1,16 +1,65 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  createPlacementRunSchema,
   finalizePlacementRunSchema,
+  placementApplicationStudentGroupsQuerySchema,
+  placementApplicationSummaryQuerySchema,
   updatePlacementRunStatusSchema,
 } from '../validations/placement-management.validation';
 import {
+  canDeleteRejectedPlacementRun,
   canFinalizePlacementRun,
   canReviewPlacementRun,
   canUpdatePlacementRunStatus,
 } from '../services/placement-run-lifecycle';
 
 describe('placement run validation', () => {
+  it('accepts a single four-digit calendar year and rejects academic-year ranges', () => {
+    assert.equal(
+      createPlacementRunSchema.safeParse({ academicYear: '2026' }).success,
+      true
+    );
+    assert.equal(
+      createPlacementRunSchema.safeParse({ academicYear: '2026/27' }).success,
+      false
+    );
+  });
+
+  describe('placement application participation validation', () => {
+    it('defaults the grouped list to students with applications for the selected year', () => {
+      const parsed = placementApplicationStudentGroupsQuerySchema.safeParse({
+        academicYear: '2026',
+      });
+
+      assert.equal(parsed.success, true);
+      if (parsed.success) {
+        assert.equal(parsed.data.participation, 'APPLIED');
+      }
+    });
+
+    it('accepts students without applications and requires a calendar year for summaries', () => {
+      assert.equal(
+        placementApplicationStudentGroupsQuerySchema.safeParse({
+          academicYear: '2026',
+          participation: 'NOT_APPLIED',
+        }).success,
+        true
+      );
+      assert.equal(
+        placementApplicationSummaryQuerySchema.safeParse({
+          academicYear: '2026',
+        }).success,
+        true
+      );
+      assert.equal(
+        placementApplicationSummaryQuerySchema.safeParse({
+          academicYear: '2026/27',
+        }).success,
+        false
+      );
+    });
+  });
   it('accepts exact-date finalization payloads, including no allocations', () => {
     const validDates = finalizePlacementRunSchema.safeParse({
       placements: [
@@ -70,6 +119,18 @@ describe('placement run validation', () => {
     assert.equal(canFinalizePlacementRun('COMPLETED', 'REJECTED', null), false);
     assert.equal(
       canFinalizePlacementRun('FINALIZED', 'APPROVED', new Date()),
+      false
+    );
+    assert.equal(
+      canDeleteRejectedPlacementRun('COMPLETED', 'REJECTED', null),
+      true
+    );
+    assert.equal(
+      canDeleteRejectedPlacementRun('COMPLETED', 'PENDING', null),
+      false
+    );
+    assert.equal(
+      canDeleteRejectedPlacementRun('FINALIZED', 'REJECTED', new Date()),
       false
     );
   });

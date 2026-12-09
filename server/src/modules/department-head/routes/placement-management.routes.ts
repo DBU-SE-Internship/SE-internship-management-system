@@ -2,14 +2,17 @@ import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
 import {
   createPlacementRunHandler,
+  deleteRejectedPlacementRunHandler,
   finalizePlacementRunHandler,
   getPlacementApplicationHandler,
+  getPlacementApplicationSummaryHandler,
   getPlacementHandler,
   getPlacementOpportunityHandler,
   getPlacementRunHandler,
   getPlacementStudentHandler,
   generatePlacementRunHandler,
   listPlacementApplicationsHandler,
+  listPlacementApplicationStudentGroupsHandler,
   listPlacementOpportunitiesHandler,
   listPlacementRunsHandler,
   listPlacementStudentsHandler,
@@ -23,6 +26,8 @@ import {
   createPlacementRunSchema,
   finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
+  placementApplicationStudentGroupsQuerySchema,
+  placementApplicationSummaryQuerySchema,
   placementIdParamSchema,
   placementListQuerySchema,
   placementOpportunityListQuerySchema,
@@ -77,6 +82,16 @@ placementManagementRoutes.get(
   listPlacementApplicationsHandler
 );
 placementManagementRoutes.get(
+  '/applications/summary',
+  validate({ query: placementApplicationSummaryQuerySchema }),
+  getPlacementApplicationSummaryHandler
+);
+placementManagementRoutes.get(
+  '/applications/by-student',
+  validate({ query: placementApplicationStudentGroupsQuerySchema }),
+  listPlacementApplicationStudentGroupsHandler
+);
+placementManagementRoutes.get(
   '/applications/:applicationId',
   validate({ params: applicationIdParamSchema }),
   getPlacementApplicationHandler
@@ -96,6 +111,11 @@ placementManagementRoutes.get(
   '/runs/:runId',
   validate({ params: placementRunIdParamSchema }),
   getPlacementRunHandler
+);
+placementManagementRoutes.delete(
+  '/runs/:runId',
+  validate({ params: placementRunIdParamSchema }),
+  deleteRejectedPlacementRunHandler
 );
 placementManagementRoutes.post(
   '/runs/:runId/match',

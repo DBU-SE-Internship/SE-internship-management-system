@@ -22,6 +22,7 @@ import {
   type PlacementMatchingStoredResult,
 } from './placement-matching.validation';
 import {
+  canDeleteRejectedPlacementRun,
   canFinalizePlacementRun,
   canReviewPlacementRun,
   canUpdatePlacementRunStatus,
@@ -303,6 +304,48 @@ export async function getPlacementRun(runId: string): Promise<PlacementRunDTO> {
     throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
   }
   return mapPlacementRun(run);
+}
+
+export async function deleteRejectedPlacementRun(
+  runId: string
+): Promise<{ id: string }> {
+  const deleted = await prisma.placementRun.deleteMany({
+    where: {
+      id: runId,
+      status: 'COMPLETED',
+      reviewStatus: 'REJECTED',
+      finalizedAt: null,
+    },
+  });
+  if (deleted.count === 1) {
+    return { id: runId };
+  }
+
+  const run = await prisma.placementRun.findUnique({
+    where: { id: runId },
+    select: { status: true, reviewStatus: true, finalizedAt: true },
+  });
+  if (!run) {
+    throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
+  }
+  if (
+    !canDeleteRejectedPlacementRun(
+      run.status,
+      run.reviewStatus,
+      run.finalizedAt
+    )
+  ) {
+    throw new AppError(
+      'Only rejected, unfinalized placement runs can be deleted.',
+      409,
+      'CONFLICT'
+    );
+  }
+  throw new AppError(
+    'The placement run changed before it could be deleted. Reload and retry.',
+    409,
+    'CONFLICT'
+  );
 }
 
 export async function createPlacementRun(

@@ -4,8 +4,7 @@ export const createPlacementRunSchema = z.object({
   academicYear: z
     .string()
     .trim()
-    .min(1, 'Academic year is required.')
-    .max(32, 'Academic year must be 32 characters or fewer.'),
+    .regex(/^\d{4}$/, 'Enter a four-digit calendar year, such as 2026.'),
 });
 
 const placementDateSchema = z

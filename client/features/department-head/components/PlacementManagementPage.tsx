@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
@@ -11,8 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import {
   createPlacementRun,
+  deletePlacementRun,
   fetchPlacementRun,
   fetchPlacementRuns,
   finalizePlacementRun,
@@ -39,6 +41,7 @@ import type {
 } from '../types/placement-management.types';
 
 const PAGE_SIZE = 10;
+const CURRENT_YEAR = String(new Date().getFullYear());
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -130,17 +133,56 @@ function StudentSummary({
   );
 }
 
+interface StudentPreferenceGroup {
+  studentId: string;
+  applications: PlacementMatchingApplication[];
+  allocatedApplication: PlacementMatchingApplication | null;
+  hasManualReview: boolean;
+}
+
+function groupApplicationsByStudent(
+  applications: PlacementMatchingApplication[]
+): StudentPreferenceGroup[] {
+  const grouped = new Map<string, PlacementMatchingApplication[]>();
+  for (const application of applications) {
+    const studentApplications = grouped.get(application.student.userId) ?? [];
+    studentApplications.push(application);
+    grouped.set(application.student.userId, studentApplications);
+  }
+
+  return Array.from(grouped, ([studentId, studentApplications]) => {
+    const sortedApplications = [...studentApplications].sort(
+      (left, right) => left.preferenceRank - right.preferenceRank
+    );
+    return {
+      studentId,
+      applications: sortedApplications,
+      allocatedApplication:
+        sortedApplications.find(
+          (application) =>
+            application.allocation.status === 'ALLOCATED' &&
+            application.allocation.selected
+        ) ?? null,
+      hasManualReview: sortedApplications.some(isManualReview),
+    };
+  }).sort((left, right) =>
+    left.applications[0].student.fullName.localeCompare(
+      right.applications[0].student.fullName
+    )
+  );
+}
+
 function ApplicationDecisionTable({
   applications,
-  showOpportunity,
+  showStudent = true,
 }: {
   applications: PlacementMatchingApplication[];
-  showOpportunity: boolean;
+  showStudent?: boolean;
 }) {
   if (applications.length === 0) {
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
-        No applications in this group.
+        No preferences to display.
       </p>
     );
   }
@@ -150,8 +192,8 @@ function ApplicationDecisionTable({
       <table className="w-full min-w-[920px] text-left text-sm">
         <thead className="border-b border-border bg-muted/40 text-muted-foreground">
           <tr>
-            <th className="px-4 py-3 font-medium">Student</th>
-            {showOpportunity && <th className="px-4 py-3 font-medium">Company / opportunity</th>}
+            {showStudent && <th className="px-4 py-3 font-medium">Student</th>}
+            <th className="px-4 py-3 font-medium">Company / opportunity</th>
             <th className="px-4 py-3 font-medium">Preference</th>
             <th className="px-4 py-3 font-medium">Score</th>
             <th className="px-4 py-3 font-medium">Eligibility</th>
@@ -161,19 +203,19 @@ function ApplicationDecisionTable({
         <tbody className="divide-y divide-border">
           {applications.map((application) => (
             <tr key={application.applicationId} className="align-top">
-              <td className="px-4 py-4">
-                <StudentSummary application={application} />
-              </td>
-              {showOpportunity && (
+              {showStudent && (
                 <td className="px-4 py-4">
-                  <p className="font-medium text-foreground">
-                    {application.opportunity?.companyName || 'Opportunity unavailable'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {application.opportunity?.title || 'No opportunity linked'}
-                  </p>
+                  <StudentSummary application={application} />
                 </td>
               )}
+              <td className="px-4 py-4">
+                <p className="font-medium text-foreground">
+                  {application.opportunity?.companyName || 'Opportunity unavailable'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {application.opportunity?.title || 'No opportunity linked'}
+                </p>
+              </td>
               <td className="px-4 py-4 text-foreground">
                 #{application.preferenceRank}
                 {application.preferredPosition && (
@@ -227,10 +269,16 @@ function ApplicationDecisionTable({
                 <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-muted-foreground">
                   {decisionReasons(application).length > 0 ? (
                     decisionReasons(application).map((reason, index) => (
-                      <li key={`${application.applicationId}-${index}`}>{reason}</li>
+                      <li key={`${application.applicationId}-${index}`}>
+                        {reason}
+                      </li>
                     ))
                   ) : (
-                    <li>Eligible and allocated by the matching run.</li>
+                    <li>
+                      {application.allocation.selected
+                        ? 'Allocated by the matching run.'
+                        : 'No additional matching notes.'}
+                    </li>
                   )}
                 </ul>
               </td>
@@ -238,6 +286,72 @@ function ApplicationDecisionTable({
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function StudentPreferenceGroupsTable({
+  groups,
+}: {
+  groups: StudentPreferenceGroup[];
+}) {
+  if (groups.length === 0) {
+    return (
+      <p className="py-6 text-center text-sm text-muted-foreground">
+        No students in this group.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {groups.map((group) => {
+        const firstApplication = group.applications[0];
+        const isAllocated = group.allocatedApplication !== null;
+        const statusLabel = isAllocated
+          ? 'Allocated'
+          : group.hasManualReview
+            ? 'Manual review'
+            : 'Unallocated';
+        const statusVariant = isAllocated
+          ? 'success'
+          : group.hasManualReview
+            ? 'warning'
+            : 'outline';
+
+        return (
+          <details
+            key={group.studentId}
+            className="rounded-lg border border-border bg-card"
+          >
+            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-[220px] flex-1">
+                <StudentSummary application={firstApplication} />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {group.applications.length} preference
+                  {group.applications.length === 1 ? '' : 's'} · expand to see company choices
+                </p>
+              </div>
+              <div className="text-left sm:text-right">
+                <Badge variant={statusVariant}>{statusLabel}</Badge>
+                {group.allocatedApplication && (
+                  <p className="mt-1 text-sm font-medium text-foreground">
+                    {group.allocatedApplication.opportunity?.companyName ||
+                      'Opportunity unavailable'}{' '}
+                    · preference #{group.allocatedApplication.preferenceRank}
+                  </p>
+                )}
+              </div>
+            </summary>
+            <div className="border-t border-border px-2">
+              <ApplicationDecisionTable
+                applications={group.applications}
+                showStudent={false}
+              />
+            </div>
+          </details>
+        );
+      })}
     </div>
   );
 }
@@ -369,8 +483,8 @@ type PlacementRunDetailState =
   | { key: string; status: 'error'; errorMessage: string };
 
 export function PlacementManagementPage() {
-  const [filterYearInput, setFilterYearInput] = useState('');
-  const [academicYearFilter, setAcademicYearFilter] = useState('');
+  const [filterYearInput, setFilterYearInput] = useState(CURRENT_YEAR);
+  const [academicYearFilter, setAcademicYearFilter] = useState(CURRENT_YEAR);
   const [statusFilter, setStatusFilter] = useState<PlacementRunStatus | ''>('');
   const [page, setPage] = useState(1);
   const [reloadListKey, setReloadListKey] = useState(0);
@@ -407,7 +521,7 @@ export function PlacementManagementPage() {
 
   const createForm = useForm<CreatePlacementRunValues>({
     resolver: zodResolver(createPlacementRunSchema),
-    defaultValues: { academicYear: '' },
+    defaultValues: { academicYear: CURRENT_YEAR },
   });
   const createAcademicYear = useWatch({
     control: createForm.control,
@@ -503,6 +617,33 @@ export function PlacementManagementPage() {
     () => (selectedRun ? parseMatchingResult(selectedRun) : null),
     [selectedRun]
   );
+  const studentPreferenceGroups = useMemo(
+    () => groupApplicationsByStudent(matchingResult?.applications ?? []),
+    [matchingResult]
+  );
+  const allocatedStudentGroups = useMemo(
+    () =>
+      studentPreferenceGroups.filter(
+        (group) => group.allocatedApplication !== null
+      ),
+    [studentPreferenceGroups]
+  );
+  const manualReviewStudentGroups = useMemo(
+    () =>
+      studentPreferenceGroups.filter(
+        (group) =>
+          group.allocatedApplication === null && group.hasManualReview
+      ),
+    [studentPreferenceGroups]
+  );
+  const unallocatedStudentGroups = useMemo(
+    () =>
+      studentPreferenceGroups.filter(
+        (group) =>
+          group.allocatedApplication === null && !group.hasManualReview
+      ),
+    [studentPreferenceGroups]
+  );
   const allocatedApplications = useMemo(
     () => matchingResult?.applications.filter(
       (application) =>
@@ -512,16 +653,11 @@ export function PlacementManagementPage() {
     [matchingResult]
   );
   const manualReviewApplications = useMemo(
-    () => matchingResult?.applications.filter(isManualReview) ?? [],
-    [matchingResult]
-  );
-  const unallocatedApplications = useMemo(
-    () => matchingResult?.applications.filter(
-      (application) =>
-        application.allocation.status !== 'ALLOCATED' &&
-        !isManualReview(application)
-    ) ?? [],
-    [matchingResult]
+    () =>
+      manualReviewStudentGroups.flatMap((group) =>
+        group.applications.filter(isManualReview)
+      ),
+    [manualReviewStudentGroups]
   );
   const matchingGeneratedAt = matchingResult?.generatedAt ?? '';
 
@@ -559,6 +695,31 @@ export function PlacementManagementPage() {
     setDetailReloadKey((current) => current + 1);
   }
 
+  async function onDeleteRejectedRun(run: PlacementRunSummary) {
+    if (run.reviewStatus !== 'REJECTED') return;
+    if (
+      !window.confirm(
+        `Permanently delete the rejected placement run for ${run.academicYear}? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setMutationError(null);
+    setMutationMessage(null);
+    setActiveAction(run.id);
+    try {
+      await deletePlacementRun(run.id);
+      if (selectedRunId === run.id) setSelectedRunId('');
+      setMutationMessage(`Rejected placement run for ${run.academicYear} deleted.`);
+      reloadAfterMutation();
+    } catch (error: unknown) {
+      setMutationError(getErrorMessage(error));
+    } finally {
+      setActiveAction(null);
+    }
+  }
+
   async function onCreateRun(values: CreatePlacementRunValues) {
     setMutationError(null);
     setMutationMessage(null);
@@ -568,7 +729,7 @@ export function PlacementManagementPage() {
       setSelectedRunId(run.id);
       setMutationMessage(`Placement run for ${run.academicYear} was created.`);
       reloadAfterMutation();
-      createForm.reset({ academicYear: '' });
+      createForm.reset({ academicYear: CURRENT_YEAR });
     } catch (error: unknown) {
       setMutationError(getErrorMessage(error));
     } finally {
@@ -712,12 +873,18 @@ export function PlacementManagementPage() {
             onSubmit={createForm.handleSubmit(onCreateRun)}
           >
             <div className="w-full max-w-xs">
-              <Input
-                label="Academic year"
-                placeholder="e.g. 2026/27"
-                {...createForm.register('academicYear')}
-                error={createForm.formState.errors.academicYear?.message}
-                required
+              <Controller
+                control={createForm.control}
+                name="academicYear"
+                render={({ field, fieldState }) => (
+                  <YearPicker
+                    label="Placement year"
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={fieldState.error?.message}
+                    required
+                  />
+                )}
               />
             </div>
             <Button
@@ -743,11 +910,10 @@ export function PlacementManagementPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
-            <Input
+            <YearPicker
               label="Academic year"
               value={filterYearInput}
-              placeholder="e.g. 2026/27"
-              onChange={(event) => setFilterYearInput(event.target.value)}
+              onChange={setFilterYearInput}
             />
             <Select
               label="Execution status"
@@ -792,7 +958,7 @@ export function PlacementManagementPage() {
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 font-medium">Review</th>
                       <th className="px-4 py-3 font-medium">Created</th>
-                      <th className="px-4 py-3 font-medium">Details</th>
+                      <th className="px-4 py-3 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -819,13 +985,25 @@ export function PlacementManagementPage() {
                           {formatDateTime(run.createdAt)}
                         </td>
                         <td className="px-4 py-3">
-                          <Button
-                            size="sm"
-                            variant={run.id === selectedRunId ? 'primary' : 'outline'}
-                            onClick={() => setSelectedRunId(run.id)}
-                          >
-                            View run
-                          </Button>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant={run.id === selectedRunId ? 'primary' : 'outline'}
+                              onClick={() => setSelectedRunId(run.id)}
+                            >
+                              View run
+                            </Button>
+                            {run.reviewStatus === 'REJECTED' && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                isLoading={activeAction === run.id}
+                                onClick={() => void onDeleteRejectedRun(run)}
+                              >
+                                Delete rejected run
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -983,45 +1161,48 @@ export function PlacementManagementPage() {
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Provisional allocations ({allocatedApplications.length})</CardTitle>
+                      <CardTitle>
+                        Provisional allocations ({allocatedStudentGroups.length} students)
+                      </CardTitle>
                       <CardDescription>
-                        Each allocation includes its preference, score components, eligibility decision, and matching rationale.
+                        Expand a student to review all preferences and see which company was selected.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <ApplicationDecisionTable
-                        applications={allocatedApplications}
-                        showOpportunity
+                      <StudentPreferenceGroupsTable
+                        groups={allocatedStudentGroups}
                       />
                     </CardContent>
                   </Card>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Manual-review cases ({manualReviewApplications.length})</CardTitle>
+                      <CardTitle>
+                        Manual-review students ({manualReviewStudentGroups.length})
+                      </CardTitle>
                       <CardDescription>
-                        These records are not automatically allocated. Incomplete score components are shown as unavailable.
+                        Expand a student to inspect each preference and its review reason.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <ApplicationDecisionTable
-                        applications={manualReviewApplications}
-                        showOpportunity
+                      <StudentPreferenceGroupsTable
+                        groups={manualReviewStudentGroups}
                       />
                     </CardContent>
                   </Card>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Unallocated applications ({unallocatedApplications.length})</CardTitle>
+                      <CardTitle>
+                        Unallocated students ({unallocatedStudentGroups.length})
+                      </CardTitle>
                       <CardDescription>
-                        Reasons below explain ineligibility, capacity limits, or selection of a higher preference.
+                        Students appear here only when none of their preferences was allocated. Expand a student to review all company choices and reasons.
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <ApplicationDecisionTable
-                        applications={unallocatedApplications}
-                        showOpportunity
+                      <StudentPreferenceGroupsTable
+                        groups={unallocatedStudentGroups}
                       />
                     </CardContent>
                   </Card>

@@ -31,3 +31,15 @@ export function canFinalizePlacementRun(
     finalizedAt === null
   );
 }
+
+export function canDeleteRejectedPlacementRun(
+  status: PlacementRunExecutionStatus,
+  reviewStatus: PlacementRunReviewStatus,
+  finalizedAt: Date | null
+): boolean {
+  return (
+    status === 'COMPLETED' &&
+    reviewStatus === 'REJECTED' &&
+    finalizedAt === null
+  );
+}

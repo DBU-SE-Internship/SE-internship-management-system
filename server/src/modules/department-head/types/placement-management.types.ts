@@ -152,6 +152,18 @@ export interface PlacementApplicationDTO {
   updatedAt: string;
 }
 
+export interface PlacementApplicationStudentGroupDTO {
+  student: PlacementApplicationDTO['student'];
+  applications: PlacementApplicationDTO[];
+}
+
+export interface PlacementApplicationSummaryDTO {
+  academicYear: string;
+  totalActiveStudents: number;
+  studentsWithApplications: number;
+  studentsWithoutApplications: number;
+}
+
 export interface PlacementFinalizationDate {
   applicationId: string;
   startDate: string;

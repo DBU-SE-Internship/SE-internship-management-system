@@ -2,6 +2,10 @@ import { apiClient } from '@/lib/api-client';
 import type { PaginatedResponse } from '@/types/api.types';
 import type {
   PlacementApplication,
+  PlacementApplicationStudentGroup,
+  PlacementApplicationStudentGroupsFilters,
+  PlacementApplicationStudentGroupsResult,
+  PlacementApplicationSummary,
   PlacementApplicationsFilters,
   PlacementApplicationsListResult,
   PlacementRun,
@@ -40,6 +44,30 @@ export async function fetchPlacementApplications(
   return { items: response.data, pagination: response.pagination };
 }
 
+export async function fetchPlacementApplicationStudentGroups(
+  filters: PlacementApplicationStudentGroupsFilters
+): Promise<PlacementApplicationStudentGroupsResult> {
+  const params = new URLSearchParams(buildApplicationQuery(filters).slice(1));
+  params.set('participation', filters.participation);
+  const response = await apiClient<
+    PlacementApplicationStudentGroup[],
+    PaginatedResponse<PlacementApplicationStudentGroup>
+  >(
+    `/department-head/placements/applications/by-student?${params.toString()}`
+  );
+  return { items: response.data, pagination: response.pagination };
+}
+
+export async function fetchPlacementApplicationSummary(
+  academicYear: string
+): Promise<PlacementApplicationSummary> {
+  const params = new URLSearchParams({ academicYear });
+  const response = await apiClient<PlacementApplicationSummary>(
+    `/department-head/placements/applications/summary?${params.toString()}`
+  );
+  return response.data;
+}
+
 export async function fetchPlacementApplication(
   applicationId: string
 ): Promise<PlacementApplication> {
@@ -75,6 +103,14 @@ export async function createPlacementRun(
       method: 'POST',
       body: JSON.stringify({ academicYear }),
     }
+  );
+  return response.data;
+}
+
+export async function deletePlacementRun(runId: string): Promise<{ id: string }> {
+  const response = await apiClient<{ id: string }>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}`,
+    { method: 'DELETE' }
   );
   return response.data;
 }

@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface BatchYearPickerProps {
+export interface YearPickerProps {
   label?: string;
   value: string;
   onChange: (year: string) => void;
@@ -17,7 +17,7 @@ export interface BatchYearPickerProps {
 
 const DEFAULT_CURRENT_YEAR = new Date().getFullYear();
 
-export function BatchYearPicker({
+export function YearPicker({
   label = 'Batch',
   value,
   onChange,
@@ -27,7 +27,7 @@ export function BatchYearPicker({
   error,
   hint,
   className,
-}: BatchYearPickerProps) {
+}: YearPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const pickerId = useId();
@@ -137,7 +137,7 @@ export function BatchYearPicker({
       {isOpen && (
         <div
           role="listbox"
-          aria-label="Select batch year"
+          aria-label="Select year"
           onWheel={handleWheel}
           className="absolute left-0 top-full z-50 mt-1.5 w-full rounded-lg border border-border bg-card p-2 shadow-lg"
         >
