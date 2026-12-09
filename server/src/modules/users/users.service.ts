@@ -12,6 +12,10 @@ import {
   type UserStatus,
 } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
+import {
+  buildCompanyRepInvitationPayload,
+  createCompanyRepProfileAndAuditInTx,
+} from '../companies';
 import type {
   ProvisionedCompanyResult,
   ProvisionedUserResult,
@@ -209,6 +213,18 @@ export async function provisionCompany(
     .filter(Boolean)
     .join(' ');
 
+  if (dto.mouStartDate && dto.mouEndDate) {
+    const start = new Date(dto.mouStartDate);
+    const end = new Date(dto.mouEndDate);
+    if (end <= start) {
+      throw new AppError(
+        'MoU end date must be after MoU start date.',
+        400,
+        'VALIDATION_ERROR'
+      );
+    }
+  }
+
   const result = await prisma.$transaction(async (tx: TxClient) => {
     const company = await tx.company.create({
       data: {
@@ -221,6 +237,10 @@ export async function provisionCompany(
         website: dto.website,
         contactEmail: dto.companyEmail,
         contactPhone: dto.repPhoneNumber,
+        mouReferenceNumber: dto.mouReferenceNumber,
+        ...(dto.partnershipStatus ? { partnershipStatus: dto.partnershipStatus } : {}),
+        ...(dto.mouStartDate ? { mouStartDate: new Date(dto.mouStartDate) } : {}),
+        ...(dto.mouEndDate ? { mouEndDate: new Date(dto.mouEndDate) } : {}),
         registeredById: createdById,
       },
     });
@@ -249,7 +269,28 @@ export async function provisionCompany(
       },
     });
 
-    return { company, representative };
+    const { invitedAt } = await createCompanyRepProfileAndAuditInTx(tx, {
+      companyId: company.id,
+      userId: representative.id,
+      actorId: createdById,
+      firstName: dto.repFirstName,
+      middleName: dto.repMiddleName,
+      lastName: dto.repLastName,
+      email: dto.repEmail,
+      jobTitle: dto.repJobTitle,
+      department: dto.repDepartment,
+      companyName: dto.companyName,
+      tinNumber: dto.tinNumber,
+    });
+
+    return { company, representative, invitedAt };
+  });
+
+  const invitation = buildCompanyRepInvitationPayload({
+    recipientEmail: result.representative.email,
+    recipientName: representativeName,
+    companyName: result.company.name,
+    invitedAt: result.invitedAt,
   });
 
   return {
@@ -263,7 +304,13 @@ export async function provisionCompany(
       address: result.company.address,
       website: result.company.website,
       companyEmail: result.company.contactEmail,
+      partnershipStatus: result.company.partnershipStatus as
+        | 'PENDING'
+        | 'ACTIVE'
+        | 'SUSPENDED'
+        | 'EXPIRED',
     },
     representative: toProvisionedUserResult(result.representative, representativeName, tempPassword),
+    invitation,
   };
 }

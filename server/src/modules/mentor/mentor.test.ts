@@ -8,6 +8,13 @@ import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../shared/constants/roles
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { requireRole } from '../../shared/middleware/rbac.middleware';
 import { AppError } from '../../shared/utils/AppError';
+import { getMentorAttendanceOverview } from './mentor-attendance.service';
+import {
+  addReportComment,
+  listMentorReports,
+  reviewMentorReport,
+  signOrSubmitFinalReport,
+} from './mentor-reports.service';
 import {
   completeSupervisionVisit,
   createSupervisionVisit,
@@ -26,7 +33,7 @@ import {
 const futureVisitDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
 
 function stubPrismaDelegate(
-  key: 'placement' | 'supervisionVisit',
+  key: 'placement' | 'supervisionVisit' | 'attendance',
   stub: Record<string, unknown>
 ): () => void {
   Object.defineProperty(prisma, key, {
@@ -479,6 +486,189 @@ describe('Mentor Supervision Visit Management (FR-7)', () => {
       assert.ok(completed.observations?.includes('backend team'));
     } finally {
       restoreVisit();
+    }
+  });
+});
+
+describe('Mentor Attendance Monitoring (FR-5)', () => {
+  it('computes weekly/monthly summaries and flags repeated absences & lateness (FR-5.1 - FR-5.5)', async () => {
+    const today = new Date();
+    const restorePlacement = stubPrismaDelegate('placement', {
+      findMany: async () => [
+        {
+          id: 'plc-2',
+          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          company: { name: 'Commercial Bank of Ethiopia - Tech Hub' },
+          supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
+        },
+      ],
+    });
+    const restoreAttendance = stubPrismaDelegate('attendance', {
+      findMany: async () => [
+        {
+          id: 'att-1',
+          placementId: 'plc-2',
+          studentId: 'stu-02',
+          date: today,
+          status: 'ABSENT',
+          remark: 'Unexcused absence',
+          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
+          supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
+        },
+        {
+          id: 'att-2',
+          placementId: 'plc-2',
+          studentId: 'stu-02',
+          date: today,
+          status: 'ABSENT',
+          remark: null,
+          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
+          supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
+        },
+        {
+          id: 'att-3',
+          placementId: 'plc-2',
+          studentId: 'stu-02',
+          date: today,
+          status: 'ABSENT',
+          remark: null,
+          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
+          supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
+        },
+        {
+          id: 'att-4',
+          placementId: 'plc-2',
+          studentId: 'stu-02',
+          date: today,
+          status: 'PRESENT',
+          remark: null,
+          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
+          supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
+        },
+      ],
+    });
+
+    try {
+      const overview = await getMentorAttendanceOverview('mentor-test-1');
+      assert.equal(overview.records.length, 4);
+      assert.equal(overview.summaries.length, 1);
+      assert.equal(overview.warningsCount, 1);
+      assert.equal(overview.summaries[0].monthly.absent, 3);
+      assert.ok(
+        overview.summaries[0].warningReasons.some((w) => w.includes('Repeated absences'))
+      );
+    } finally {
+      restorePlacement();
+      restoreAttendance();
+    }
+  });
+
+  it('rejects invalid date range where dateFrom > dateTo', async () => {
+    await assert.rejects(
+      () =>
+        getMentorAttendanceOverview('mentor-test-1', {
+          dateFrom: '2026-12-10',
+          dateTo: '2026-12-01',
+        }),
+      (err: unknown) => err instanceof AppError && err.statusCode === 400
+    );
+  });
+});
+
+describe('Mentor Report Management (FR-4)', () => {
+  it('approves, reopens, and requests revisions on weekly reports (FR-4.1 - FR-4.5)', async () => {
+    const restorePlacement = stubPrismaDelegate('placement', {
+      findMany: async () => [
+        {
+          id: 'plc-1',
+          student: { id: 'stu-01', name: 'Abebe Bikila', identifier: 'UGR/1401/14' },
+          company: { name: 'Ethio Telecom IT Division' },
+        },
+      ],
+    });
+
+    try {
+      const weekly = await listMentorReports('mentor-reports-1', { category: 'WEEKLY' });
+      assert.ok(weekly.length > 0);
+      const targetId = weekly[0].id;
+
+      const commented = await addReportComment('mentor-reports-1', 'Dr Samuel', targetId, {
+        comment: 'Please verify API endpoint examples.',
+      });
+      assert.ok(commented.comments.some((c) => c.comment.includes('API endpoint')));
+
+      const approved = await reviewMentorReport('mentor-reports-1', 'Dr Samuel', targetId, {
+        action: 'APPROVE',
+      });
+      assert.equal(approved.status, 'APPROVED');
+
+      const reopened = await reviewMentorReport('mentor-reports-1', 'Dr Samuel', targetId, {
+        action: 'REOPEN',
+      });
+      assert.equal(reopened.status, 'SUBMITTED');
+
+      const revised = await reviewMentorReport('mentor-reports-1', 'Dr Samuel', targetId, {
+        action: 'REQUEST_REVISION',
+        comment: 'Add test coverage summary before approval.',
+      });
+      assert.equal(revised.status, 'REVISION_REQUESTED');
+    } finally {
+      restorePlacement();
+    }
+  });
+
+  it('requires digital signature before submitting final report to department (FR-4.7, FR-4.8)', async () => {
+    const restorePlacement = stubPrismaDelegate('placement', {
+      findMany: async () => [
+        {
+          id: 'plc-1',
+          student: { id: 'stu-01', name: 'Abebe Bikila', identifier: 'UGR/1401/14' },
+          company: { name: 'Ethio Telecom IT Division' },
+        },
+      ],
+    });
+
+    try {
+      const finals = await listMentorReports('mentor-reports-2', { category: 'FINAL' });
+      assert.equal(finals.length, 1);
+      const finalId = finals[0].id;
+
+      await assert.rejects(
+        () =>
+          signOrSubmitFinalReport(
+            'mentor-reports-2',
+            'Dr Samuel',
+            'STAFF/001/26',
+            finalId,
+            { action: 'SUBMIT_TO_DEPARTMENT' }
+          ),
+        (err: unknown) => err instanceof AppError && err.code === 'INVALID_STATE'
+      );
+
+      const signed = await signOrSubmitFinalReport(
+        'mentor-reports-2',
+        'Dr Samuel',
+        'STAFF/001/26',
+        finalId,
+        { action: 'SIGN', signatureName: 'Prof. Samuel Abera' }
+      );
+      assert.equal(signed.status, 'APPROVED');
+      assert.equal(signed.digitalSignature?.signedByName, 'Prof. Samuel Abera');
+
+      const submitted = await signOrSubmitFinalReport(
+        'mentor-reports-2',
+        'Dr Samuel',
+        'STAFF/001/26',
+        finalId,
+        { action: 'SUBMIT_TO_DEPARTMENT' }
+      );
+      assert.equal(submitted.status, 'SUBMITTED_TO_DEPARTMENT');
+    } finally {
+      restorePlacement();
     }
   });
 });

@@ -19,6 +19,12 @@ import {
   listDepartmentHeadStudentsHandler,
 } from '../controllers/students.controller';
 import {
+  getDepartmentHeadAttendanceRecordHandler,
+  getDepartmentHeadAttendanceReportSummaryHandler,
+  getDepartmentHeadStudentAttendanceSummaryHandler,
+  listDepartmentHeadAttendanceHandler,
+} from '../controllers/attendance-management.controller';
+import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
@@ -69,6 +75,13 @@ import {
   updateRubricCriterionSchema,
 } from '../validations/defense-management.validation';
 import placementManagementRoutes from './placement-management.routes';
+import {
+  attendanceIdParamsSchema,
+  attendanceManagementFilterQuerySchema,
+  attendanceManagementListQuerySchema,
+  attendanceStudentIdParamsSchema,
+  studentAttendanceSummaryQuerySchema,
+} from '../validations/attendance-management.validation';
 
 const departmentHeadRoutes = Router();
 
@@ -211,5 +224,29 @@ departmentHeadRoutes.patch(
 );
 
 departmentHeadRoutes.use('/placements', placementManagementRoutes);
+
+departmentHeadRoutes.get(
+  '/attendance/report-summary',
+  validate({ query: attendanceManagementFilterQuerySchema }),
+  getDepartmentHeadAttendanceReportSummaryHandler
+);
+departmentHeadRoutes.get(
+  '/attendance/students/:studentId/summary',
+  validate({
+    params: attendanceStudentIdParamsSchema,
+    query: studentAttendanceSummaryQuerySchema,
+  }),
+  getDepartmentHeadStudentAttendanceSummaryHandler
+);
+departmentHeadRoutes.get(
+  '/attendance/:attendanceId',
+  validate({ params: attendanceIdParamsSchema }),
+  getDepartmentHeadAttendanceRecordHandler
+);
+departmentHeadRoutes.get(
+  '/attendance',
+  validate({ query: attendanceManagementListQuerySchema }),
+  listDepartmentHeadAttendanceHandler
+);
 
 export default departmentHeadRoutes;

@@ -15,12 +15,31 @@ import {
   submitProgressFeedback,
   updateSupervisionVisit,
 } from './mentor.service';
+import { getMentorAttendanceOverview } from './mentor-attendance.service';
+import {
+  listMentorNotifications,
+  markAllMentorNotificationsAsRead,
+  markNotificationAsRead,
+} from './mentor-notifications.service';
+import {
+  addReportComment,
+  buildReportPdfPreview,
+  listMentorReports,
+  reviewMentorReport,
+  signOrSubmitFinalReport,
+} from './mentor-reports.service';
 import type {
+  AddReportCommentDTO,
+  AttendanceQueryDTO,
   CompleteSupervisionVisitDTO,
   CreateInfoRequestDTO,
   CreateProgressFeedbackDTO,
   CreateSupervisionVisitDTO,
+  FinalReportActionDTO,
+  NotificationsQueryDTO,
   ProgressListQueryDTO,
+  ReportsListQueryDTO,
+  ReviewReportDTO,
   UpdateSupervisionVisitDTO,
   VisitsListQueryDTO,
 } from './mentor.validation';
@@ -301,6 +320,158 @@ export async function completeSupervisionVisitHandler(
       message: 'Supervision visit observations recorded.',
       data: visit,
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMentorAttendanceOverviewHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const mentorId = req.user!.id;
+    const query = req.query as unknown as AttendanceQueryDTO;
+    const overview = await getMentorAttendanceOverview(mentorId, query);
+
+    res.status(200).json({
+      success: true,
+      data: overview,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listMentorReportsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = req.query as unknown as ReportsListQueryDTO;
+    const reports = await listMentorReports(req.user!.id, query);
+    res.status(200).json({ success: true, data: reports });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function addReportCommentHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const dto = req.body as AddReportCommentDTO;
+    const report = await addReportComment(
+      req.user!.id,
+      req.user!.name,
+      req.params.reportId as string,
+      dto
+    );
+    res.status(201).json({ success: true, data: report });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function reviewMentorReportHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const dto = req.body as ReviewReportDTO;
+    const report = await reviewMentorReport(
+      req.user!.id,
+      req.user!.name,
+      req.params.reportId as string,
+      dto
+    );
+    res.status(200).json({ success: true, data: report });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function finalReportActionHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const dto = req.body as FinalReportActionDTO;
+    const report = await signOrSubmitFinalReport(
+      req.user!.id,
+      req.user!.name,
+      req.user!.identifier,
+      req.params.reportId as string,
+      dto
+    );
+    res.status(200).json({ success: true, data: report });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function downloadReportPdfHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { fileName, buffer } = await buildReportPdfPreview(
+      req.user!.id,
+      req.params.reportId as string
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+    res.status(200).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listMentorNotificationsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = req.query as unknown as NotificationsQueryDTO;
+    const data = await listMentorNotifications(req.user!.id, query);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function markMentorNotificationReadHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await markNotificationAsRead(
+      req.user!.id,
+      req.params.notificationId as string
+    );
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function markAllMentorNotificationsReadHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await markAllMentorNotificationsAsRead(req.user!.id);
+    res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

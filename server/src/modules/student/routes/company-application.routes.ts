@@ -3,6 +3,7 @@ import { validate } from '../../../shared/middleware/validate';
 import {
   downloadStudentResumeHandler,
   getAvailableCompanyByIdHandler,
+  getAvailableCompanyCriteriaHandler,
   getCompanyFiltersHandler,
   getStudentApplicationByIdHandler,
   getStudentEligibilityHandler,
@@ -36,6 +37,11 @@ companyApplicationRoutes.get(
   '/companies/:capacityId',
   validate({ params: capacityIdParamSchema }),
   getAvailableCompanyByIdHandler
+);
+companyApplicationRoutes.get(
+  '/companies/:capacityId/criteria',
+  validate({ params: capacityIdParamSchema }),
+  getAvailableCompanyCriteriaHandler
 );
 
 const rawDocumentParser = express.raw({

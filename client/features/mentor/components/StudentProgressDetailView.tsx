@@ -235,6 +235,13 @@ export function StudentProgressDetailView({
                     Supervision Visit
                   </Link>
                   <Link
+                    href={`/mentor/attendance?studentId=${encodeURIComponent(detail.studentId)}`}
+                    onClick={() => setShowQuickActions(false)}
+                    className="block px-3.5 py-2 text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary"
+                  >
+                    Attendance
+                  </Link>
+                  <Link
                     href={`/mentor/messages?studentId=${encodeURIComponent(detail.studentId)}`}
                     onClick={() => setShowQuickActions(false)}
                     className="block px-3.5 py-2 text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary"
@@ -323,7 +330,7 @@ export function StudentProgressDetailView({
                     <div className="flex items-center gap-2">
                       {activeTab === 'reports' && (
                         <Link
-                          href="/mentor/reports"
+                          href={`/mentor/reports?studentId=${encodeURIComponent(detail.studentId)}`}
                           className="text-xs font-semibold text-primary hover:underline"
                         >
                           Review in Reports &rarr;
