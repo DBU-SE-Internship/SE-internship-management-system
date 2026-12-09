@@ -8,8 +8,8 @@ import type { SupervisorTaskStatus } from '../types/tasks.types';
 
 /**
  * GoF State Pattern: Enforces valid SupervisorTask lifecycle rules,
- * conditional hard deletion vs cancellation, evaluation lock invariants,
- * and bounded scoring constraints (FR-3.1 - FR-3.8).
+ * conditional hard deletion vs cancellation, and evaluation lock invariants
+ * (FR-3.1 - FR-3.6).
  */
 export const TASK_STATE_POLICY = {
   isEvaluationSubmitted(
@@ -23,7 +23,7 @@ export const TASK_STATE_POLICY = {
   ): void {
     if (this.isEvaluationSubmitted(evaluationSummary)) {
       throw new AppError(
-        'Tasks and scores cannot be modified after the final Supervisor evaluation has been submitted.',
+        'Tasks cannot be modified after the final Supervisor evaluation has been submitted.',
         409,
         'CONFLICT'
       );
@@ -149,58 +149,9 @@ export const TASK_STATE_POLICY = {
     }
     if (submissionsCount === 0) {
       throw new AppError(
-        'Cannot review or score a task before the student submits work.',
+        'Cannot review a task before the student submits work.',
         409,
         'CONFLICT'
-      );
-    }
-  },
-
-  canEditTaskScore(
-    task: SupervisorTaskRecord,
-    evaluation: TaskEvaluationRecord | undefined,
-    evaluationSummary: EvaluationSummaryRecord | undefined
-  ): boolean {
-    return (
-      task.status !== 'CANCELLED' &&
-      !this.isEvaluationSubmitted(evaluationSummary) &&
-      ((task.status === 'REVIEWED' && Boolean(evaluation)) ||
-        task.taskType === 'PROJECT')
-    );
-  },
-
-  assertCanEditTaskScore(
-    task: SupervisorTaskRecord,
-    evaluation: TaskEvaluationRecord | undefined,
-    evaluationSummary: EvaluationSummaryRecord | undefined
-  ): void {
-    this.assertEvaluationMutable(evaluationSummary);
-    if (task.status === 'CANCELLED') {
-      throw new AppError(
-        'Cannot assign or edit a score on a cancelled task.',
-        409,
-        'CONFLICT'
-      );
-    }
-    if (
-      task.taskType !== 'PROJECT' &&
-      !evaluation &&
-      task.status !== 'REVIEWED'
-    ) {
-      throw new AppError(
-        'Review and approve a submission before editing the task score.',
-        409,
-        'CONFLICT'
-      );
-    }
-  },
-
-  assertValidAwardedScore(awardedScore: number, maxScore: number): void {
-    if (!Number.isFinite(awardedScore) || awardedScore < 0 || awardedScore > maxScore) {
-      throw new AppError(
-        `Awarded score must be between 0 and ${maxScore}.`,
-        422,
-        'VALIDATION_ERROR'
       );
     }
   },

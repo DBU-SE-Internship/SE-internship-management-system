@@ -7,7 +7,6 @@ import {
   recordBelongsToSupervisor,
   type StoredAttachmentRecord,
   type SupervisorTaskRecord,
-  type TaskEvaluationRecord,
   type TaskSubmissionRecord,
 } from '../types/supervisor.records';
 import {
@@ -32,7 +31,6 @@ import type {
   SupervisorTaskDetailDTO,
   SupervisorTaskListItemDTO,
   UpdateTaskInput,
-  UpdateTaskScoreInput,
   UploadedAttachmentDTO,
 } from '../types/tasks.types';
 import {
@@ -75,7 +73,6 @@ class SupervisorTasksService {
   private buildListItem(
     task: SupervisorTaskRecord,
     submissions: TaskSubmissionRecord[],
-    evaluation: TaskEvaluationRecord | undefined,
     evaluationLocked: boolean
   ): SupervisorTaskListItemDTO {
     const sorted = [...submissions].sort((a, b) => b.version - a.version);
@@ -91,8 +88,6 @@ class SupervisorTasksService {
       projectName: task.projectName,
       title: task.title,
       instructions: task.instructions,
-      maxScore: task.maxScore,
-      awardedScore: evaluation ? evaluation.awardedScore : task.awardedScore,
       dueDate: task.dueDate,
       attachmentName: task.attachmentName,
       attachmentUrl: task.attachmentUrl,
@@ -102,7 +97,6 @@ class SupervisorTasksService {
       submissionsCount: sorted.length,
       latestSubmissionVersion: latest?.version ?? null,
       latestSubmittedAt: latest?.submittedAt ?? null,
-      hasEvaluation: Boolean(evaluation),
       evaluationLocked,
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,
@@ -122,7 +116,6 @@ class SupervisorTasksService {
     const listItem = this.buildListItem(
       task,
       sortedSubmissions,
-      activeEvaluation,
       evaluationLocked
     );
 
@@ -142,13 +135,7 @@ class SupervisorTasksService {
         sortedSubmissions.length,
         evalSummary
       ),
-      canEditScore: TASK_STATE_POLICY.canEditTaskScore(
-        task,
-        activeEvaluation,
-        evalSummary
-      ),
       submissions: sortedSubmissions,
-      activeEvaluation: activeEvaluation ?? null,
     };
   }
 
@@ -185,10 +172,7 @@ class SupervisorTasksService {
     const tasks = await this.taskRepo.findTasksBySupervisor(supervisorId);
     const taskIds = tasks.map((t) => t.id);
 
-    const [submissions, evaluations] = await Promise.all([
-      this.taskRepo.findSubmissionsByTaskIds(taskIds),
-      this.taskRepo.findEvaluationsByTaskIds(taskIds),
-    ]);
+    const submissions = await this.taskRepo.findSubmissionsByTaskIds(taskIds);
 
     const evalSummaryByPlacement = new Map<string, boolean>();
     const uniquePlacementIds = Array.from(new Set(tasks.map((t) => t.placementId)));
@@ -208,15 +192,20 @@ class SupervisorTasksService {
     const items = tasks
       .map((task) => {
         const taskSubs = submissions.filter((s) => s.taskId === task.id);
-        const taskEval = evaluations.find((e) => e.taskId === task.id);
         const locked = evalSummaryByPlacement.get(task.placementId) ?? false;
-        return this.buildListItem(task, taskSubs, taskEval, locked);
+        return this.buildListItem(task, taskSubs, locked);
       })
       .filter((item) => {
         if (query.studentId && item.studentId !== query.studentId) {
           return false;
         }
         if (query.status && item.status !== query.status) {
+          return false;
+        }
+        if (query.hasSubmissions === true && item.submissionsCount === 0) {
+          return false;
+        }
+        if (query.hasSubmissions === false && item.submissionsCount > 0) {
           return false;
         }
         if (normalizedSearch) {
@@ -327,7 +316,6 @@ class SupervisorTasksService {
         projectName: resolvedProjectName,
         title: dto.title,
         instructions: dto.instructions,
-        maxScore: dto.maxScore,
         dueDate: dto.dueDate ?? null,
         ...attachmentData,
       });
@@ -385,7 +373,6 @@ class SupervisorTasksService {
           projectName: resolvedProjectName,
           title: dto.title,
           instructions: dto.instructions,
-          maxScore: dto.maxScore,
           dueDate: dto.dueDate ?? null,
           ...attachmentData,
         });
@@ -426,25 +413,11 @@ class SupervisorTasksService {
     dto: UpdateTaskInput
   ): Promise<SupervisorTaskDetailDTO> {
     const task = await this.getAuthorizedTask(supervisorId, taskId);
-    const [evaluations, evalSummary] = await Promise.all([
-      this.taskRepo.findEvaluationsByTaskIds([task.id]),
-      this.taskRepo.findPlacementEvaluationSummary(task.placementId),
-    ]);
+    const evalSummary = await this.taskRepo.findPlacementEvaluationSummary(
+      task.placementId
+    );
 
     TASK_STATE_POLICY.assertCanEditTask(task, evalSummary);
-
-    const existingEvaluation = evaluations[0];
-    if (
-      dto.maxScore !== undefined &&
-      existingEvaluation &&
-      dto.maxScore < existingEvaluation.awardedScore
-    ) {
-      throw new AppError(
-        `Maximum score (${dto.maxScore}) cannot be lower than the current awarded score (${existingEvaluation.awardedScore}). Adjust the task score first.`,
-        422,
-        'VALIDATION_ERROR'
-      );
-    }
 
     const nextTaskType = dto.taskType ?? task.taskType;
     const nextProjectName =
@@ -461,7 +434,6 @@ class SupervisorTasksService {
       ...(dto.instructions !== undefined
         ? { instructions: dto.instructions }
         : {}),
-      ...(dto.maxScore !== undefined ? { maxScore: dto.maxScore } : {}),
       ...(dto.dueDate !== undefined ? { dueDate: dto.dueDate } : {}),
       ...(dto.attachmentName !== undefined
         ? { attachmentName: dto.attachmentName }
@@ -527,9 +499,8 @@ class SupervisorTasksService {
   }
 
   /**
-   * FR-3.6, FR-3.7, FR-3.8 (#122-#125): Review the latest student submission with feedback,
-   * either returning for revision (RETURNED) or approving with a bounded score (REVIEWED)
-   * while maintaining strictly one active TaskEvaluation per task.
+   * FR-3.6 (#122-#123): Review the latest student submission with feedback,
+   * either returning for revision (RETURNED) or approving without numeric task scoring (REVIEWED).
    */
   async reviewTaskSubmission(
     supervisorId: string,
@@ -568,16 +539,13 @@ class SupervisorTasksService {
         category: 'TASK',
         title: 'Task Returned for Revision',
         message: `Returned "${task.title}" (${task.studentName}) with review feedback.`,
-        actionUrl: `/supervisor/tasks/${encodeURIComponent(task.id)}`,
+        actionUrl: `/supervisor/submissions/${encodeURIComponent(task.id)}`,
         entityId: task.id,
         studentId: task.studentId,
         occurredAt: new Date().toISOString(),
       });
       return this.assembleTaskDetail(updated);
     }
-
-    const awardedScore = dto.awardedScore ?? 0;
-    TASK_STATE_POLICY.assertValidAwardedScore(awardedScore, task.maxScore);
 
     await this.taskRepo.updateSubmissionReview(
       latestSubmission.id,
@@ -586,74 +554,20 @@ class SupervisorTasksService {
       supervisorId
     );
 
-    await this.taskRepo.upsertTaskEvaluation({
-      taskId: task.id,
-      placementId: task.placementId,
-      supervisorId: task.supervisorId,
-      studentId: task.studentId,
-      awardedScore,
-      feedback: dto.feedback,
-    });
-
     const updated = await this.taskRepo.updateTask(task.id, {
       status: 'REVIEWED',
-      awardedScore,
     });
 
     supervisorNotificationEventBus.emit({
       supervisorId,
       type: 'TASK_REVIEWED',
       category: 'TASK',
-      title: 'Task Reviewed & Scored',
-      message: `Reviewed "${task.title}" for ${task.studentName} (${awardedScore} / ${task.maxScore}).`,
-      actionUrl: `/supervisor/tasks/${encodeURIComponent(task.id)}`,
+      title: 'Task Submission Approved',
+      message: `Approved submission for "${task.title}" (${task.studentName}).`,
+      actionUrl: `/supervisor/submissions/${encodeURIComponent(task.id)}`,
       entityId: task.id,
       studentId: task.studentId,
       occurredAt: new Date().toISOString(),
-    });
-
-    return this.assembleTaskDetail(updated);
-  }
-
-  /**
-   * FR-3.7 & FR-3.8 (#124, #125): Edit a task's awarded score while evaluation is DRAFT.
-   */
-  async updateTaskScore(
-    supervisorId: string,
-    taskId: string,
-    dto: UpdateTaskScoreInput
-  ): Promise<SupervisorTaskDetailDTO> {
-    const task = await this.getAuthorizedTask(supervisorId, taskId);
-    const [evaluations, evalSummary] = await Promise.all([
-      this.taskRepo.findEvaluationsByTaskIds([task.id]),
-      this.taskRepo.findPlacementEvaluationSummary(task.placementId),
-    ]);
-
-    const existingEvaluation = evaluations[0];
-    TASK_STATE_POLICY.assertCanEditTaskScore(
-      task,
-      existingEvaluation,
-      evalSummary
-    );
-    TASK_STATE_POLICY.assertValidAwardedScore(dto.awardedScore, task.maxScore);
-
-    const feedback =
-      dto.feedback ?? existingEvaluation?.feedback ?? 'Score updated by supervisor.';
-
-    await this.taskRepo.upsertTaskEvaluation({
-      taskId: task.id,
-      placementId: task.placementId,
-      supervisorId: task.supervisorId,
-      studentId: task.studentId,
-      awardedScore: dto.awardedScore,
-      feedback,
-    });
-
-    const updated = await this.taskRepo.updateTask(task.id, {
-      ...(task.taskType === 'PROJECT' && task.status !== 'REVIEWED'
-        ? { status: 'REVIEWED' as const }
-        : {}),
-      awardedScore: dto.awardedScore,
     });
 
     return this.assembleTaskDetail(updated);
@@ -744,10 +658,7 @@ class SupervisorTasksService {
       : tasks;
 
     const taskIds = filtered.map((t) => t.id);
-    const [submissions, evaluations] = await Promise.all([
-      this.taskRepo.findSubmissionsByTaskIds(taskIds),
-      this.taskRepo.findEvaluationsByTaskIds(taskIds),
-    ]);
+    const submissions = await this.taskRepo.findSubmissionsByTaskIds(taskIds);
 
     return filtered
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -755,8 +666,6 @@ class SupervisorTasksService {
         const taskSubs = submissions
           .filter((s) => s.taskId === task.id)
           .sort((a, b) => b.version - a.version);
-        const activeEvaluation =
-          evaluations.find((e) => e.taskId === task.id) ?? null;
 
         return {
           id: task.id,
@@ -766,10 +675,6 @@ class SupervisorTasksService {
           projectName: task.projectName,
           title: task.title,
           instructions: task.instructions,
-          maxScore: task.maxScore,
-          awardedScore: activeEvaluation
-            ? activeEvaluation.awardedScore
-            : task.awardedScore,
           dueDate: task.dueDate,
           attachmentName: task.attachmentName,
           attachmentUrl: task.attachmentUrl,
@@ -778,7 +683,6 @@ class SupervisorTasksService {
           status: task.status,
           canSubmit: TASK_STATE_POLICY.canStudentSubmitTask(task.status),
           submissions: taskSubs,
-          activeEvaluation,
           createdAt: task.createdAt,
           updatedAt: task.updatedAt,
         };
@@ -840,19 +744,17 @@ class SupervisorTasksService {
           ? `Task Resubmitted (v${nextVersion})`
           : 'New Task Submission',
       message: `${task.studentName} submitted "${task.title}" for review.`,
-      actionUrl: `/supervisor/tasks/${encodeURIComponent(task.id)}`,
+      actionUrl: `/supervisor/submissions/${encodeURIComponent(task.id)}`,
       entityId: task.id,
       studentId,
       occurredAt: new Date().toISOString(),
     });
 
-    const [submissions, evaluations] = await Promise.all([
-      this.taskRepo.findSubmissionsByTaskIds([updated.id]),
-      this.taskRepo.findEvaluationsByTaskIds([updated.id]),
+    const submissions = await this.taskRepo.findSubmissionsByTaskIds([
+      updated.id,
     ]);
 
     const sortedSubs = [...submissions].sort((a, b) => b.version - a.version);
-    const activeEvaluation = evaluations[0] ?? null;
 
     return {
       id: updated.id,
@@ -862,10 +764,6 @@ class SupervisorTasksService {
       projectName: updated.projectName,
       title: updated.title,
       instructions: updated.instructions,
-      maxScore: updated.maxScore,
-      awardedScore: activeEvaluation
-        ? activeEvaluation.awardedScore
-        : updated.awardedScore,
       dueDate: updated.dueDate,
       attachmentName: updated.attachmentName,
       attachmentUrl: updated.attachmentUrl,
@@ -874,7 +772,6 @@ class SupervisorTasksService {
       status: updated.status,
       canSubmit: TASK_STATE_POLICY.canStudentSubmitTask(updated.status),
       submissions: sortedSubs,
-      activeEvaluation,
       createdAt: updated.createdAt,
       updatedAt: updated.updatedAt,
     };

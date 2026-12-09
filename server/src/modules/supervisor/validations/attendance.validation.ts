@@ -117,6 +117,29 @@ export const attendanceSheetQuerySchema = z
   })
   .strict();
 
+export const monthlyAttendanceSheetQuerySchema = z
+  .object({
+    studentId: z.string().trim().min(1, 'Student ID is required.'),
+    month: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be in YYYY-MM format.')
+      .optional(),
+  })
+  .strict();
+
+export const monthlyMatrixQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be in YYYY-MM format.')
+      .optional(),
+    studentId: z.string().trim().min(1).optional(),
+    status: attendanceStatusEnum.optional(),
+  })
+  .strict();
+
 export const listAttendanceQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).default(1),
