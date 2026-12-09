@@ -195,9 +195,17 @@ export interface AvailableCompanyCapacityDTO {
   website: string | null;
   contactEmail: string;
   partnershipStatus: PartnershipStatus;
+  title: string;
+  description: string;
+  specialization: string;
+  location: string;
   academicYear: string;
   totalSlots: number;
   remainingSlots: number;
+  maleCapacity: number | null;
+  femaleCapacity: number | null;
+  minimumGpa: number | null;
+  requiredSkills: string[];
   criteria: string;
   availablePositions: string[];
   benefits: string[];
@@ -245,6 +253,7 @@ export interface StudentApplicationDTO {
   id: string;
   studentId: string;
   capacityId: string;
+  opportunityTitle: string;
   companyId: string;
   companyName: string;
   industrySector: string;
@@ -264,6 +273,159 @@ export interface StudentApplicationDTO {
   status: ApplicationStatus;
   reviewNote: string | null;
   reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+
+export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
+
+export interface UploadedReportFileDTO {
+  fileId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface ReportVersionDTO {
+  id: string;
+  reportId: string;
+  versionNumber: number;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  submittedAt: string;
+}
+
+export interface ReportCommentDTO {
+  id: string;
+  reportId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentReportDTO {
+  id: string;
+  placementId: string;
+  studentId: string;
+  reportType: ReportType;
+  weekNumber: number | null;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  acceptedByMentorName: string | null;
+  acceptedByMentorAt: string | null;
+  mentorSignature: string | null;
+  departmentComments: string | null;
+  status: ReportStatus;
+  currentVersion: number;
+  submittedAt: string;
+  updatedAt: string;
+  versions: ReportVersionDTO[];
+  comments: ReportCommentDTO[];
+}
+
+export type FeedbackSourceType =
+  | 'REPORT_COMMENT'
+  | 'TASK_FEEDBACK'
+  | 'TASK_EVALUATION'
+  | 'SUPERVISION_VISIT'
+  | 'FINAL_EVALUATION'
+  | 'FINAL_REPORT'
+  | 'DIRECT_MESSAGE';
+
+export interface StudentFeedbackItemDTO {
+  id: string;
+  sourceType: FeedbackSourceType;
+  sourceTitle: string;
+  authorId: string | null;
+  authorName: string;
+  authorRole: string;
+  comment: string;
+  ratingOrScore: string | null;
+  relatedEntityId: string | null;
+  createdAt: string;
+}
+
+export interface StudentFeedbackSummaryDTO {
+  studentId: string;
+  placementId: string | null;
+  companyName: string | null;
+  mentorName: string | null;
+  mentorEmail: string | null;
+  supervisorName: string | null;
+  supervisorEmail: string | null;
+  items: StudentFeedbackItemDTO[];
+}
+
+export interface StudentReportContextDTO {
+  studentName: string;
+  studentIdentifier: string;
+  department: DepartmentCode;
+  placementId: string | null;
+  placementStatus: PlacementStatus | null;
+  companyName: string | null;
+  mentorName: string | null;
+  supervisorName: string | null;
+  canSubmitReport: boolean;
+}
+
+export type StudentTaskType = 'WORKPLACE' | 'ACADEMIC_REVIEW';
+
+export type StudentTaskStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'SUBMITTED'
+  | 'COMPLETED';
+
+export interface StudentAssignedTaskDTO {
+  id: string;
+  placementId: string;
+  studentId: string;
+  assignedById: string;
+  assignedByName: string;
+  assignedByRole: string;
+  taskType: StudentTaskType;
+  title: string;
+  description: string;
+  dueDate: string | null;
+  status: StudentTaskStatus;
+  requiresArtifact: boolean;
+  studentNote: string | null;
+  attachmentUrl: string | null;
+  startedAt: string | null;
+  submittedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

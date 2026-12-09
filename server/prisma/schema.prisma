@@ -252,6 +252,30 @@ enum DefensePanelRole {
   SECRETARY
 }
 
+enum ReportType {
+  WEEKLY
+  INTERIM
+  FINAL
+}
+
+enum ReportStatus {
+  SUBMITTED
+  REVISION_REQUESTED
+  APPROVED
+}
+
+enum TaskType {
+  WORKPLACE
+  ACADEMIC_REVIEW
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  SUBMITTED
+  COMPLETED
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -334,6 +358,11 @@ model User {
   defensePanelMemberships       DefensePanelMember[]    @relation("DefensePanelUser")
   defenseSchedules              DefenseSchedule[]       @relation("DefenseScheduleStudent")
   defenseEvaluations            DefenseEvaluation[]     @relation("DefenseEvaluationEvaluator")
+  reports                       Report[]                @relation("StudentReports")
+  reportComments                ReportComment[]         @relation("AuthoredReportComments")
+  reportFiles                   ReportFile[]            @relation("StudentReportFiles")
+  studentTasks                  Task[]                  @relation("StudentAssignedTasks")
+  createdTasks                  Task[]                  @relation("AssignedTasksCreator")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -737,6 +766,8 @@ model Placement {
   supervisorFinalReport SupervisorFinalReport?
   supervisionVisits     SupervisionVisit[]
   conversations         Conversation[]
+  reports               Report[]
+  tasks                 Task[]
   applicationId         String?                 @unique
   application           InternshipApplication?  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
 
@@ -1169,4 +1200,143 @@ model DefenseEvaluationScore {
 
   @@unique([evaluationId, criterionId])
   @@map("defense_evaluation_scores")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT INTERNSHIP REPORTS, VERSIONS & FEEDBACK MODELS
+// -----------------------------------------------------------------------------
+
+model Report {
+  id                   String       @id @default(cuid())
+  placementId          String
+  studentId            String
+  reportType           ReportType
+  weekNumber           Int?
+  title                String
+  summary              String       @db.Text
+  fileUrl              String
+  fileName             String?
+  mimeType             String?
+  sizeBytes            Int?
+  weekStartDate        DateTime?
+  weekEndDate          DateTime?
+  mondayActivity       String?      @db.Text
+  tuesdayActivity      String?      @db.Text
+  wednesdayActivity    String?      @db.Text
+  thursdayActivity     String?      @db.Text
+  fridayActivity       String?      @db.Text
+  saturdayActivity     String?      @db.Text
+  sundayActivity       String?      @db.Text
+  acceptedByMentorName String?
+  acceptedByMentorAt   DateTime?
+  mentorSignature      String?
+  departmentComments   String?      @db.Text
+  status               ReportStatus @default(SUBMITTED)
+  currentVersion       Int          @default(1)
+  submittedAt          DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  placement Placement       @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student   User            @relation("StudentReports", fields: [studentId], references: [id], onDelete: Restrict)
+  versions  ReportVersion[]
+  comments  ReportComment[]
+
+  @@index([placementId])
+  @@index([studentId])
+  @@index([reportType])
+  @@index([status])
+  @@index([placementId, reportType, weekNumber])
+  @@map("reports")
+}
+
+model ReportVersion {
+  id                String    @id @default(cuid())
+  reportId          String
+  versionNumber     Int
+  title             String
+  summary           String    @db.Text
+  fileUrl           String
+  fileName          String?
+  mimeType          String?
+  sizeBytes         Int?
+  weekStartDate     DateTime?
+  weekEndDate       DateTime?
+  mondayActivity    String?   @db.Text
+  tuesdayActivity   String?   @db.Text
+  wednesdayActivity String?   @db.Text
+  thursdayActivity  String?   @db.Text
+  fridayActivity    String?   @db.Text
+  saturdayActivity  String?   @db.Text
+  sundayActivity    String?   @db.Text
+  submittedAt       DateTime  @default(now())
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, versionNumber])
+  @@index([reportId])
+  @@map("report_versions")
+}
+
+model ReportComment {
+  id        String   @id @default(cuid())
+  reportId  String
+  authorId  String
+  comment   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  author User   @relation("AuthoredReportComments", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([reportId, createdAt])
+  @@index([authorId])
+  @@map("report_comments")
+}
+
+model ReportFile {
+  id           String   @id @default(cuid())
+  studentId    String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  content      Bytes
+  createdAt    DateTime @default(now())
+
+  student User @relation("StudentReportFiles", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("report_files")
+}
+
+// -----------------------------------------------------------------------------
+// UNIFIED STUDENT ASSIGNED TASKS (WORKPLACE & ACADEMIC REVIEW - #235)
+// -----------------------------------------------------------------------------
+
+model Task {
+  id               String     @id @default(cuid())
+  placementId      String
+  studentId        String
+  assignedById     String
+  taskType         TaskType
+  title            String
+  description      String     @db.Text
+  dueDate          DateTime?
+  status           TaskStatus @default(PENDING)
+  requiresArtifact Boolean    @default(false)
+  studentNote      String?    @db.Text
+  attachmentUrl    String?
+  startedAt        DateTime?
+  submittedAt      DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student    User      @relation("StudentAssignedTasks", fields: [studentId], references: [id], onDelete: Restrict)
+  assignedBy User      @relation("AssignedTasksCreator", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([placementId, status])
+  @@index([studentId, taskType, status])
+  @@index([assignedById])
+  @@map("tasks")
 }
