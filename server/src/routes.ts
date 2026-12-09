@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { studentRoutes } from './modules/student';
 import { authRoutes } from './modules/auth';
-import { mentorRoutes } from './modules/mentor';
-import { userRoutes } from './modules/users';
-import departmentHeadRoutes from './modules/department-head/routes/department-head.routes';
+import { companyRoutes } from './modules/companies';
 import companyCapacityRoutes from './modules/department-head/routes/company-capacities.routes';
+import departmentHeadRoutes from './modules/department-head/routes/department-head.routes';
+import { mentorRoutes } from './modules/mentor';
+import { studentRoutes } from './modules/student';
 import { supervisorRoutes } from './modules/supervisor';
+import { userRoutes } from './modules/users';
 import { defenseCommitteeRoutes } from './modules/defense-committee';
 
 const router = Router();
@@ -14,6 +15,9 @@ const router = Router();
 router.use('/portal-auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/department-head', departmentHeadRoutes);
+// Mount companyRoutes before companyCapacityRoutes so /me/* and /approved-capacities
+// are matched before companyCapacityRoutes's DH/COMPANY_REP middleware runs.
+router.use('/companies', companyRoutes);
 router.use('/companies', companyCapacityRoutes);
 // router.use('/placements', placementRoutes);
 // router.use('/reports', reportRoutes);
@@ -25,7 +29,6 @@ router.use('/companies', companyCapacityRoutes);
 router.use('/mentor', mentorRoutes);
 router.use('/supervisor', supervisorRoutes);
 router.use('/defense-committee', defenseCommitteeRoutes);
-
 router.use('/student', studentRoutes);
 
 export default router;

@@ -13,7 +13,7 @@
     "test:student:reports": "tsx --test src/modules/student/test/student-reports.integration.test.ts",
     "test:student:tasks": "tsx --test src/modules/student/test/student-tasks.integration.test.ts",
     "test:student:placement-tasks": "tsx --test src/modules/student/test/student-placement-tasks.integration.test.ts",
-    "test": "tsx --test src/modules/auth/auth.integration.test.ts src/modules/users/users.integration.test.ts",
+    "test": "tsx --test src/modules/auth/auth.integration.test.ts src/modules/users/users.integration.test.ts src/modules/companies/companies.integration.test.ts src/modules/companies/capacity.integration.test.ts src/modules/companies/criteria.integration.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",

@@ -132,6 +132,12 @@ export function RegistrationSuccessCard({ payload, onRegisterAnother }: Registra
               <InfoRow label="Full Name"       value={companyResult.representative.name} />
               <InfoRow label="Email"           value={companyResult.representative.email} />
               <InfoRow label="Account Status"  value={companyResult.representative.status} />
+              {companyResult.invitation && (
+                <>
+                  <InfoRow label="Invitation Status" value={`${companyResult.invitation.status} (${new Date(companyResult.invitation.invitedAt).toLocaleString()})`} />
+                  <InfoRow label="Partner Login URL" value={companyResult.invitation.loginUrl} />
+                </>
+              )}
               {tempPassword && (
                 <div className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border last:border-0">
                   <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">

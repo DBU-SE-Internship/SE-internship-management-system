@@ -1,3 +1,5 @@
+import type { PublicSelectionCriteriaSummary } from '../../companies';
+
 export type DepartmentCode = 'SE' | 'CS' | 'DS' | 'IS' | 'IT';
 
 export type ProgramType = 'REGULAR' | 'EXTENSION';
@@ -215,6 +217,7 @@ export interface AvailableCompanyCapacityDTO {
   createdAt: string;
   hasApplied: boolean;
   applicationStatus: ApplicationStatus | null;
+  selectionCriteria?: PublicSelectionCriteriaSummary;
 }
 
 export interface CompanyFilterOptionsDTO {

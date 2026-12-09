@@ -2,6 +2,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../../shared/utils/apiResponse';
 import { AppError } from '../../../shared/utils/AppError';
 import {
+  getApprovedCapacitySelectionCriteria,
+  getApprovedSelectionCriteriaByCapacityIds,
+} from '../../companies';
+import {
   evaluateStudentEligibility,
   getAvailableCompanyCapacityById,
   getAvailableCompanyFilters,
@@ -56,7 +60,16 @@ export async function listAvailableCompaniesHandler(
       user.id,
       query
     );
-    ApiResponse.paginated(res, items, pagination);
+    const criteriaMap = await getApprovedSelectionCriteriaByCapacityIds(
+      items.map((item) => item.capacityId)
+    );
+    const enrichedItems = items.map((item) => ({
+      ...item,
+      ...(criteriaMap.has(item.capacityId)
+        ? { selectionCriteria: criteriaMap.get(item.capacityId) }
+        : {}),
+    }));
+    ApiResponse.paginated(res, enrichedItems, pagination);
   } catch (error) {
     next(error);
   }
@@ -71,7 +84,37 @@ export async function getAvailableCompanyByIdHandler(
     const user = requireAuthenticatedUser(req);
     const { capacityId } = req.params as unknown as CapacityIdParamDTO;
     const company = await getAvailableCompanyCapacityById(user.id, capacityId);
-    ApiResponse.success(res, company);
+    const selectionCriteria = await getApprovedCapacitySelectionCriteria(capacityId);
+    ApiResponse.success(res, {
+      ...company,
+      ...(selectionCriteria ? { selectionCriteria } : {}),
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getAvailableCompanyCriteriaHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    requireAuthenticatedUser(req);
+    const { capacityId } = req.params as unknown as CapacityIdParamDTO;
+    const selectionCriteria = await getApprovedCapacitySelectionCriteria(capacityId);
+    if (!selectionCriteria) {
+      throw new AppError(
+        'Approved selection criteria not found for this capacity.',
+        404,
+        'NOT_FOUND'
+      );
+    }
+    ApiResponse.success(
+      res,
+      selectionCriteria,
+      'Approved selection criteria retrieved successfully'
+    );
   } catch (error) {
     next(error);
   }

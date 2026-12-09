@@ -89,6 +89,78 @@ enum AcademicTitle {
   Mrs
 }
 
+enum CompanyVerificationStatus {
+  UNVERIFIED
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum CompanyAuditAction {
+  PROFILE_COMPLETED
+  PROFILE_UPDATED
+  VERIFICATION_STATUS_CHANGED
+  PARTNERSHIP_STATUS_CHANGED
+  REP_INVITED
+  REP_ACTIVATED
+}
+
+enum Semester {
+  FIRST
+  SECOND
+  SUMMER
+}
+
+enum CapacityHistoryAction {
+  CREATED
+  DRAFT_UPDATED
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+  RESUBMITTED
+}
+
+enum CriteriaRequirementType {
+  MANDATORY
+  PREFERRED
+}
+
+enum WorkModality {
+  ON_SITE
+  HYBRID
+  REMOTE
+}
+
+enum AllocationPreferenceType {
+  NONE
+  FEMALE_RESERVED_SLOTS
+}
+
+enum PolicyAuthorizationStatus {
+  NOT_APPLICABLE
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum CriteriaChangeSection {
+  ACADEMIC_ELIGIBILITY
+  TECHNICAL_SKILLS
+  CERTIFICATIONS
+  PREREQUISITE_COURSES
+  WORK_MODALITY
+  ALLOCATION_PREFERENCE
+}
+
+enum CriteriaChangeAction {
+  CREATED
+  UPDATED
+  REMOVED
+  POLICY_APPROVED
+  POLICY_REJECTED
+  PRESERVED_ON_RESUBMIT
+}
+
 enum PlacementStatus {
   ASSIGNED
   ACTIVE
@@ -236,14 +308,21 @@ model User {
   provisionedUsers User[]  @relation("UserProvisioner")
 
   // Domain Profile Relations
-  studentProfile           StudentProfile?
-  mentorProfile            MentorProfile?
-  registeredCompanies      Company[]                 @relation("CompanyRegistrar")
-  createdCapacities        CompanyCapacity[]         @relation("CapacityCreator")
-  publishedCapacities      CompanyCapacity[]         @relation("CapacityPublisher")
-  approvedCapacities       CompanyCapacity[]         @relation("CapacityApprover")
-  studentPlacements        Placement[]               @relation("PlacementStudent")
-  mentorPlacements         Placement[]               @relation("PlacementMentor")
+  studentProfile                StudentProfile?
+  mentorProfile                 MentorProfile?
+  companyRepProfile             CompanyRepProfile?
+  registeredCompanies           Company[]                        @relation("CompanyRegistrar")
+  verifiedCompanies             Company[]                        @relation("CompanyVerifier")
+  companyAuditLogs              CompanyAuditLog[]                @relation("CompanyAuditActor")
+  createdCapacities             CompanyCapacity[]                @relation("CapacityCreator")
+  publishedCapacities           CompanyCapacity[]                @relation("CapacityPublisher")
+  approvedCapacities            CompanyCapacity[]                @relation("CapacityApprover")
+  reviewedCapacities            CompanyCapacity[]                @relation("CapacityReviewer")
+  capacityHistoryActions        CompanyCapacityHistory[]         @relation("CapacityHistoryActor")
+  authorizedCriteriaAllocations CompanyCapacityCriteria[]        @relation("CriteriaAllocationAuthorizer")
+  criteriaHistoryActions        CompanyCapacityCriteriaHistory[] @relation("CriteriaHistoryActor")
+  studentPlacements             Placement[]                      @relation("PlacementStudent")
+  mentorPlacements              Placement[]                      @relation("PlacementMentor")
   supervisedPlacements     Placement[]               @relation("PlacementSupervisor")
   assignedPlacements       Placement[]               @relation("PlacementAssigner")
   studentMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentStudent")
@@ -386,6 +465,23 @@ model MentorProfile {
   @@map("mentor_profiles")
 }
 
+model CompanyRepProfile {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName   String
+  middleName  String?
+  lastName    String
+  jobTitle    String?
+  department  String?
+  invitedAt   DateTime?
+  activatedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("company_rep_profiles")
+}
+
 model StudentMentorAssignment {
   id           String                        @id @default(cuid())
   studentId    String
@@ -419,9 +515,29 @@ model Company {
   contactPhone      String?
   partnershipStatus PartnershipStatus @default(ACTIVE)
 
+  // Profile Completion & Extended Details (FR-01.3)
+  description        String?
+  companySize        String?
+  isProfileCompleted Boolean   @default(false)
+  profileCompletedAt DateTime?
+
+  // Profile Verification Workflow (FR-01.5 — distinct from completion)
+  verificationStatus CompanyVerificationStatus @default(UNVERIFIED)
+  verifiedById       String?
+  verifiedBy         User?                     @relation("CompanyVerifier", fields: [verifiedById], references: [id])
+  verifiedAt         DateTime?
+  verificationNote   String?
+
+  // Partnership / MoU Metadata
+  mouReferenceNumber String?
+  mouFileUrl         String?
+  mouStartDate       DateTime?
+  mouEndDate         DateTime?
+
   registeredById String?
   registeredBy   User?             @relation("CompanyRegistrar", fields: [registeredById], references: [id])
   members        User[]            @relation("CompanyMembers")
+  auditLogs      CompanyAuditLog[]
   capacities     CompanyCapacity[]
   placements     Placement[]
 
@@ -429,37 +545,50 @@ model Company {
   updatedAt DateTime @updatedAt
 
   @@index([partnershipStatus])
+  @@index([verificationStatus])
   @@map("companies")
 }
 
 model CompanyCapacity {
   id                  String         @id @default(cuid())
   companyId           String
-  company             Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  title               String
-  description         String         @db.Text
-  specialization      String
+  company             Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title               String         @default("Internship Capacity")
+  description         String         @default("") @db.Text
+  specialization      String         @default("Software Engineering")
   internshipType      InternshipType @default(ACADEMIC)
   availablePositions  String[]       @default([])
   academicYear        String
+  semester            Semester?
   totalSlots          Int
   remainingSlots      Int
   maleCapacity        Int?
   femaleCapacity      Int?
   minimumGpa          Float?
   requiredSkills      String[]       @default([])
-  criteria            String         @db.Text
-  applicationDeadline DateTime
-  duration            String
-  location            String
+  criteria            String         @default("") @db.Text
+  applicationDeadline DateTime       @default(now())
+  duration            String         @default("16 weeks")
+  location            String         @default("On-site")
   status              CapacityStatus @default(DRAFT)
   createdById         String
   createdBy           User           @relation("CapacityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedAt         DateTime?
   publishedById       String?
   publishedBy         User?          @relation("CapacityPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
   approvedById        String?
   approvedBy          User?          @relation("CapacityApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedAt          DateTime?
+  reviewedById        String?
+  reviewedBy          User?          @relation("CapacityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt          DateTime?
+  reviewFeedback      String?
+  histories           CompanyCapacityHistory[]
+  selectionCriteria   CompanyCapacityCriteria?
+  technicalSkills     CompanyCapacitySkill[]
+  certifications      CompanyCapacityCertification[]
+  prerequisiteCourses CompanyCapacityPrerequisiteCourse[]
+  criteriaHistories   CompanyCapacityCriteriaHistory[]
   applications        InternshipApplication[]
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
@@ -467,7 +596,140 @@ model CompanyCapacity {
   @@index([companyId, academicYear])
   @@index([status, academicYear])
   @@index([createdById])
+  @@index([academicYear, semester])
   @@map("company_capacities")
+}
+
+model CompanyAuditLog {
+  id             String             @id @default(cuid())
+  companyId      String
+  company        Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId        String?
+  actor          User?              @relation("CompanyAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action         CompanyAuditAction
+  changedFields  String[]
+  previousValues Json?
+  newValues      Json?
+  note           String?
+  createdAt      DateTime           @default(now())
+
+  @@index([companyId])
+  @@index([actorId])
+  @@index([action])
+  @@map("company_audit_logs")
+}
+
+model CompanyCapacityHistory {
+  id                    String                @id @default(cuid())
+  capacityId            String
+  capacity              CompanyCapacity       @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  actorId               String?
+  actor                 User?                 @relation("CapacityHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action                CapacityHistoryAction
+  fromStatus            CapacityStatus?
+  toStatus              CapacityStatus
+  totalCapacitySnapshot Int
+  feedback              String?
+  createdAt             DateTime              @default(now())
+
+  @@index([capacityId])
+  @@index([actorId])
+  @@index([action])
+  @@map("company_capacity_histories")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT SELECTION CRITERIA MODELS (FR-03 / #375)
+// -----------------------------------------------------------------------------
+
+model CompanyCapacityCriteria {
+  id                            String                    @id @default(cuid())
+  capacityId                    String                    @unique
+  capacity                      CompanyCapacity           @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  minimumCgpa                   Float?
+  gradingScaleMax               Float                     @default(4.0)
+  academicEligibilityNote       String?                   @db.Text
+  workModality                  WorkModality?
+  allocationPreferenceType      AllocationPreferenceType  @default(NONE)
+  reservedSlotsCount            Int?
+  allocationPolicyCode          String?
+  allocationPolicyJustification String?                   @db.Text
+  allocationAuthorizationStatus PolicyAuthorizationStatus @default(NOT_APPLICABLE)
+  allocationAuthorizedById      String?
+  allocationAuthorizedBy        User?                     @relation("CriteriaAllocationAuthorizer", fields: [allocationAuthorizedById], references: [id], onDelete: SetNull)
+  allocationAuthorizedAt        DateTime?
+  allocationAuthorizationNote   String?                   @db.Text
+  createdAt                     DateTime                  @default(now())
+  updatedAt                     DateTime                  @updatedAt
+
+  @@index([workModality])
+  @@index([allocationAuthorizationStatus])
+  @@map("company_capacity_criteria")
+}
+
+model CompanyCapacitySkill {
+  id              String                  @id @default(cuid())
+  capacityId      String
+  capacity        CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  skillName       String
+  category        String?
+  requirementType CriteriaRequirementType @default(MANDATORY)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([capacityId, skillName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_skills")
+}
+
+model CompanyCapacityCertification {
+  id                  String                  @id @default(cuid())
+  capacityId          String
+  capacity            CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  certificationName   String
+  issuingOrganization String?
+  requirementType     CriteriaRequirementType @default(MANDATORY)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([capacityId, certificationName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_certifications")
+}
+
+model CompanyCapacityPrerequisiteCourse {
+  id              String                  @id @default(cuid())
+  capacityId      String
+  capacity        CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  courseCode      String?
+  courseName      String
+  requirementType CriteriaRequirementType @default(MANDATORY)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([capacityId, courseName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_prerequisite_courses")
+}
+
+model CompanyCapacityCriteriaHistory {
+  id                     String                @id @default(cuid())
+  capacityId             String
+  capacity               CompanyCapacity       @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  actorId                String?
+  actor                  User?                 @relation("CriteriaHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  section                CriteriaChangeSection
+  action                 CriteriaChangeAction
+  capacityStatusAtChange CapacityStatus
+  summary                String
+  previousValue          Json?
+  newValue               Json?
+  createdAt              DateTime              @default(now())
+
+  @@index([capacityId, createdAt])
+  @@index([actorId])
+  @@index([section])
+  @@map("company_capacity_criteria_histories")
 }
 
 // -----------------------------------------------------------------------------
