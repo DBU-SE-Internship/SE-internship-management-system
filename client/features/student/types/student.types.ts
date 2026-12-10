@@ -572,6 +572,13 @@ export interface StudentDashboardSummary {
     resolved: number;
     dismissed: number;
   };
+  gradesSummary: {
+    finalizedEvaluationCount: number;
+    isDepartmentalResultPublished: boolean;
+    totalScore: number | null;
+    totalMaxScore: number | null;
+    letterGrade: string | null;
+  };
   defenseSchedules: StudentDefenseScheduleItem[];
 }
 
@@ -627,4 +634,62 @@ export interface StudentAppealItem {
   canModify: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface StudentDefenseEvaluationCriterionScore {
+  criterionId: string;
+  criterionName: string;
+  description: string;
+  score: number;
+  maxScore: number;
+}
+
+export interface StudentDefenseEvaluationItem {
+  id: string;
+  scheduleId: string;
+  projectTitle: string;
+  defenseStatus: StudentDefenseScheduleStatus;
+  defenseDate: string;
+  roomName: string;
+  evaluatorId: string;
+  evaluatorName: string;
+  evaluatorRoleLabel: string;
+  totalScore: number;
+  totalMaxScore: number;
+  remarks: string | null;
+  isFinalized: boolean;
+  submittedAt: string | null;
+  criterionScores: StudentDefenseEvaluationCriterionScore[];
+}
+
+export type DepartmentalMarkComponentKey = 'SUPERVISOR' | 'MENTOR' | 'DEFENSE';
+
+export interface DepartmentalMarkComponent {
+  key: DepartmentalMarkComponentKey;
+  label: string;
+  score: number | null;
+  maxScore: number | null;
+}
+
+export interface StudentDepartmentalGrade {
+  id: string;
+  placementId: string;
+  academicYear: string;
+  companyName: string;
+  totalScore: number;
+  totalMaxScore: number;
+  percentage: number;
+  letterGrade: string | null;
+  remarks: string | null;
+  isPublished: boolean;
+  publishedAt: string | null;
+  publisherName: string | null;
+  components: DepartmentalMarkComponent[];
+}
+
+export interface StudentGradesOverview {
+  finalizedEvaluations: StudentDefenseEvaluationItem[];
+  departmentalGrade: StudentDepartmentalGrade | null;
+  isDepartmentalResultPublished: boolean;
+  hasFinalizedEvaluations: boolean;
 }
