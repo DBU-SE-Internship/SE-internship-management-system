@@ -122,6 +122,24 @@ import {
   getCompanyReportsQuerySchema,
   updateCompanyRepSettingsSchema,
 } from './reports-settings.validation';
+import {
+  assignStudentToSupervisorHandler,
+  assignStudentsGroupHandler,
+  listAssignmentsByStudentHandler,
+  listAssignmentsBySupervisorHandler,
+  listCompanyAssignmentHistoryHandler,
+  listCompanyAssignmentsHandler,
+  reassignStudentSupervisorHandler,
+} from './assignments.controller';
+import {
+  assignStudentToSupervisorSchema,
+  assignmentPlacementParamsSchema,
+  assignmentStudentParamsSchema,
+  assignmentSupervisorParamsSchema,
+  groupAssignStudentsSchema,
+  listAssignmentsQuerySchema,
+  reassignStudentSupervisorSchema,
+} from './assignments.validation';
 
 const router = Router();
 
@@ -610,6 +628,83 @@ router.patch(
   requireVerifiedCompanyAccess,
   validate({ params: supervisorIdParamsSchema }),
   reactivateMyCompanySupervisorHandler
+);
+
+// ---------------------------------------------------------------------------
+// Student-Supervisor Assignment Management (FR-06 — OUTSIDER Portal)
+// ---------------------------------------------------------------------------
+
+router.post(
+  '/me/assignments',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ body: assignStudentToSupervisorSchema }),
+  assignStudentToSupervisorHandler
+);
+
+router.post(
+  '/me/assignments/group',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ body: groupAssignStudentsSchema }),
+  assignStudentsGroupHandler
+);
+
+router.get(
+  '/me/assignments',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: listAssignmentsQuerySchema }),
+  listCompanyAssignmentsHandler
+);
+
+router.get(
+  '/me/assignments/history',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ query: listAssignmentsQuerySchema }),
+  listCompanyAssignmentHistoryHandler
+);
+
+router.get(
+  '/me/assignments/by-supervisor/:supervisorId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assignmentSupervisorParamsSchema }),
+  listAssignmentsBySupervisorHandler
+);
+
+router.get(
+  '/me/assignments/by-student/:studentId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assignmentStudentParamsSchema }),
+  listAssignmentsByStudentHandler
+);
+
+router.patch(
+  '/me/assignments/:placementId/reassign',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: assignmentPlacementParamsSchema,
+    body: reassignStudentSupervisorSchema,
+  }),
+  reassignStudentSupervisorHandler
 );
 
 // ---------------------------------------------------------------------------

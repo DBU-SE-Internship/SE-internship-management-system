@@ -46,6 +46,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/company-rep/register':       'Register Supervisor',
   '/company-rep/supervisors':    'Supervisors',
   '/company-rep/students':       'Assigned Students',
+  '/company-rep/assignments':    'Student–Supervisor Assignments',
   '/company-rep/reports':        'Reports',
   '/company-rep/notifications':  'Notifications',
   '/company-rep/settings':       'Settings',

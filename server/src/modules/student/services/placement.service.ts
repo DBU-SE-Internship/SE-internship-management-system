@@ -163,15 +163,29 @@ async function resolveAssignedSupervisor(
       name: true,
       email: true,
       phoneNumber: true,
+      industrySupervisorProfile: {
+        select: {
+          fullName: true,
+          corporateEmail: true,
+          technicalPosition: true,
+          department: true,
+        },
+      },
     },
   });
 
   if (dbSupervisor) {
     return {
       id: dbSupervisor.id,
-      fullName: dbSupervisor.name,
-      email: dbSupervisor.email,
+      fullName:
+        dbSupervisor.industrySupervisorProfile?.fullName ?? dbSupervisor.name,
+      email:
+        dbSupervisor.industrySupervisorProfile?.corporateEmail ??
+        dbSupervisor.email,
       phoneNumber: dbSupervisor.phoneNumber ?? null,
+      technicalPosition:
+        dbSupervisor.industrySupervisorProfile?.technicalPosition ?? null,
+      department: dbSupervisor.industrySupervisorProfile?.department ?? null,
     };
   }
 
@@ -300,10 +314,85 @@ function selectStudentFinalizedPlacement(
   return finalized[0];
 }
 
+async function resolveDbPlacementForStudent(
+  studentUserId: string,
+  placementId?: string
+): Promise<PlacementRecord | null> {
+  const records = await prisma.placement.findMany({
+    where: placementId
+      ? { id: placementId }
+      : { studentId: studentUserId, status: { not: 'TERMINATED' } },
+    include: {
+      supervisorAssignments: {
+        where: { status: 'ACTIVE' },
+        orderBy: { assignedAt: 'desc' },
+        take: 1,
+        select: { supervisorId: true },
+      },
+    },
+    orderBy: [{ updatedAt: 'desc' }],
+  });
+
+  if (records.length === 0) {
+    return null;
+  }
+
+  if (placementId) {
+    const row = records[0];
+    if (row.studentId !== studentUserId) {
+      throw new AppError(
+        'You are not authorized to access another student placement.',
+        403,
+        'FORBIDDEN'
+      );
+    }
+    return {
+      id: row.id,
+      studentId: row.studentId,
+      companyId: row.companyId,
+      mentorId: row.mentorId,
+      supervisorId: row.supervisorAssignments[0]?.supervisorId ?? row.supervisorId,
+      academicYear: row.academicYear,
+      startDate: row.startDate.toISOString(),
+      endDate: row.endDate.toISOString(),
+      status: row.status as PlacementStatus,
+      assignmentLetterUrl: row.assignmentLetterUrl,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  records.sort((a, b) => {
+    const statusDiff =
+      FINALIZED_PRIORITY[b.status as PlacementStatus] -
+      FINALIZED_PRIORITY[a.status as PlacementStatus];
+    if (statusDiff !== 0) return statusDiff;
+    return b.updatedAt.getTime() - a.updatedAt.getTime();
+  });
+
+  const best = records[0];
+  return {
+    id: best.id,
+    studentId: best.studentId,
+    companyId: best.companyId,
+    mentorId: best.mentorId,
+    supervisorId:
+      best.supervisorAssignments[0]?.supervisorId ?? best.supervisorId,
+    academicYear: best.academicYear,
+    startDate: best.startDate.toISOString(),
+    endDate: best.endDate.toISOString(),
+    status: best.status as PlacementStatus,
+    assignmentLetterUrl: best.assignmentLetterUrl,
+    createdAt: best.createdAt.toISOString(),
+    updatedAt: best.updatedAt.toISOString(),
+  };
+}
+
 export async function getMyPlacement(
   user: AuthenticatedUser
 ): Promise<StudentPlacementDTO | null> {
-  const placement = selectStudentFinalizedPlacement(user.id);
+  const dbPlacement = await resolveDbPlacementForStudent(user.id);
+  const placement = dbPlacement ?? selectStudentFinalizedPlacement(user.id);
   if (!placement) {
     return null;
   }
@@ -315,6 +404,11 @@ export async function getStudentPlacementById(
   user: AuthenticatedUser,
   placementId: string
 ): Promise<StudentPlacementDTO> {
+  const dbPlacement = await resolveDbPlacementForStudent(user.id, placementId);
+  if (dbPlacement) {
+    return mapPlacementToDTO(dbPlacement);
+  }
+
   const placement = PLACEMENTS.find((item) => item.id === placementId);
   if (!placement) {
     throw new AppError('Placement record not found.', 404, 'NOT_FOUND');

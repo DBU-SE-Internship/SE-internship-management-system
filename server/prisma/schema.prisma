@@ -218,6 +218,16 @@ enum SupervisorServiceStatus {
   INACTIVE
 }
 
+enum StudentSupervisorAssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+enum SupervisorAssignmentNotificationEvent {
+  STUDENT_ASSIGNED_TO_SUPERVISOR
+  STUDENT_REASSIGNED_TO_SUPERVISOR
+}
+
 enum EvaluationStatus {
   DRAFT
   SUBMITTED
@@ -310,6 +320,11 @@ model User {
   placementHistoryActions         PlacementHistory[]               @relation("PlacementHistoryActor")
   studentPlacementNotifications   CompanyPlacementNotification[]   @relation("PlacementNotificationStudent")
   readPlacementNotifications      CompanyPlacementNotification[]   @relation("PlacementNotificationReader")
+  studentSupervisorAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentStudent")
+  supervisorStudentAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentSupervisor")
+  createdSupervisorAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentAssigner")
+  supervisorNotificationsReceived SupervisorAssignmentNotification[] @relation("SupervisorAssignmentNotifRecipient")
+  supervisorNotificationsStudent  SupervisorAssignmentNotification[] @relation("SupervisorAssignmentNotifStudent")
   studentMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentStudent")
   mentorStudentAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentMentor")
   createdMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentAssigner")
@@ -523,6 +538,8 @@ model Company {
   placementHistories     PlacementHistory[]
   placementNotifications CompanyPlacementNotification[]
   industrySupervisors    IndustrySupervisorProfile[]
+  supervisorAssignments  StudentSupervisorAssignment[]
+  supervisorNotifications SupervisorAssignmentNotification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -750,6 +767,8 @@ model Placement {
   application           InternshipApplication?         @relation(fields: [applicationId], references: [id], onDelete: Restrict)
   histories             PlacementHistory[]
   companyNotification   CompanyPlacementNotification?
+  supervisorAssignments StudentSupervisorAssignment[]
+  supervisorNotifications SupervisorAssignmentNotification[]
 
   @@index([studentId])
   @@index([companyId])
@@ -1248,7 +1267,73 @@ model IndustrySupervisorProfile {
   createdAt         DateTime                @default(now())
   updatedAt         DateTime                @updatedAt
 
+  assignments       StudentSupervisorAssignment[]
+
   @@index([companyId, serviceStatus])
   @@index([corporateEmail])
   @@map("industry_supervisor_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT-SUPERVISOR ASSIGNMENTS & NOTIFICATIONS (FR-06)
+// -----------------------------------------------------------------------------
+
+model StudentSupervisorAssignment {
+  id                  String                            @id @default(cuid())
+  placementId         String
+  placement           Placement                         @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  studentId           String
+  student             User                              @relation("SupervisorAssignmentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  supervisorId        String
+  supervisor          User                              @relation("SupervisorAssignmentSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+  supervisorProfileId String?
+  supervisorProfile   IndustrySupervisorProfile?        @relation(fields: [supervisorProfileId], references: [id], onDelete: SetNull)
+  companyId           String
+  company             Company                           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignedById        String
+  assignedBy          User                              @relation("SupervisorAssignmentAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  academicYear        String
+  technicalArea       String?
+  groupBatchKey       String?
+  status              StudentSupervisorAssignmentStatus @default(ACTIVE)
+  reassignmentReason  String?
+  assignedAt          DateTime                          @default(now())
+  endedAt             DateTime?
+  createdAt           DateTime                          @default(now())
+  updatedAt           DateTime                          @updatedAt
+
+  notifications SupervisorAssignmentNotification[]
+
+  @@index([placementId, status])
+  @@index([companyId, status])
+  @@index([studentId, status])
+  @@index([supervisorId, status])
+  @@index([assignedById])
+  @@index([groupBatchKey])
+  @@map("student_supervisor_assignments")
+}
+
+model SupervisorAssignmentNotification {
+  id           String                                @id @default(cuid())
+  assignmentId String
+  assignment   StudentSupervisorAssignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  placementId  String
+  placement    Placement                             @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId    String
+  company      Company                               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supervisorId String
+  supervisor   User                                  @relation("SupervisorAssignmentNotifRecipient", fields: [supervisorId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User                                  @relation("SupervisorAssignmentNotifStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  eventType    SupervisorAssignmentNotificationEvent
+  title        String
+  message      String
+  isRead       Boolean                               @default(false)
+  readAt       DateTime?
+  createdAt    DateTime                              @default(now())
+
+  @@unique([assignmentId, supervisorId, eventType])
+  @@index([supervisorId, isRead, createdAt])
+  @@index([companyId, createdAt])
+  @@map("supervisor_assignment_notifications")
 }

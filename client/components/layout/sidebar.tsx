@@ -183,6 +183,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Capacity & Criteria', href: '/company-rep/capacities',    icon: Icons.clipboard },
     { label: 'Supervisors',         href: '/company-rep/supervisors',   icon: Icons.users },
     { label: 'Students',            href: '/company-rep/students',      icon: Icons.users },
+    { label: 'Assignments',         href: '/company-rep/assignments',   icon: Icons.check },
     { label: 'Reports',             href: '/company-rep/reports',       icon: Icons.chart },
     { label: 'Notifications',       href: '/company-rep/notifications', icon: Icons.bell },
     { label: 'Settings',            href: '/company-rep/settings',      icon: Icons.settings },

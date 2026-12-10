@@ -150,12 +150,20 @@ export function AssignedStudentsWorkspace() {
               and official placement letters.
             </p>
           </div>
-          <Link
-            href="/company-rep/notifications"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            Placement notifications
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/company-rep/assignments"
+              className={buttonVariants({ variant: 'primary', size: 'sm' })}
+            >
+              Manage supervisor assignments
+            </Link>
+            <Link
+              href="/company-rep/notifications"
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Placement notifications
+            </Link>
+          </div>
         </div>
 
         <section

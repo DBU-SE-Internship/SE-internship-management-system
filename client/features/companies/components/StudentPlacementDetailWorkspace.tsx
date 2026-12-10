@@ -232,9 +232,20 @@ export function StudentPlacementDetailWorkspace({
                   <CardTitle className="text-base">
                     Industry supervisor assignment
                   </CardTitle>
-                  <Badge variant={placement.supervisor ? 'success' : 'outline'}>
-                    {placement.supervisor ? 'Assigned' : 'Not assigned'}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={placement.supervisor ? 'success' : 'outline'}>
+                      {placement.supervisor ? 'Assigned' : 'Not assigned'}
+                    </Badge>
+                    <Link
+                      href="/company-rep/assignments"
+                      className={buttonVariants({
+                        variant: 'outline',
+                        size: 'sm',
+                      })}
+                    >
+                      {placement.supervisor ? 'Reassign / history' : 'Assign supervisor'}
+                    </Link>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>

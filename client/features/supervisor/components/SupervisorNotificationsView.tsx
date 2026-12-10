@@ -16,6 +16,7 @@ import { useSupervisorNotifications } from '../hooks/useSupervisorNotifications'
 import type { SupervisorNotificationCategory } from '../types/supervisor.types';
 
 const CATEGORY_BADGE: Record<SupervisorNotificationCategory, BadgeVariant> = {
+  ASSIGNMENT: 'primary',
   TASK: 'primary',
   VISIT: 'warning',
   MESSAGE: 'secondary',
@@ -29,6 +30,7 @@ const CATEGORY_OPTIONS: Array<{
   label: string;
 }> = [
   { value: '', label: 'All Categories' },
+  { value: 'ASSIGNMENT', label: 'Assignments' },
   { value: 'TASK', label: 'Tasks & Submissions' },
   { value: 'VISIT', label: 'Supervision Visits' },
   { value: 'MESSAGE', label: 'Advisor Messages' },

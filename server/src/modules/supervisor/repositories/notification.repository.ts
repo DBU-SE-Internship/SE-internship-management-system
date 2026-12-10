@@ -45,8 +45,15 @@ class PrismaSupervisorNotificationRepository
   async findDerivedNotificationSources(
     supervisorId: string
   ): Promise<RawNotificationEventInput[]> {
-    const [submissions, visits, incomingMessages, absentGroups, evaluations, reports] =
-      await Promise.all([
+    const [
+      submissions,
+      visits,
+      incomingMessages,
+      absentGroups,
+      evaluations,
+      reports,
+      assignmentNotifications,
+    ] = await Promise.all([
         prisma.taskSubmission.findMany({
           where: {
             task: { supervisorId },
@@ -225,6 +232,21 @@ class PrismaSupervisorNotificationRepository
             },
           },
         }),
+        prisma.supervisorAssignmentNotification.findMany({
+          where: { supervisorId },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          select: {
+            id: true,
+            assignmentId: true,
+            studentId: true,
+            eventType: true,
+            title: true,
+            message: true,
+            isRead: true,
+            createdAt: true,
+          },
+        }),
       ]);
 
     const events: RawNotificationEventInput[] = [];
@@ -382,6 +404,21 @@ class PrismaSupervisorNotificationRepository
         studentId: report.studentId,
         createdAt: timestamp,
         forceRead: true,
+      });
+    }
+
+    for (const notif of assignmentNotifications) {
+      events.push({
+        id: `sup-assign:${notif.id}`,
+        type: notif.eventType,
+        category: 'ASSIGNMENT',
+        title: notif.title,
+        message: notif.message,
+        actionUrl: `/supervisor/students/${encodeURIComponent(notif.studentId)}`,
+        entityId: notif.assignmentId,
+        studentId: notif.studentId,
+        createdAt: notif.createdAt.toISOString(),
+        ...(notif.isRead ? { forceRead: true } : {}),
       });
     }
 
