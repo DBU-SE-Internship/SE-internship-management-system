@@ -319,7 +319,8 @@ export type MentorNotificationCategory =
   | 'ATTENDANCE'
   | 'VISIT'
   | 'MESSAGE'
-  | 'ACTIVITY';
+  | 'ACTIVITY'
+  | 'DEFENSE';
 
 export type MentorNotificationSeverity = 'INFO' | 'WARNING' | 'ACTION_REQUIRED';
 
@@ -341,4 +342,27 @@ export interface MentorNotificationsResponse {
   items: MentorNotificationItem[];
   unreadCount: number;
   totalCount: number;
+}
+
+export interface MentorDefenseScheduleSlot {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  projectTitle: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  status: string;
+}
+
+export interface MentorDefenseRoomAssignment {
+  panelMemberId: string;
+  roomId: string;
+  roomName: string;
+  buildingLocation: string;
+  date: string;
+  sessionWindow: string;
+  panelRole: string;
+  assignedAt: string;
+  schedules: MentorDefenseScheduleSlot[];
 }

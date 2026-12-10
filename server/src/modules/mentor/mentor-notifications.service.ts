@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma';
 import { getMentorAttendanceOverview } from './mentor-attendance.service';
+import { listMentorDefenseSchedules } from './mentor-defense.service';
 import {
   getMentorReadNotificationIds,
   markMentorNotificationsRead,
@@ -97,7 +98,7 @@ export async function listMentorNotifications(
   mentorId: string,
   query: Partial<NotificationsQueryDTO> = {}
 ): Promise<MentorNotificationsResponseDTO> {
-  const [reports, attendance, visits, unreadMessages, progressItems, readIds] =
+  const [reports, attendance, visits, unreadMessages, progressItems, defenseRooms, readIds] =
     await Promise.all([
       listMentorReports(mentorId, {}),
       getMentorAttendanceOverview(mentorId, {}),
@@ -126,6 +127,7 @@ export async function listMentorNotifications(
         take: 20,
       }),
       getStudentProgressOverview(mentorId, {}),
+      listMentorDefenseSchedules(mentorId),
       getMentorReadNotificationIds(mentorId),
     ]);
 
@@ -251,6 +253,23 @@ export async function listMentorNotifications(
         isRead: false,
       });
     }
+  }
+
+  // 6. Defense Committee room & schedule assignments
+  for (const room of defenseRooms) {
+    items.push({
+      id: `defense-panel-${room.panelMemberId}`,
+      category: 'DEFENSE',
+      severity: 'ACTION_REQUIRED',
+      title: `Defense Committee Assignment · ${room.roomName}`,
+      message: `Assigned as ${room.panelRole} at ${room.buildingLocation} (${new Date(room.date).toLocaleDateString()} · ${room.sessionWindow}) · ${room.schedules.length} student(s) scheduled.`,
+      studentId: null,
+      studentName: null,
+      actionHref: '/mentor/defense',
+      actionLabel: 'View Schedule',
+      createdAt: room.assignedAt,
+      isRead: false,
+    });
   }
 
   const enriched = items

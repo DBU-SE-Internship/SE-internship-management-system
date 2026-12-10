@@ -254,7 +254,6 @@ enum DefensePanelRole {
 
 enum ReportType {
   WEEKLY
-  INTERIM
   FINAL
 }
 
@@ -288,6 +287,15 @@ enum AppealStatus {
   UNDER_REVIEW
   RESOLVED
   DISMISSED
+}
+
+enum NotificationType {
+  PLACEMENT
+  REPORT
+  TASK
+  DEFENSE
+  APPEAL
+  SYSTEM
 }
 
 // -----------------------------------------------------------------------------
@@ -382,6 +390,8 @@ model User {
   appealEvidenceFiles           AppealEvidenceFile[]    @relation("StudentAppealEvidenceFiles")
   departmentalGrades            DepartmentalGrade[]     @relation("StudentDepartmentalGrades")
   publishedDepartmentalGrades   DepartmentalGrade[]     @relation("DepartmentalGradePublisher")
+  notifications                 Notification[]          @relation("RecipientNotifications")
+  dismissedNotifications        StudentDismissedNotification[] @relation("StudentDismissedNotifications")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -1441,4 +1451,42 @@ model DepartmentalGrade {
   @@index([studentId, isPublished])
   @@index([publishedById])
   @@map("departmental_grades")
+}
+
+// -----------------------------------------------------------------------------
+// SYSTEM NOTIFICATIONS & CROSS-MODULE EVENT STORE (#278)
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id          String           @id @default(cuid())
+  recipientId String
+  title       String
+  message     String           @db.Text
+  type        NotificationType
+  entityType  String?
+  entityId    String?
+  isRead      Boolean          @default(false)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  recipient User @relation("RecipientNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead])
+  @@index([recipientId, createdAt])
+  @@index([recipientId, entityType, entityId])
+  @@map("notifications")
+}
+
+model StudentDismissedNotification {
+  id          String   @id @default(cuid())
+  recipientId String
+  entityType  String
+  entityId    String
+  dismissedAt DateTime @default(now())
+
+  recipient User @relation("StudentDismissedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientId, entityType, entityId])
+  @@index([recipientId])
+  @@map("student_dismissed_notifications")
 }

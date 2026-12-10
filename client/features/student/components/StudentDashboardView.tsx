@@ -20,7 +20,6 @@ import type {
   PlacementStatus,
   StudentDefenseScheduleStatus,
 } from '../types/student.types';
-import { EligibilityBanner } from './EligibilityBanner';
 
 const PLACEMENT_STATUS_VARIANTS: Record<PlacementStatus, BadgeVariant> = {
   ASSIGNED: 'primary',
@@ -78,9 +77,6 @@ export function StudentDashboardView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Student Dashboard
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Track your approved company placement, assigned mentor &amp; supervisor, tasks, reports, and defense schedule.
-            </p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={refresh}>
             Refresh Overview
@@ -102,7 +98,113 @@ export function StudentDashboardView() {
 
         {!isLoading && !errorMessage && dashboard && (
           <>
-            <EligibilityBanner eligibility={dashboard.eligibility} />
+            <Card className="flex flex-col justify-between">
+              <div>
+                <CardHeader className="border-b border-border pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-lg">Profile Status</CardTitle>
+                      <CardDescription>
+                        {dashboard.eligibility.fullName} · {dashboard.eligibility.studentId}
+                      </CardDescription>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={
+                          dashboard.eligibility.enrollmentStatus === 'ACTIVE'
+                            ? 'primary'
+                            : 'warning'
+                        }
+                      >
+                        Enrollment: {formatEnum(dashboard.eligibility.enrollmentStatus)}
+                      </Badge>
+                      <Badge
+                        variant={
+                          dashboard.eligibility.canApply ? 'success' : 'destructive'
+                        }
+                      >
+                        {dashboard.eligibility.canApply
+                          ? 'Eligible to Apply'
+                          : 'Application Restricted'}
+                      </Badge>
+                      {dashboard.eligibility.hasActivePlacement && (
+                        <Badge variant="secondary">Active Placement Assigned</Badge>
+                      )}
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="space-y-4 pt-4 text-sm">
+                  <div className="grid gap-3 rounded-md border border-border bg-background p-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                    <div>
+                      <p className="text-muted-foreground">Department</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {dashboard.eligibility.department}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Program</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {formatEnum(dashboard.eligibility.program)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Batch</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {dashboard.eligibility.batch}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Gender</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {dashboard.eligibility.gender
+                          ? formatEnum(dashboard.eligibility.gender)
+                          : 'Not recorded'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Verified CGPA</p>
+                      <p className="mt-0.5 font-semibold text-foreground">
+                        {dashboard.eligibility.cgpa !== null
+                          ? dashboard.eligibility.cgpa.toFixed(2)
+                          : 'Not recorded'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {!dashboard.eligibility.canApply &&
+                    !dashboard.eligibility.hasActivePlacement &&
+                    dashboard.eligibility.reasons.length > 0 && (
+                      <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-destructive">
+                        <ul className="list-disc space-y-0.5 pl-4">
+                          {dashboard.eligibility.reasons.map((reason) => (
+                            <li key={reason}>{reason}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                </CardContent>
+              </div>
+
+              <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+                <span className="text-xs text-muted-foreground">
+                  Academic Year {dashboard.eligibility.academicYear}
+                </span>
+                <Link
+                  href={
+                    dashboard.eligibility.hasActivePlacement
+                      ? '/student/placement'
+                      : '/student/companies'
+                  }
+                >
+                  <Button size="sm" variant="outline">
+                    {dashboard.eligibility.hasActivePlacement
+                      ? 'View My Placement'
+                      : 'Browse Companies'}
+                  </Button>
+                </Link>
+              </CardFooter>
+            </Card>
 
             <div className="grid gap-5 lg:grid-cols-2">
               <Card className="flex flex-col justify-between">
@@ -113,9 +215,6 @@ export function StudentDashboardView() {
                         <CardTitle className="text-lg">
                           My Placement &amp; Assigned Team
                         </CardTitle>
-                        <CardDescription>
-                          Hosting company, Department Head mentor, and company supervisor.
-                        </CardDescription>
                       </div>
                       {dashboard.placement ? (
                         <Badge
@@ -135,10 +234,7 @@ export function StudentDashboardView() {
                     {dashboard.placement ? (
                       <>
                         <div className="rounded-md bg-muted/50 p-3.5">
-                          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Approved Hosting Company
-                          </p>
-                          <p className="mt-1 text-base font-semibold text-foreground">
+                          <p className="text-base font-semibold text-foreground">
                             {dashboard.placement.company.name}
                           </p>
                           <p className="text-xs text-muted-foreground">
@@ -216,8 +312,8 @@ export function StudentDashboardView() {
                       </>
                     ) : (
                       <div className="space-y-3">
-                        <div className="rounded-md border border-border bg-muted/30 p-3.5 text-xs leading-relaxed text-muted-foreground">
-                          Once the Department Head approves your internship placement run, your hosting company and company supervisor will appear here.
+                        <div className="rounded-md border border-border bg-muted/30 p-3.5 text-xs text-muted-foreground">
+                          Pending assignment.
                         </div>
                         {resolvedMentor && (
                           <div className="rounded-md border border-border bg-background p-3">
@@ -270,9 +366,6 @@ export function StudentDashboardView() {
                         <CardTitle className="text-lg">
                           Defense Schedule
                         </CardTitle>
-                        <CardDescription>
-                          Room, date, time slot, and defense panel scheduled by Admin / Department Head.
-                        </CardDescription>
                       </div>
                       {nextSchedule ? (
                         <Badge variant={SCHEDULE_STATUS_VARIANTS[nextSchedule.status]}>
@@ -331,8 +424,8 @@ export function StudentDashboardView() {
                         </div>
                       </>
                     ) : (
-                      <div className="rounded-md border border-border bg-muted/30 p-4 text-xs leading-relaxed text-muted-foreground">
-                        No defense room or date has been scheduled for your account yet. When the Department Head assigns your defense slot, it will be shown here and under Schedule.
+                      <div className="rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+                        Not scheduled yet.
                       </div>
                     )}
                   </CardContent>
@@ -352,7 +445,7 @@ export function StudentDashboardView() {
               </Card>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2">
                   <CardDescription>Internship Applications</CardDescription>
@@ -453,12 +546,35 @@ export function StudentDashboardView() {
                 <CardContent className="space-y-3 text-xs text-muted-foreground">
                   <p>
                     {dashboard.gradesSummary.isDepartmentalResultPublished
-                      ? 'Official departmental marks published.'
-                      : 'Consolidated marks appear once published.'}
+                      ? 'Official departmental marks available.'
+                      : 'Results not available yet.'}
                   </p>
                   <Link href="/student/grades">
                     <Button size="sm" variant="outline">
                       View Grades
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Unread Notifications</CardDescription>
+                  <CardTitle className="text-2xl text-primary">
+                    {dashboard.unreadNotificationsCount}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    {dashboard.unreadNotificationsCount > 0
+                      ? `${dashboard.unreadNotificationsCount} unread alert${
+                          dashboard.unreadNotificationsCount === 1 ? '' : 's'
+                        }`
+                      : 'All notifications read'}
+                  </p>
+                  <Link href="/student/notifications">
+                    <Button size="sm" variant="outline">
+                      Open Notifications
                     </Button>
                   </Link>
                 </CardContent>

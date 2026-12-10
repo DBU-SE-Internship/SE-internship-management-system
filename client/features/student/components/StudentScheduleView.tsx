@@ -477,7 +477,7 @@ export function StudentScheduleView() {
                 <span>Hosting Company: {milestones.companyName}</span>
                 <Link href="/student/reports">
                   <Button size="sm" variant="outline">
-                    Submit Interim / Final Reports
+                    Submit Weekly / Final Reports
                   </Button>
                 </Link>
               </CardFooter>

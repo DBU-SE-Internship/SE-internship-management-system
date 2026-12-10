@@ -167,7 +167,7 @@ export interface StudentPlacementDetails {
   updatedAt: string;
 }
 
-export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+export type ReportType = 'WEEKLY' | 'FINAL';
 
 export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
 
@@ -239,6 +239,8 @@ export interface StudentReportItem {
   departmentComments: string | null;
   status: ReportStatus;
   currentVersion: number;
+  canEdit: boolean;
+  editDeadline: string | null;
   submittedAt: string;
   updatedAt: string;
   versions: ReportVersionItem[];
@@ -254,6 +256,8 @@ export interface StudentReportContext {
   companyName: string | null;
   mentorName: string | null;
   supervisorName: string | null;
+  hasAssignedMentor: boolean;
+  hasAssignedSupervisor: boolean;
   canSubmitReport: boolean;
 }
 
@@ -282,6 +286,14 @@ export interface ResubmitReportPayload extends WeeklyLogFieldsPayload {
   title: string;
   summary: string;
   fileUrl: string;
+  fileName?: string;
+}
+
+export interface UpdateReportPayload extends WeeklyLogFieldsPayload {
+  weekNumber?: number;
+  title: string;
+  summary: string;
+  fileUrl?: string;
   fileName?: string;
 }
 
@@ -579,6 +591,7 @@ export interface StudentDashboardSummary {
     totalMaxScore: number | null;
     letterGrade: string | null;
   };
+  unreadNotificationsCount: number;
   defenseSchedules: StudentDefenseScheduleItem[];
 }
 
@@ -692,4 +705,32 @@ export interface StudentGradesOverview {
   departmentalGrade: StudentDepartmentalGrade | null;
   isDepartmentalResultPublished: boolean;
   hasFinalizedEvaluations: boolean;
+}
+
+export type NotificationCategoryType =
+  | 'PLACEMENT'
+  | 'REPORT'
+  | 'TASK'
+  | 'DEFENSE'
+  | 'APPEAL'
+  | 'SYSTEM';
+
+export interface StudentNotificationItem {
+  id: string;
+  recipientId: string;
+  title: string;
+  message: string;
+  type: NotificationCategoryType;
+  entityType: string | null;
+  entityId: string | null;
+  actionHref: string;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface StudentNotificationsFeed {
+  items: StudentNotificationItem[];
+  unreadCount: number;
+  totalCount: number;
 }

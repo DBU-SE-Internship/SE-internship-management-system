@@ -8,6 +8,7 @@ import { formatDate, formatEnum } from '@/lib/utils';
 import type {
   ResubmitReportPayload,
   StudentReportItem,
+  UpdateReportPayload,
   UploadedReportFileResult,
   WeeklyLogFieldsPayload,
 } from '../types/student.types';
@@ -15,23 +16,34 @@ import { ReportFileUploadField } from './ReportFileUploadField';
 import { WeeklyActivityFields } from './WeeklyActivityFields';
 
 interface ReportResubmitModalProps {
+  mode?: 'resubmit' | 'edit';
   report: StudentReportItem;
   isSubmitting: boolean;
   onClose: () => void;
   onUploadFile: (file: File) => Promise<UploadedReportFileResult>;
-  onResubmit: (
+  onResubmit?: (
     reportId: string,
     payload: ResubmitReportPayload
+  ) => Promise<void>;
+  onUpdate?: (
+    reportId: string,
+    payload: UpdateReportPayload
   ) => Promise<void>;
 }
 
 export function ReportResubmitModal({
+  mode = 'resubmit',
   report,
   isSubmitting,
   onClose,
   onUploadFile,
   onResubmit,
+  onUpdate,
 }: ReportResubmitModalProps) {
+  const isEditMode = mode === 'edit';
+  const [weekNumber, setWeekNumber] = useState<string>(
+    report.weekNumber ? String(report.weekNumber) : '1'
+  );
   const [title, setTitle] = useState<string>(report.title);
   const [summary, setSummary] = useState<string>(report.summary);
   const [weeklyLogs, setWeeklyLogs] = useState<WeeklyLogFieldsPayload>({
@@ -63,7 +75,7 @@ export function ReportResubmitModal({
       setErrorMessage('Abstract / summary must be at least 10 characters.');
       return;
     }
-    if (!uploadedFile) {
+    if (!isEditMode && !uploadedFile) {
       setErrorMessage(
         'Please upload a revised PDF, PNG, or JPG/JPEG file before resubmitting.'
       );
@@ -71,19 +83,37 @@ export function ReportResubmitModal({
     }
 
     try {
-      await onResubmit(report.id, {
-        title: title.trim(),
-        summary: summary.trim(),
-        fileUrl: uploadedFile.fileUrl,
-        fileName: uploadedFile.originalName,
-        ...(report.reportType === 'WEEKLY' ? weeklyLogs : {}),
-      });
+      if (isEditMode && onUpdate) {
+        await onUpdate(report.id, {
+          ...(report.reportType === 'WEEKLY'
+            ? { weekNumber: Number(weekNumber) || undefined, ...weeklyLogs }
+            : {}),
+          title: title.trim(),
+          summary: summary.trim(),
+          ...(uploadedFile
+            ? {
+                fileUrl: uploadedFile.fileUrl,
+                fileName: uploadedFile.originalName,
+              }
+            : {}),
+        });
+      } else if (onResubmit && uploadedFile) {
+        await onResubmit(report.id, {
+          title: title.trim(),
+          summary: summary.trim(),
+          fileUrl: uploadedFile.fileUrl,
+          fileName: uploadedFile.originalName,
+          ...(report.reportType === 'WEEKLY' ? weeklyLogs : {}),
+        });
+      }
       onClose();
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Failed to resubmit revised report.'
+          : isEditMode
+            ? 'Failed to update submitted report.'
+            : 'Failed to resubmit revised report.'
       );
     }
   };
@@ -102,12 +132,16 @@ export function ReportResubmitModal({
               id="resubmit-modal-title"
               className="text-lg font-semibold text-foreground"
             >
-              Submit Revised Report (v{report.currentVersion + 1})
+              {isEditMode
+                ? 'Edit Submitted Report'
+                : `Submit Revised Report (v${report.currentVersion + 1})`}
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Previous submissions (v1–v{report.currentVersion}) will remain
-              preserved in version history.
-            </p>
+            {!isEditMode && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Previous submissions (v1–v{report.currentVersion}) will remain
+                preserved in version history.
+              </p>
+            )}
           </div>
           <Button variant="ghost" size="sm" onClick={onClose}>
             Close
@@ -144,12 +178,33 @@ export function ReportResubmitModal({
             </div>
           )}
 
+          {isEditMode && report.reportType === 'WEEKLY' && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="editWeekNumber"
+                className="text-sm font-medium text-foreground"
+              >
+                Week Number <span className="text-destructive">*</span>
+              </label>
+              <Input
+                id="editWeekNumber"
+                type="number"
+                min={1}
+                max={52}
+                disabled={isSubmitting}
+                value={weekNumber}
+                onChange={(e) => setWeekNumber(e.target.value)}
+              />
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label
               htmlFor="reviseTitle"
               className="text-sm font-medium text-foreground"
             >
-              Revised Report Title <span className="text-destructive">*</span>
+              {isEditMode ? 'Report Title' : 'Revised Report Title'}{' '}
+              <span className="text-destructive">*</span>
             </label>
             <Input
               id="reviseTitle"
@@ -164,7 +219,8 @@ export function ReportResubmitModal({
               htmlFor="reviseSummary"
               className="text-sm font-medium text-foreground"
             >
-              Revised {report.reportType === 'WEEKLY' ? 'Abstract' : 'Summary'}{' '}
+              {isEditMode ? '' : 'Revised '}
+              {report.reportType === 'WEEKLY' ? 'Abstract' : 'Summary'}{' '}
               <span className="text-destructive">*</span>
             </label>
             <textarea
@@ -187,7 +243,11 @@ export function ReportResubmitModal({
 
           <ReportFileUploadField
             id="reviseFileUpload"
-            label="Upload Revised Document"
+            label={
+              isEditMode
+                ? `Replace Uploaded Document (Current: ${report.fileName || 'Attached File'})`
+                : 'Upload Revised Document'
+            }
             maxSizeMb={10}
             uploadedFile={uploadedFile}
             disabled={isSubmitting}
@@ -214,7 +274,13 @@ export function ReportResubmitModal({
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Resubmitting...' : 'Resubmit Revised Report'}
+              {isSubmitting
+                ? isEditMode
+                  ? 'Saving Changes...'
+                  : 'Resubmitting...'
+                : isEditMode
+                  ? 'Save Changes'
+                  : 'Resubmit Revised Report'}
             </Button>
           </div>
         </form>

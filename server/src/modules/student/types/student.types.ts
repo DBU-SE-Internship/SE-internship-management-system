@@ -277,7 +277,7 @@ export interface StudentApplicationDTO {
   updatedAt: string;
 }
 
-export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+export type ReportType = 'WEEKLY' | 'FINAL';
 
 export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
 
@@ -349,6 +349,8 @@ export interface StudentReportDTO {
   departmentComments: string | null;
   status: ReportStatus;
   currentVersion: number;
+  canEdit: boolean;
+  editDeadline: string | null;
   submittedAt: string;
   updatedAt: string;
   versions: ReportVersionDTO[];
@@ -397,6 +399,8 @@ export interface StudentReportContextDTO {
   companyName: string | null;
   mentorName: string | null;
   supervisorName: string | null;
+  hasAssignedMentor: boolean;
+  hasAssignedSupervisor: boolean;
   canSubmitReport: boolean;
 }
 
@@ -569,6 +573,7 @@ export interface StudentDashboardSummaryDTO {
     totalMaxScore: number | null;
     letterGrade: string | null;
   };
+  unreadNotificationsCount: number;
   defenseSchedules: StudentDefenseScheduleDTO[];
 }
 
@@ -668,4 +673,32 @@ export interface StudentGradesOverviewDTO {
   departmentalGrade: StudentDepartmentalGradeDTO | null;
   isDepartmentalResultPublished: boolean;
   hasFinalizedEvaluations: boolean;
+}
+
+export type NotificationCategoryType =
+  | 'PLACEMENT'
+  | 'REPORT'
+  | 'TASK'
+  | 'DEFENSE'
+  | 'APPEAL'
+  | 'SYSTEM';
+
+export interface StudentNotificationDTO {
+  id: string;
+  recipientId: string;
+  title: string;
+  message: string;
+  type: NotificationCategoryType;
+  entityType: string | null;
+  entityId: string | null;
+  actionHref: string;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface StudentNotificationsFeedDTO {
+  items: StudentNotificationDTO[];
+  unreadCount: number;
+  totalCount: number;
 }

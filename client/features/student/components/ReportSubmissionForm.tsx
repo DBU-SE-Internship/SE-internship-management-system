@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -38,7 +37,6 @@ interface ReportSubmissionFormProps {
 
 const REPORT_TYPES: Array<{ value: ReportType; label: string }> = [
   { value: 'WEEKLY', label: 'Weekly Internship Report' },
-  { value: 'INTERIM', label: 'Interim Report' },
   { value: 'FINAL', label: 'Final Internship Report' },
 ];
 
@@ -82,8 +80,6 @@ export function ReportSubmissionForm({
     if (nextType === 'WEEKLY') {
       const parsedWeek = Number(weekNumber) || 1;
       setTitle(`Week ${parsedWeek} Internship Report`);
-    } else if (nextType === 'INTERIM') {
-      setTitle('Interim Internship Progress Report');
     } else {
       setTitle('Final Internship Report');
     }
@@ -188,14 +184,14 @@ export function ReportSubmissionForm({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="text-lg">Submit Internship Report</CardTitle>
-            <CardDescription>
-              Submit your Weekly, Interim, or Final internship report in PDF, PNG,
-              or JPG/JPEG format (max 10 MB).
-            </CardDescription>
           </div>
           <div className="flex flex-col items-end gap-1.5">
             <Badge variant={canSubmit ? 'success' : 'warning'}>
-              {canSubmit ? 'Placement Active' : 'Active Placement Required'}
+              {canSubmit
+                ? 'Ready to Submit'
+                : !context?.placementId
+                  ? 'Active Placement Required'
+                  : 'Mentor & Supervisor Required'}
             </Badge>
             {!canSubmit && (
               <Link href="/student/placement">
@@ -234,12 +230,6 @@ export function ReportSubmissionForm({
                   <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
                     Weekly Internship Report Template
                   </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Debre Birhan University · Department of{' '}
-                    {context?.department === 'SE'
-                      ? 'Software Engineering'
-                      : context?.department ?? 'Software Engineering'}
-                  </p>
                 </div>
                 <Button
                   type="button"
@@ -373,7 +363,7 @@ export function ReportSubmissionForm({
             label="Upload Report Document"
             maxSizeMb={10}
             uploadedFile={uploadedFile}
-            disabled={!canSubmit || isSubmitting}
+            disabled={isSubmitting}
             onUploaded={setUploadedFile}
             onUploadFile={onUploadFile}
           />
