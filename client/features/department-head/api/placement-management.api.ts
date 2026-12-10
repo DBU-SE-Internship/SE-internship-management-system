@@ -114,6 +114,16 @@ export async function deletePlacementRun(runId: string): Promise<{ id: string }>
   return response.data;
 }
 
+export async function reverseFinalizedPlacementRun(
+  runId: string
+): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}/reverse-finalization`,
+    { method: 'POST' }
+  );
+  return response.data;
+}
+
 export async function generatePlacementRun(
   runId: string
 ): Promise<PlacementRun> {

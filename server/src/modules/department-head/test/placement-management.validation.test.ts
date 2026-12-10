@@ -7,11 +7,13 @@ import {
   updatePlacementRunStatusSchema,
 } from '../validations/placement-management.validation';
 import {
-  canDeleteRejectedPlacementRun,
+  canDeletePlacementRun,
   canReviewPlacementRun,
   canUpdatePlacementRunStatus,
 } from '../services/placement-run-lifecycle';
 import { addCalendarMonths } from '../services/placement-runs.service';
+import { getManualPlacementDates } from '../services/student-placement-adjustments.service';
+import { applicationIdForFinalizedPlacement } from '../services/placement-run-reversal';
 
 describe('placement run validation', () => {
   it('calculates the automatic four-month placement end date without month overflow', () => {
@@ -23,6 +25,37 @@ describe('placement run validation', () => {
       '2028-02-29T12:00:00.000Z'
     );
     assert.equal(startDate.toISOString(), originalStartDate);
+  });
+
+  it('uses the four-month period for a first manual placement and preserves existing dates on reassignment', () => {
+    const assignedAt = new Date('2027-10-31T12:00:00.000Z');
+    const initialDates = getManualPlacementDates(null, assignedAt);
+    assert.equal(initialDates.startDate.toISOString(), assignedAt.toISOString());
+    assert.equal(
+      initialDates.endDate.toISOString(),
+      '2028-02-29T12:00:00.000Z'
+    );
+
+    const previousDates = {
+      startDate: new Date('2027-02-01T00:00:00.000Z'),
+      endDate: new Date('2027-06-01T00:00:00.000Z'),
+    };
+    assert.deepEqual(
+      getManualPlacementDates(previousDates, assignedAt),
+      previousDates
+    );
+  });
+
+  it('does not reuse a unique application link when a historical placement already owns it', () => {
+    const history = new Set(['application-1']);
+    assert.equal(
+      applicationIdForFinalizedPlacement('application-1', history),
+      null
+    );
+    assert.equal(
+      applicationIdForFinalizedPlacement('application-2', history),
+      'application-2'
+    );
   });
 
   it('accepts a single four-digit calendar year and rejects academic-year ranges', () => {
@@ -80,17 +113,10 @@ describe('placement run validation', () => {
     assert.equal(canUpdatePlacementRunStatus('COMPLETED', 'RUNNING'), false);
     assert.equal(canReviewPlacementRun('COMPLETED', 'PENDING'), true);
     assert.equal(canReviewPlacementRun('RUNNING', 'PENDING'), false);
-    assert.equal(
-      canDeleteRejectedPlacementRun('COMPLETED', 'REJECTED', null),
-      true
-    );
-    assert.equal(
-      canDeleteRejectedPlacementRun('COMPLETED', 'PENDING', null),
-      false
-    );
-    assert.equal(
-      canDeleteRejectedPlacementRun('FINALIZED', 'REJECTED', new Date()),
-      false
-    );
+    assert.equal(canDeletePlacementRun('PENDING'), true);
+    assert.equal(canDeletePlacementRun('RUNNING'), true);
+    assert.equal(canDeletePlacementRun('COMPLETED'), true);
+    assert.equal(canDeletePlacementRun('FAILED'), true);
+    assert.equal(canDeletePlacementRun('FINALIZED'), false);
   });
 });

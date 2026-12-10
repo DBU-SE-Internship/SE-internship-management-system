@@ -20,10 +20,17 @@ import {
   type PlacementMatchingStoredResult,
 } from './placement-matching.validation';
 import {
-  canDeleteRejectedPlacementRun,
+  canDeletePlacementRun,
   canReviewPlacementRun,
   canUpdatePlacementRunStatus,
 } from './placement-run-lifecycle';
+import {
+  buildPlacementRunReversalPlan,
+  applicationIdForFinalizedPlacement,
+  parseFinalizedResults,
+  type ReversalApplicationLink,
+  type ReversalPlacementRecord,
+} from './placement-run-reversal';
 
 type TxClient = Prisma.TransactionClient;
 
@@ -292,15 +299,11 @@ export async function getPlacementRun(runId: string): Promise<PlacementRunDTO> {
   return mapPlacementRun(run);
 }
 
-export async function deleteRejectedPlacementRun(
-  runId: string
-): Promise<{ id: string }> {
+export async function deletePlacementRun(runId: string): Promise<{ id: string }> {
   const deleted = await prisma.placementRun.deleteMany({
     where: {
       id: runId,
-      status: 'COMPLETED',
-      reviewStatus: 'REJECTED',
-      finalizedAt: null,
+      status: { not: 'FINALIZED' },
     },
   });
   if (deleted.count === 1) {
@@ -309,20 +312,14 @@ export async function deleteRejectedPlacementRun(
 
   const run = await prisma.placementRun.findUnique({
     where: { id: runId },
-    select: { status: true, reviewStatus: true, finalizedAt: true },
+    select: { status: true },
   });
   if (!run) {
     throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
   }
-  if (
-    !canDeleteRejectedPlacementRun(
-      run.status,
-      run.reviewStatus,
-      run.finalizedAt
-    )
-  ) {
+  if (!canDeletePlacementRun(run.status)) {
     throw new AppError(
-      'Only rejected, unfinalized placement runs can be deleted.',
+      'Finalized placement runs cannot be deleted. Reverse finalization first.',
       409,
       'CONFLICT'
     );
@@ -332,6 +329,229 @@ export async function deleteRejectedPlacementRun(
     409,
     'CONFLICT'
   );
+}
+
+export async function reverseFinalizedPlacementRun(
+  runId: string,
+  reversedById: string
+): Promise<PlacementRunDTO> {
+  try {
+    return await prisma.$transaction(
+      async (transaction) => {
+        const run = await transaction.placementRun.findUnique({
+          where: { id: runId },
+        });
+        if (!run) {
+          throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
+        }
+        if (
+          run.status !== 'FINALIZED' ||
+          run.reviewStatus !== 'APPROVED' ||
+          !run.finalizedAt ||
+          !run.finalizedById
+        ) {
+          throw new AppError(
+            'Only a finalized, approved placement run can be reversed.',
+            409,
+            'CONFLICT'
+          );
+        }
+
+        const finalizedResults = parseFinalizedResults(run.finalizedResults);
+        const placementIds = finalizedResults.placements.map(
+          (placement) => placement.placementId
+        );
+        if (placementIds.length > 0) {
+          const lockedPlacements = await transaction.$queryRaw<
+            Array<{ id: string }>
+          >(
+            Prisma.sql`
+              SELECT "id"
+              FROM "placements"
+              WHERE "id" IN (${Prisma.join(placementIds)})
+              ORDER BY "id"
+              FOR UPDATE
+            `
+          );
+          if (lockedPlacements.length !== placementIds.length) {
+            throw new AppError(
+              'One or more placements created by this run are missing; the run cannot be reversed safely.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+
+        const placementRecords: ReversalPlacementRecord[] =
+          await transaction.placement.findMany({
+            where: { id: { in: placementIds } },
+            select: {
+              id: true,
+              studentId: true,
+              companyId: true,
+              capacityId: true,
+              applicationId: true,
+              academicYear: true,
+              startDate: true,
+              endDate: true,
+              status: true,
+              assignedById: true,
+            },
+          });
+        const applicationIds = finalizedResults.placements.map(
+          (placement) => placement.applicationId
+        );
+        const applicationLinks: ReversalApplicationLink[] =
+          applicationIds.length > 0
+            ? await transaction.placement.findMany({
+                where: { applicationId: { in: applicationIds } },
+                  select: { id: true, studentId: true, applicationId: true },
+              })
+            : [];
+        const plan = buildPlacementRunReversalPlan(
+          run,
+          finalizedResults,
+          placementRecords,
+          applicationLinks
+        );
+
+        const capacityIds = [...plan.capacitySlotsToRestore.keys()].sort();
+        if (capacityIds.length > 0) {
+          const lockedCapacities = await transaction.$queryRaw<
+            Array<{ id: string }>
+          >(
+            Prisma.sql`
+              SELECT "id"
+              FROM "company_capacities"
+              WHERE "id" IN (${Prisma.join(capacityIds)})
+              ORDER BY "id"
+              FOR UPDATE
+            `
+          );
+          if (lockedCapacities.length !== capacityIds.length) {
+            throw new AppError(
+              'An internship capacity for this run is missing; the run cannot be reversed safely.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+
+        const capacities = await transaction.companyCapacity.findMany({
+          where: { id: { in: capacityIds } },
+          select: { id: true, totalSlots: true, remainingSlots: true },
+        });
+        const capacityById = new Map(
+          capacities.map((capacity) => [capacity.id, capacity])
+        );
+        for (const [capacityId, slotsToRestore] of plan.capacitySlotsToRestore) {
+          const capacity = capacityById.get(capacityId);
+          if (
+            !capacity ||
+            capacity.remainingSlots < 0 ||
+            capacity.remainingSlots + slotsToRestore > capacity.totalSlots
+          ) {
+            throw new AppError(
+              'Internship capacity no longer has room to restore this run safely.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+
+        if (plan.placementIdsToTerminate.length > 0) {
+          const terminated = await transaction.placement.updateMany({
+            where: {
+              id: { in: plan.placementIdsToTerminate },
+              status: { in: ['ASSIGNED', 'ACTIVE'] },
+            },
+            data: { status: 'TERMINATED' },
+          });
+          if (terminated.count !== plan.placementIdsToTerminate.length) {
+            throw new AppError(
+              'A placement changed while finalization was being reversed. Reload and retry.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+
+        for (const [capacityId, slotsToRestore] of plan.capacitySlotsToRestore) {
+          const capacity = capacityById.get(capacityId);
+          if (!capacity) {
+            throw new AppError(
+              'An internship capacity for this run is missing; the run cannot be reversed safely.',
+              409,
+              'CONFLICT'
+            );
+          }
+          const restored = await transaction.companyCapacity.updateMany({
+            where: {
+              id: capacityId,
+              remainingSlots: {
+                lte: capacity.totalSlots - slotsToRestore,
+              },
+            },
+            data: { remainingSlots: { increment: slotsToRestore } },
+          });
+          if (restored.count !== 1) {
+            throw new AppError(
+              'Internship capacity changed while finalization was being reversed. Reload and retry.',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+
+        const reversedAt = new Date();
+        const reversalNote = `Finalization reversed at ${reversedAt.toISOString()}.`;
+        const reviewNote = run.reviewNote
+          ? `${run.reviewNote}\n\n${reversalNote}`
+          : reversalNote;
+        const updated = await transaction.placementRun.updateMany({
+          where: {
+            id: runId,
+            status: 'FINALIZED',
+            reviewStatus: 'APPROVED',
+            finalizedAt: run.finalizedAt,
+          },
+          data: {
+            status: 'COMPLETED',
+            reviewStatus: 'REJECTED',
+            reviewedById: reversedById,
+            reviewedAt: reversedAt,
+            reviewNote,
+          },
+        });
+        if (updated.count !== 1) {
+          throw new AppError(
+            'The placement run changed while finalization was being reversed. Reload and retry.',
+            409,
+            'CONFLICT'
+          );
+        }
+
+        const reversedRun = await transaction.placementRun.findUnique({
+          where: { id: runId },
+          include: placementRunInclude,
+        });
+        if (!reversedRun) {
+          throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
+        }
+        return mapPlacementRun(reversedRun);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+  } catch (error) {
+    if (isConcurrencyConflict(error)) {
+      throw new AppError(
+        'The placement run or its capacities changed concurrently. Reload and retry.',
+        409,
+        'CONFLICT'
+      );
+    }
+    throw error;
+  }
 }
 
 export async function createPlacementRun(
@@ -517,9 +737,9 @@ async function approveAndAllocatePlacementRun(
             'INTERNAL_SERVER_ERROR'
           );
         }
-        if (allocatedApplications.length > 0) {
-          const previouslyPlacedApplications =
-            await transaction.placement.findMany({
+        const previouslyPlacedApplications =
+          allocatedApplications.length > 0
+            ? await transaction.placement.findMany({
               where: {
                 applicationId: {
                   in: allocatedApplications.map(
@@ -528,15 +748,15 @@ async function approveAndAllocatePlacementRun(
                 },
               },
               select: { applicationId: true },
-            });
-          if (previouslyPlacedApplications.length > 0) {
-            throw new AppError(
-              'One or more allocated applications already have a placement record, including a terminated placement.',
-              409,
-              'CONFLICT'
-            );
-          }
-        }
+            })
+            : [];
+        const applicationsWithPlacementHistory = new Set(
+          previouslyPlacedApplications
+            .map((placement) => placement.applicationId)
+            .filter((applicationId): applicationId is string =>
+              Boolean(applicationId)
+            )
+        );
 
         const currentInput = await loadPlacementMatchingInput(
           runId,
@@ -601,7 +821,7 @@ async function approveAndAllocatePlacementRun(
             )
           ) {
             throw new AppError(
-              'One or more students already have a non-terminated placement for this academic year.',
+              'One or more students now have an active placement or a non-terminated placement in this academic year.',
               409,
               'CONFLICT'
             );
@@ -766,7 +986,10 @@ async function approveAndAllocatePlacementRun(
               capacityId,
               mentorId: mentorByStudentId.get(application.student.userId) ?? null,
               supervisorId: null,
-              applicationId: application.applicationId,
+              applicationId: applicationIdForFinalizedPlacement(
+                application.applicationId,
+                applicationsWithPlacementHistory
+              ),
               academicYear: run.academicYear,
               startDate: approvedAt,
               endDate: placementEndDate,

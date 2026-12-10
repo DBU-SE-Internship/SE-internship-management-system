@@ -17,6 +17,7 @@ import {
   fetchPlacementRun,
   fetchPlacementRuns,
   generatePlacementRun,
+  reverseFinalizedPlacementRun,
   reviewPlacementRun,
 } from '../api/placement-management.api';
 import { PlacementApplicationsPanel } from './PlacementApplicationsPanel';
@@ -649,11 +650,11 @@ export function PlacementManagementPage() {
     setDetailReloadKey((current) => current + 1);
   }
 
-  async function onDeleteRejectedRun(run: PlacementRunSummary) {
-    if (run.reviewStatus !== 'REJECTED') return;
+  async function onDeleteRun(run: PlacementRunSummary) {
+    if (run.status === 'FINALIZED') return;
     if (
       !window.confirm(
-        `Permanently delete the rejected placement run for ${run.academicYear}? This cannot be undone.`
+        `Permanently delete the ${run.academicYear} placement run? This cannot be undone.`
       )
     ) {
       return;
@@ -665,7 +666,33 @@ export function PlacementManagementPage() {
     try {
       await deletePlacementRun(run.id);
       if (selectedRunId === run.id) setSelectedRunId('');
-      setMutationMessage(`Rejected placement run for ${run.academicYear} deleted.`);
+      setMutationMessage(`Placement run for ${run.academicYear} deleted.`);
+      reloadAfterMutation();
+    } catch (error: unknown) {
+      setMutationError(getErrorMessage(error));
+    } finally {
+      setActiveAction(null);
+    }
+  }
+
+  async function onReverseFinalization(run: PlacementRunSummary) {
+    if (run.status !== 'FINALIZED') return;
+    if (
+      !window.confirm(
+        `Reverse finalization for the ${run.academicYear} placement run? Its active placements will be terminated and their capacity restored. Placement history will be preserved.`
+      )
+    ) {
+      return;
+    }
+
+    setMutationError(null);
+    setMutationMessage(null);
+    setActiveAction(run.id);
+    try {
+      await reverseFinalizedPlacementRun(run.id);
+      setMutationMessage(
+        `Finalization for ${run.academicYear} was reversed. Placement history was preserved.`
+      );
       reloadAfterMutation();
     } catch (error: unknown) {
       setMutationError(getErrorMessage(error));
@@ -917,14 +944,23 @@ export function PlacementManagementPage() {
                             >
                               View run
                             </Button>
-                            {run.reviewStatus === 'REJECTED' && (
+                            {run.status === 'FINALIZED' ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                isLoading={activeAction === run.id}
+                                onClick={() => void onReverseFinalization(run)}
+                              >
+                                Reverse finalization
+                              </Button>
+                            ) : (
                               <Button
                                 size="sm"
                                 variant="destructive"
                                 isLoading={activeAction === run.id}
-                                onClick={() => void onDeleteRejectedRun(run)}
+                                onClick={() => void onDeleteRun(run)}
                               >
-                                Delete rejected run
+                                Delete run
                               </Button>
                             )}
                           </div>

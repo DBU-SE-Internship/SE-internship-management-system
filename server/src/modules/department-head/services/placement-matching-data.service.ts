@@ -175,6 +175,10 @@ export async function loadPlacementMatchingInput(
         },
       }),
     ]);
+    const activePlacements = await client.placement.findMany({
+      where: { status: { in: ['ASSIGNED', 'ACTIVE'] } },
+      select: { studentId: true },
+    });
 
     const opportunities: PlacementMatchingOpportunityInput[] = capacities.map(
       (capacity) => ({
@@ -215,9 +219,10 @@ export async function loadPlacementMatchingInput(
       quotaOpportunitiesByCompany.set(capacity.companyId, capacityIds);
     }
 
-    const existingPlacementStudentIds = new Set(
-      placements.map((placement) => placement.studentId)
-    );
+    const existingPlacementStudentIds = new Set([
+      ...placements.map((placement) => placement.studentId),
+      ...activePlacements.map((placement) => placement.studentId),
+    ]);
     for (const placement of placements) {
       if (!placement.applicationId) {
         const potentiallyAffectedCapacities =

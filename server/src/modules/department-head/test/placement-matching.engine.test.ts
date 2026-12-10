@@ -350,6 +350,30 @@ describe('placement matching engine', () => {
     assert.equal(resultFor(fullCapacity, 'application-full').allocation.selected, false);
   });
 
+  it('allocates a previously placed student again when no current placement blocks eligibility', () => {
+    const result = generatePlacementMatching(
+      matchingInput(
+        [
+          application(
+            'application-terminated-history',
+            student('student-terminated-history'),
+            'capacity-terminated-history'
+          ),
+        ],
+        [opportunity('capacity-terminated-history')]
+      )
+    );
+
+    assert.equal(
+      resultFor(result, 'application-terminated-history').eligibility.status,
+      'ELIGIBLE'
+    );
+    assert.equal(
+      resultFor(result, 'application-terminated-history').allocation.status,
+      'ALLOCATED'
+    );
+  });
+
   it('holds lower preferences when a higher preference needs manual review', () => {
     const result = generatePlacementMatching(
       matchingInput(

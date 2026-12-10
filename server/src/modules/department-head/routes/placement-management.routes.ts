@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
 import {
   createPlacementRunHandler,
-  deleteRejectedPlacementRunHandler,
+  deletePlacementRunHandler,
   getPlacementApplicationHandler,
   getPlacementApplicationSummaryHandler,
   getPlacementHandler,
@@ -17,6 +17,7 @@ import {
   listPlacementStudentsHandler,
   listPlacementsHandler,
   reviewPlacementRunHandler,
+  reverseFinalizedPlacementRunHandler,
   updatePlacementRunStatusHandler,
 } from '../controllers/placement-management.controller';
 import {
@@ -113,7 +114,12 @@ placementManagementRoutes.get(
 placementManagementRoutes.delete(
   '/runs/:runId',
   validate({ params: placementRunIdParamSchema }),
-  deleteRejectedPlacementRunHandler
+  deletePlacementRunHandler
+);
+placementManagementRoutes.post(
+  '/runs/:runId/reverse-finalization',
+  validate({ params: placementRunIdParamSchema }),
+  reverseFinalizedPlacementRunHandler
 );
 placementManagementRoutes.post(
   '/runs/:runId/match',

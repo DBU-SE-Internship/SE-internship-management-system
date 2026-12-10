@@ -217,7 +217,7 @@ function evaluateApplication(
 
   if (existingPlacementStudentIds.has(input.student.userId)) {
     markIneligible(
-      'The student already has a non-terminated placement in this academic year.'
+      'The student already has an active placement or a non-terminated placement in this academic year.'
     );
   }
 

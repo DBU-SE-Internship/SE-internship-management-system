@@ -14,10 +14,11 @@ import {
 } from '../services/placement-data.service';
 import {
   createPlacementRun,
-  deleteRejectedPlacementRun,
+  deletePlacementRun,
   generatePlacementRun,
   getPlacementRun,
   listPlacementRuns,
+  reverseFinalizedPlacementRun,
   reviewPlacementRun,
   updatePlacementRunStatus,
 } from '../services/placement-runs.service';
@@ -220,15 +221,29 @@ export async function getPlacementRunHandler(
   }
 }
 
-export async function deleteRejectedPlacementRunHandler(
+export async function deletePlacementRunHandler(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
     const { runId } = placementRunIdParamSchema.parse(req.params);
-    const result = await deleteRejectedPlacementRun(runId);
-    ApiResponse.success(res, result, 'Rejected placement run deleted.');
+    const result = await deletePlacementRun(runId);
+    ApiResponse.success(res, result, 'Placement run deleted.');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function reverseFinalizedPlacementRunHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { runId } = placementRunIdParamSchema.parse(req.params);
+    const run = await reverseFinalizedPlacementRun(runId, req.user!.id);
+    ApiResponse.success(res, run, 'Placement run finalization reversed.');
   } catch (error) {
     next(error);
   }
