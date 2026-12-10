@@ -1,12 +1,10 @@
 import path from 'node:path';
 import { AppError } from '../../../shared/utils/AppError';
 
-export const MAX_STUDENT_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
-export const MAX_APPEAL_EVIDENCE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_STUDENT_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_APPEAL_EVIDENCE_BYTES = MAX_STUDENT_DOCUMENT_BYTES;
 
 export const PDF_MIME = 'application/pdf';
-export const DOCX_MIME =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const PNG_MIME = 'image/png';
 export const JPEG_MIME = 'image/jpeg';
 
@@ -15,15 +13,7 @@ export interface AllowedDocumentPolicy {
   description: string;
 }
 
-export const REPORT_DOCUMENT_POLICY: AllowedDocumentPolicy = {
-  extensions: {
-    '.pdf': [PDF_MIME],
-    '.docx': [DOCX_MIME],
-  },
-  description: 'PDF (.pdf) and Word (.docx)',
-};
-
-export const APPEAL_EVIDENCE_DOCUMENT_POLICY: AllowedDocumentPolicy = {
+export const STUDENT_DOCUMENT_POLICY: AllowedDocumentPolicy = {
   extensions: {
     '.pdf': [PDF_MIME],
     '.png': [PNG_MIME],
@@ -33,13 +23,16 @@ export const APPEAL_EVIDENCE_DOCUMENT_POLICY: AllowedDocumentPolicy = {
   description: 'PDF (.pdf), PNG (.png), and JPEG (.jpg, .jpeg)',
 };
 
+export const APPEAL_EVIDENCE_DOCUMENT_POLICY: AllowedDocumentPolicy =
+  STUDENT_DOCUMENT_POLICY;
+
 export function resolveValidatedDocumentMetadata(
   rawFileName: string,
   contentTypeHeader: string,
   contentLength: number,
   label = 'document',
   maxBytes = MAX_STUDENT_DOCUMENT_BYTES,
-  policy: AllowedDocumentPolicy = REPORT_DOCUMENT_POLICY
+  policy: AllowedDocumentPolicy = STUDENT_DOCUMENT_POLICY
 ): {
   originalName: string;
   mimeType: string;
