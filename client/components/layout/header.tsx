@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
 import { signOut, useSession } from '@/lib/auth-client';
 import {
@@ -15,6 +16,12 @@ import {
   markStudentNotificationRead,
 } from '@/features/student/api/student.api';
 import { STUDENT_NOTIFICATIONS_UPDATED_EVENT } from '@/features/student/hooks/useStudentNotifications';
+import {
+  fetchSupervisorNotifications,
+  getSupervisorNotificationsStreamUrl,
+  markAllSupervisorNotificationsRead,
+  markSupervisorNotificationRead,
+} from '@/features/supervisor/api/supervisor.api';
 
 interface HeaderBellItem {
   id: string;
@@ -39,6 +46,7 @@ interface HeaderProps {
 }
 
 export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
+  const pathname = usePathname();
   const { data: session } = useSession();
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -55,7 +63,10 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     | undefined;
 
   const activeRole = user?.role;
-  const hasBellDrawer = activeRole === 'MENTOR' || activeRole === 'STUDENT';
+  const hasBellDrawer =
+    activeRole === 'MENTOR' ||
+    activeRole === 'STUDENT' ||
+    activeRole === 'SUPERVISOR';
 
   useEffect(() => {
     let active = true;
@@ -73,6 +84,21 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
           if (!active) return;
           setBellNotifications(data.items.slice(0, 5));
           setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'SUPERVISOR') {
+          const data = await fetchSupervisorNotifications({
+            unreadOnly: false,
+          });
+          if (!active) return;
+          setBellNotifications(
+            data.items.slice(0, 7).map((item) => ({
+              id: item.id,
+              title: item.title,
+              message: item.message,
+              actionHref: item.actionUrl,
+              isRead: item.isRead,
+            }))
+          );
+          setUnreadCount(data.unreadCount);
         }
       } catch {
         // Ignore transient bell fetch errors
@@ -83,22 +109,44 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     return () => {
       active = false;
     };
-  }, [activeRole, bellRefreshNonce]);
+  }, [activeRole, bellRefreshNonce, pathname]);
 
   useEffect(() => {
     const handleSync = () => {
       setBellRefreshNonce((prev) => prev + 1);
     };
+
     window.addEventListener(STUDENT_NOTIFICATIONS_UPDATED_EVENT, handleSync);
+    window.addEventListener('supervisor:notifications-updated', handleSync);
     window.addEventListener('focus', handleSync);
+
+    let source: EventSource | null = null;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
+
+    if (activeRole === 'SUPERVISOR') {
+      source = new EventSource(getSupervisorNotificationsStreamUrl(), {
+        withCredentials: true,
+      });
+      source.addEventListener('notification:new', handleSync as EventListener);
+      pollInterval = setInterval(handleSync, 20_000);
+    }
+
     return () => {
       window.removeEventListener(
         STUDENT_NOTIFICATIONS_UPDATED_EVENT,
         handleSync
       );
+      window.removeEventListener(
+        'supervisor:notifications-updated',
+        handleSync
+      );
       window.removeEventListener('focus', handleSync);
+      source?.close();
+      if (pollInterval) {
+        clearInterval(pollInterval);
+      }
     };
-  }, []);
+  }, [activeRole]);
 
   useEffect(() => {
     function onOutsideClick(e: MouseEvent) {
@@ -124,6 +172,12 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   }
 
   const initial = user.name?.charAt(0)?.toUpperCase() ?? 'U';
+  const notificationsPageHref =
+    activeRole === 'STUDENT'
+      ? '/student/notifications'
+      : activeRole === 'SUPERVISOR'
+        ? '/supervisor/notifications'
+        : '/mentor/notifications';
 
   return (
     /* Same bg-primary as the sidebar and landing page header */
@@ -197,6 +251,8 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                         window.dispatchEvent(
                           new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
                         );
+                      } else if (user.role === 'SUPERVISOR') {
+                        await markAllSupervisorNotificationsRead();
                       }
                       setUnreadCount(0);
                       setBellNotifications((prev) =>
@@ -233,6 +289,8 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                                 )
                               );
                             });
+                          } else if (user.role === 'SUPERVISOR') {
+                            void markSupervisorNotificationRead(item.id);
                           }
                           setUnreadCount((c) => Math.max(0, c - 1));
                           setBellNotifications((prev) =>
@@ -263,11 +321,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               </div>
 
               <Link
-                href={
-                  user.role === 'STUDENT'
-                    ? '/student/notifications'
-                    : '/mentor/notifications'
-                }
+                href={notificationsPageHref}
                 onClick={() => setNotificationsOpen(false)}
                 className="block border-t border-border bg-muted/30 px-4 py-2 text-center text-xs font-semibold text-primary hover:bg-muted/60"
               >

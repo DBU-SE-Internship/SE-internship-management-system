@@ -111,6 +111,7 @@ export function useSupervisorNotifications() {
       if (unreadOnly) {
         setItems((prev) => prev.filter((item) => item.id !== notificationId));
       }
+      window.dispatchEvent(new Event('supervisor:notifications-updated'));
     },
     [unreadOnly]
   );
@@ -121,6 +122,7 @@ export function useSupervisorNotifications() {
     setItems((prev) =>
       unreadOnly ? [] : prev.map((item) => ({ ...item, isRead: true }))
     );
+    window.dispatchEvent(new Event('supervisor:notifications-updated'));
   }, [unreadOnly]);
 
   return {
