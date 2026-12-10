@@ -56,11 +56,6 @@ export function StudentReportsView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Internship Reports &amp; Feedback
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Submit Weekly, Interim, and Final internship reports, track
-              versions, and review Academic Mentor and Industry Supervisor
-              feedback across tasks, reports, visits, and evaluations.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
