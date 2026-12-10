@@ -71,6 +71,7 @@ async function syncStudentNotificationsFromEvents(
 ): Promise<void> {
   const [
     existingKeys,
+    dismissedKeys,
     applications,
     placements,
     mentorAssignments,
@@ -88,6 +89,10 @@ async function syncStudentNotificationsFromEvents(
         entityType: { not: null },
         entityId: { not: null },
       },
+      select: { entityType: true, entityId: true },
+    }),
+    prisma.studentDismissedNotification.findMany({
+      where: { recipientId: studentId },
       select: { entityType: true, entityId: true },
     }),
     prisma.internshipApplication.findMany({
@@ -221,9 +226,10 @@ async function syncStudentNotificationsFromEvents(
     }),
   ]);
 
-  const seen = new Set(
-    existingKeys.map((item) => `${item.entityType}::${item.entityId}`)
-  );
+  const seen = new Set([
+    ...existingKeys.map((item) => `${item.entityType}::${item.entityId}`),
+    ...dismissedKeys.map((item) => `${item.entityType}::${item.entityId}`),
+  ]);
   const candidates: PendingNotificationInsert[] = [];
 
   const enqueue = (item: Omit<PendingNotificationInsert, 'recipientId'>) => {
@@ -520,5 +526,119 @@ export async function markAllStudentNotificationsAsRead(
   return {
     updatedCount: result.count,
     unreadCount: 0,
+  };
+}
+
+export async function clearStudentNotification(
+  studentId: string,
+  notificationId: string
+): Promise<{
+  deletedId: string;
+  unreadCount: number;
+  totalCount: number;
+}> {
+  const existing = await prisma.notification.findUnique({
+    where: { id: notificationId },
+  });
+
+  if (!existing) {
+    throw new AppError('Notification not found.', 404, 'NOT_FOUND');
+  }
+
+  if (existing.recipientId !== studentId) {
+    throw new AppError(
+      'You are not authorized to access or delete another user’s notification.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (existing.entityType && existing.entityId) {
+      await tx.studentDismissedNotification.upsert({
+        where: {
+          recipientId_entityType_entityId: {
+            recipientId: studentId,
+            entityType: existing.entityType,
+            entityId: existing.entityId,
+          },
+        },
+        update: { dismissedAt: new Date() },
+        create: {
+          recipientId: studentId,
+          entityType: existing.entityType,
+          entityId: existing.entityId,
+        },
+      });
+    }
+
+    await tx.notification.delete({
+      where: { id: existing.id },
+    });
+  });
+
+  const [unreadCount, totalCount] = await Promise.all([
+    prisma.notification.count({
+      where: { recipientId: studentId, isRead: false },
+    }),
+    prisma.notification.count({
+      where: { recipientId: studentId },
+    }),
+  ]);
+
+  return {
+    deletedId: existing.id,
+    unreadCount,
+    totalCount,
+  };
+}
+
+export async function clearAllStudentNotifications(
+  studentId: string
+): Promise<{
+  deletedCount: number;
+  unreadCount: number;
+  totalCount: number;
+}> {
+  await syncStudentNotificationsFromEvents(studentId);
+
+  const deletedCount = await prisma.$transaction(async (tx) => {
+    const existingRows = await tx.notification.findMany({
+      where: {
+        recipientId: studentId,
+        entityType: { not: null },
+        entityId: { not: null },
+      },
+      select: { entityType: true, entityId: true },
+    });
+
+    const dismissalData = existingRows
+      .filter(
+        (row): row is { entityType: string; entityId: string } =>
+          Boolean(row.entityType && row.entityId)
+      )
+      .map((row) => ({
+        recipientId: studentId,
+        entityType: row.entityType,
+        entityId: row.entityId,
+      }));
+
+    if (dismissalData.length > 0) {
+      await tx.studentDismissedNotification.createMany({
+        data: dismissalData,
+        skipDuplicates: true,
+      });
+    }
+
+    const result = await tx.notification.deleteMany({
+      where: { recipientId: studentId },
+    });
+    return result.count;
+  });
+
+  return {
+    deletedCount,
+    unreadCount: 0,
+    totalCount: 0,
   };
 }
