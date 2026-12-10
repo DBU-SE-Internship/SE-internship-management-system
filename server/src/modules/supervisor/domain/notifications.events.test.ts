@@ -16,10 +16,21 @@ const SAMPLE_SOURCES: RawNotificationEventInput[] = [
     category: 'TASK',
     title: 'New Task Submission',
     message: 'Student submitted Backend Task',
-    actionUrl: '/supervisor/tasks/tsk-1',
+    actionUrl: '/supervisor/submissions/tsk-1',
     entityId: 'tsk-1',
     studentId: 'stu-1',
     createdAt: '2026-12-07T08:00:00.000Z',
+  },
+  {
+    id: 'placement-assigned:plc-1',
+    type: 'STUDENT_ASSIGNED',
+    category: 'STUDENT',
+    title: 'New Student Assigned',
+    message: 'Abebe Bikila was assigned to your supervision.',
+    actionUrl: '/supervisor/students/stu-1',
+    entityId: 'plc-1',
+    studentId: 'stu-1',
+    createdAt: '2026-12-07T11:00:00.000Z',
   },
   {
     id: 'visit:1:SCHEDULED:1',
@@ -56,12 +67,22 @@ test('composeNotificationsFeed sorts chronologically, merges read state, and fil
     { unreadOnly: false }
   );
 
-  assert.equal(full.totalCount, 3);
-  assert.equal(full.unreadCount, 1);
-  assert.equal(full.items[0]?.id, 'visit:1:SCHEDULED:1');
+  assert.equal(full.totalCount, 4);
+  assert.equal(full.unreadCount, 2);
+  assert.equal(full.items[0]?.id, 'placement-assigned:plc-1');
   assert.equal(full.items[0]?.isRead, false);
-  assert.equal(full.items[1]?.isRead, true);
+  assert.equal(full.items[1]?.id, 'visit:1:SCHEDULED:1');
+  assert.equal(full.items[1]?.isRead, false);
   assert.equal(full.items[2]?.isRead, true);
+  assert.equal(full.items[3]?.isRead, true);
+
+  const onlyStudents = composeNotificationsFeed(
+    SAMPLE_SOURCES,
+    { readIds: [], readAllBefore: null },
+    { category: 'STUDENT', unreadOnly: true }
+  );
+  assert.equal(onlyStudents.items.length, 1);
+  assert.equal(onlyStudents.items[0]?.actionUrl, '/supervisor/students/stu-1');
 
   const onlyVisits = composeNotificationsFeed(
     SAMPLE_SOURCES,
@@ -73,7 +94,7 @@ test('composeNotificationsFeed sorts chronologically, merges read state, and fil
 
   const clearedByCutoff = composeNotificationsFeed(
     SAMPLE_SOURCES,
-    { readIds: [], readAllBefore: '2026-12-07T10:00:00.000Z' },
+    { readIds: [], readAllBefore: '2026-12-07T11:00:00.000Z' },
     { unreadOnly: true }
   );
   assert.equal(clearedByCutoff.unreadCount, 0);
@@ -122,6 +143,13 @@ test('listNotificationsQuerySchema parses category and unreadOnly flags cleanly'
   });
   assert.equal(parsed.category, 'MESSAGE');
   assert.equal(parsed.unreadOnly, true);
+
+  const parsedStudent = listNotificationsQuerySchema.parse({
+    category: 'STUDENT',
+    unreadOnly: 'false',
+  });
+  assert.equal(parsedStudent.category, 'STUDENT');
+  assert.equal(parsedStudent.unreadOnly, false);
 
   assert.equal(
     listNotificationsQuerySchema.safeParse({ category: 'UNKNOWN' }).success,
