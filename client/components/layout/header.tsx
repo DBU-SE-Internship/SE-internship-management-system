@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Role } from '@/types/auth.types';
 import { signOut, useSession } from '@/lib/auth-client';
@@ -9,7 +9,20 @@ import {
   markAllMentorNotificationsRead,
   markMentorNotificationRead,
 } from '@/features/mentor/api/mentor.api';
-import type { MentorNotificationItem } from '@/features/mentor/types/mentor.types';
+import {
+  fetchStudentNotifications,
+  markAllStudentNotificationsRead,
+  markStudentNotificationRead,
+} from '@/features/student/api/student.api';
+import { STUDENT_NOTIFICATIONS_UPDATED_EVENT } from '@/features/student/hooks/useStudentNotifications';
+
+interface HeaderBellItem {
+  id: string;
+  title: string;
+  message: string;
+  actionHref: string;
+  isRead: boolean;
+}
 
 const ROLE_LABELS: Record<Role, string> = {
   DEPARTMENT_HEAD:   'Department Head',
@@ -29,10 +42,11 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   const { data: session } = useSession();
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [mentorNotifications, setMentorNotifications] = useState<
-    MentorNotificationItem[]
-  >([]);
+  const [bellNotifications, setBellNotifications] = useState<HeaderBellItem[]>(
+    []
+  );
   const [unreadCount, setUnreadCount] = useState(0);
+  const [bellRefreshNonce, setBellRefreshNonce] = useState(0);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -40,20 +54,51 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     | { name: string; role: Role; email?: string; portalType?: string }
     | undefined;
 
-  const loadMentorBell = useCallback(async () => {
-    if (user?.role !== 'MENTOR') return;
-    try {
-      const data = await fetchMentorNotifications();
-      setMentorNotifications(data.items.slice(0, 5));
-      setUnreadCount(data.unreadCount);
-    } catch {
-      // Ignore transient bell fetch errors
-    }
-  }, [user?.role]);
+  const activeRole = user?.role;
+  const hasBellDrawer = activeRole === 'MENTOR' || activeRole === 'STUDENT';
 
   useEffect(() => {
-    void loadMentorBell();
-  }, [loadMentorBell]);
+    let active = true;
+
+    async function fetchBellData() {
+      if (!activeRole) return;
+      try {
+        if (activeRole === 'MENTOR') {
+          const data = await fetchMentorNotifications();
+          if (!active) return;
+          setBellNotifications(data.items.slice(0, 5));
+          setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'STUDENT') {
+          const data = await fetchStudentNotifications({ limit: 5 });
+          if (!active) return;
+          setBellNotifications(data.items.slice(0, 5));
+          setUnreadCount(data.unreadCount);
+        }
+      } catch {
+        // Ignore transient bell fetch errors
+      }
+    }
+
+    void fetchBellData();
+    return () => {
+      active = false;
+    };
+  }, [activeRole, bellRefreshNonce]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      setBellRefreshNonce((prev) => prev + 1);
+    };
+    window.addEventListener(STUDENT_NOTIFICATIONS_UPDATED_EVENT, handleSync);
+    window.addEventListener('focus', handleSync);
+    return () => {
+      window.removeEventListener(
+        STUDENT_NOTIFICATIONS_UPDATED_EVENT,
+        handleSync
+      );
+      window.removeEventListener('focus', handleSync);
+    };
+  }, []);
 
   useEffect(() => {
     function onOutsideClick(e: MouseEvent) {
@@ -116,7 +161,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
             onClick={() => {
               const next = !notificationsOpen;
               setNotificationsOpen(next);
-              if (next) void loadMentorBell();
+              if (next) setBellRefreshNonce((prev) => prev + 1);
             }}
             className="relative rounded-md p-1.5 text-white/75 transition hover:bg-white/10 hover:text-white"
           >
@@ -124,7 +169,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
               <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
             </svg>
-            {user.role === 'MENTOR' ? (
+            {hasBellDrawer ? (
               unreadCount > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-bold text-secondary-foreground">
                   {unreadCount > 9 ? '9+' : unreadCount}
@@ -135,7 +180,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
             )}
           </button>
 
-          {notificationsOpen && user.role === 'MENTOR' && (
+          {notificationsOpen && hasBellDrawer && (
             <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg">
               <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -145,9 +190,16 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                   <button
                     type="button"
                     onClick={async () => {
-                      await markAllMentorNotificationsRead();
+                      if (user.role === 'MENTOR') {
+                        await markAllMentorNotificationsRead();
+                      } else if (user.role === 'STUDENT') {
+                        await markAllStudentNotificationsRead();
+                        window.dispatchEvent(
+                          new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+                        );
+                      }
                       setUnreadCount(0);
-                      setMentorNotifications((prev) =>
+                      setBellNotifications((prev) =>
                         prev.map((n) => ({ ...n, isRead: true }))
                       );
                     }}
@@ -159,21 +211,31 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               </div>
 
               <div className="max-h-80 divide-y divide-border/60 overflow-y-auto">
-                {mentorNotifications.length === 0 ? (
+                {bellNotifications.length === 0 ? (
                   <p className="p-4 text-center text-xs text-muted-foreground">
                     No notifications yet.
                   </p>
                 ) : (
-                  mentorNotifications.map((item) => (
+                  bellNotifications.map((item) => (
                     <Link
                       key={item.id}
                       href={item.actionHref}
                       onClick={() => {
                         setNotificationsOpen(false);
                         if (!item.isRead) {
-                          void markMentorNotificationRead(item.id);
+                          if (user.role === 'MENTOR') {
+                            void markMentorNotificationRead(item.id);
+                          } else if (user.role === 'STUDENT') {
+                            void markStudentNotificationRead(item.id).then(() => {
+                              window.dispatchEvent(
+                                new CustomEvent(
+                                  STUDENT_NOTIFICATIONS_UPDATED_EVENT
+                                )
+                              );
+                            });
+                          }
                           setUnreadCount((c) => Math.max(0, c - 1));
-                          setMentorNotifications((prev) =>
+                          setBellNotifications((prev) =>
                             prev.map((n) =>
                               n.id === item.id ? { ...n, isRead: true } : n
                             )
@@ -201,7 +263,11 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               </div>
 
               <Link
-                href="/mentor/notifications"
+                href={
+                  user.role === 'STUDENT'
+                    ? '/student/notifications'
+                    : '/mentor/notifications'
+                }
                 onClick={() => setNotificationsOpen(false)}
                 className="block border-t border-border bg-muted/30 px-4 py-2 text-center text-xs font-semibold text-primary hover:bg-muted/60"
               >
