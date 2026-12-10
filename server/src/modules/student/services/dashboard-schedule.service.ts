@@ -11,6 +11,10 @@ import type {
 } from '../types';
 import { evaluateStudentEligibility } from './company-application.service';
 import {
+  getStudentPublishedDepartmentalGrade,
+  listStudentFinalizedDefenseEvaluations,
+} from './grades.service';
+import {
   getMyPlacement,
   getStudentAssignedMentorDetails,
   getStudentPlacementRunStatus,
@@ -330,6 +334,8 @@ export async function getStudentDashboardSummary(
     workplaceTasks,
     reports,
     appeals,
+    finalizedEvaluations,
+    publishedDepartmentalGrade,
     defenseSchedules,
   ] = await Promise.all([
     evaluateStudentEligibility(user),
@@ -359,6 +365,8 @@ export async function getStudentDashboardSummary(
       where: { studentId: user.id },
       select: { status: true },
     }),
+    listStudentFinalizedDefenseEvaluations(user.id),
+    getStudentPublishedDepartmentalGrade(user.id),
     getStudentDefenseSchedules(user.id),
   ]);
 
@@ -414,6 +422,14 @@ export async function getStudentDashboardSummary(
     dismissed: appeals.filter((item) => item.status === 'DISMISSED').length,
   };
 
+  const gradesSummary = {
+    finalizedEvaluationCount: finalizedEvaluations.length,
+    isDepartmentalResultPublished: publishedDepartmentalGrade !== null,
+    totalScore: publishedDepartmentalGrade?.totalScore ?? null,
+    totalMaxScore: publishedDepartmentalGrade?.totalMaxScore ?? null,
+    letterGrade: publishedDepartmentalGrade?.letterGrade ?? null,
+  };
+
   return {
     eligibility,
     placement,
@@ -423,6 +439,7 @@ export async function getStudentDashboardSummary(
     tasksSummary,
     reportsSummary,
     appealsSummary,
+    gradesSummary,
     defenseSchedules,
   };
 }
