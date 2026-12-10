@@ -13,6 +13,7 @@ import type {
   DirectMessage,
   MentorAttendanceOverview,
   MentorDashboardSummary,
+  MentorDefenseRoomAssignment,
   MentorNotificationCategory,
   MentorNotificationsResponse,
   MentorProgressFeedback,
@@ -438,6 +439,15 @@ export async function markAllMentorNotificationsRead(): Promise<{
   const response = await apiClient<{ markedCount: number }>(
     '/mentor/notifications/read-all',
     { method: 'PATCH' }
+  );
+  return response.data;
+}
+
+export async function fetchMentorDefenseSchedule(): Promise<
+  MentorDefenseRoomAssignment[]
+> {
+  const response = await apiClient<MentorDefenseRoomAssignment[]>(
+    '/mentor/defense-schedule'
   );
   return response.data;
 }

@@ -38,8 +38,6 @@ export function AvailableCompaniesView() {
     updateFilters,
     resetFilters,
     changeApplicationStatusFilter,
-    uploadResume,
-    uploadCertificate,
     submitApplication,
     withdrawApplication,
     refresh,
@@ -73,7 +71,7 @@ export function AvailableCompaniesView() {
             Internship Companies &amp; Applications
           </h1>
           <p className="text-sm text-muted-foreground">
-            Browse Department Head-approved industry partners, rank your placement preferences with skills &amp; optional CV, and track or withdraw pending requests.
+            Browse Department Head-approved opportunities, rank your placement preferences with skills, preferred location, and auto-verified CGPA, and track or withdraw pending requests.
           </p>
         </div>
 
@@ -169,6 +167,7 @@ export function AvailableCompaniesView() {
                     key={company.capacityId}
                     company={company}
                     canApply={Boolean(eligibility?.canApply)}
+                    studentCgpa={eligibility?.cgpa ?? null}
                     onSelectApply={(item) => {
                       setSuccessBanner(null);
                       setSelectedCompany(item);
@@ -212,8 +211,6 @@ export function AvailableCompaniesView() {
           usedPriorities={usedPriorities}
           isSubmitting={isSubmitting}
           onClose={() => setSelectedCompany(null)}
-          onUploadResume={uploadResume}
-          onUploadCertificate={uploadCertificate}
           onSubmit={handleApplicationSubmit}
         />
       )}

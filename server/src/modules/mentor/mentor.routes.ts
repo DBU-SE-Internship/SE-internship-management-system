@@ -32,6 +32,7 @@ import {
   getStudentProgressOverviewHandler,
   getUpcomingSupervisionVisitsHandler,
   getVisitSchedulableStudentsHandler,
+  listMentorDefenseScheduleHandler,
   listMentorNotificationsHandler,
   listMentorReportsHandler,
   listSupervisionVisitsHandler,
@@ -241,5 +242,8 @@ mentorRoutes.patch(
   validate({ params: notificationIdParamSchema }),
   markMentorNotificationReadHandler
 );
+
+// Defense Committee Schedule
+mentorRoutes.get('/defense-schedule', listMentorDefenseScheduleHandler);
 
 export default mentorRoutes;

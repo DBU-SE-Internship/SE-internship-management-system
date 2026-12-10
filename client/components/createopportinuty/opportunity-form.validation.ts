@@ -12,7 +12,9 @@ export function validateOpportunityForm(
   const errors: OpportunityFormErrors = {};
   if (!form.title.trim()) errors.title = 'Opportunity title is required.';
   if (!form.description.trim()) errors.description = 'Description is required.';
-  if (!form.academicYear.trim()) errors.academicYear = 'Academic year is required.';
+  if (!/^\d{4}$/.test(form.academicYear.trim())) {
+    errors.academicYear = 'Enter a four-digit calendar year, such as 2026.';
+  }
   if (!Number.isInteger(form.capacity) || form.capacity <= 0) {
     errors.capacity = 'Capacity must be a positive whole number.';
   }
@@ -61,7 +63,9 @@ export function validateCreateOpportunityForm(
   const errors: OpportunityFormErrors = {};
   if (!form.title.trim()) errors.title = 'Opportunity title is required.';
   if (!form.description.trim()) errors.description = 'Description is required.';
-  if (!form.academicYear.trim()) errors.academicYear = 'Academic year is required.';
+  if (!/^\d{4}$/.test(form.academicYear.trim())) {
+    errors.academicYear = 'Enter a four-digit calendar year, such as 2026.';
+  }
 
   const maleCapacity = Number(form.maleCapacity);
   const femaleCapacity = Number(form.femaleCapacity);

@@ -5,6 +5,18 @@ export type StudentAssignmentFilter =
   | 'ALL'
   | MentorAssignmentStatus;
 
+export interface DepartmentHeadStudentPlacement {
+  placementId: string;
+  capacityId: string | null;
+  companyId: string;
+  companyName: string;
+  internshipTitle: string | null;
+  academicYear: string;
+  status: 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+  startDate: string;
+  endDate: string;
+}
+
 export interface DepartmentHeadStudent {
   id: string;
   studentId: string;
@@ -19,6 +31,18 @@ export interface DepartmentHeadStudent {
     id: string;
     name: string;
   } | null;
+  placement: DepartmentHeadStudentPlacement | null;
+}
+
+export interface StudentPlacementCapacityOption {
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  title: string;
+  academicYear: string;
+  totalCapacity: number;
+  currentlyAssignedStudents: number;
+  remainingCapacity: number;
 }
 
 export interface DepartmentHeadStudentProfile extends DepartmentHeadStudent {

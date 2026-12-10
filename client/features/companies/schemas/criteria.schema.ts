@@ -12,10 +12,7 @@ export const createCapacityFormSchema = z.object({
   academicYear: z
     .string()
     .trim()
-    .regex(
-      /^\d{4}(\/\d{2,4})?$/,
-      'Academic year must be in format YYYY or YYYY/YY (e.g. 2026/27)'
-    ),
+    .regex(/^\d{4}$/, 'Academic year must be a four-digit year, e.g. 2026.'),
   semester: z.enum(['FIRST', 'SECOND', 'SUMMER'], {
     message: 'Semester is required',
   }),

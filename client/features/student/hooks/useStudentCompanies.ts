@@ -8,8 +8,6 @@ import {
   fetchStudentApplications,
   fetchStudentEligibility,
   submitInternshipApplication,
-  uploadStudentCertificate,
-  uploadStudentResume,
   withdrawInternshipApplication,
 } from '../api/student.api';
 import type {
@@ -20,7 +18,6 @@ import type {
   StudentApplicationItem,
   StudentEligibility,
   SubmitApplicationPayload,
-  UploadedResumeResult,
 } from '../types/student.types';
 
 const DEFAULT_FILTERS: CompanySearchFilters = {
@@ -194,20 +191,6 @@ export function useStudentCompanies() {
     setRefreshCounter((prev) => prev + 1);
   }, []);
 
-  const uploadResume = useCallback(
-    async (file: File): Promise<UploadedResumeResult> => {
-      return uploadStudentResume(file);
-    },
-    []
-  );
-
-  const uploadCertificate = useCallback(
-    async (file: File): Promise<UploadedResumeResult> => {
-      return uploadStudentCertificate(file);
-    },
-    []
-  );
-
   const submitApplication = useCallback(
     async (payload: SubmitApplicationPayload): Promise<StudentApplicationItem> => {
       setIsSubmitting(true);
@@ -259,8 +242,6 @@ export function useStudentCompanies() {
     updateFilters,
     resetFilters,
     changeApplicationStatusFilter,
-    uploadResume,
-    uploadCertificate,
     submitApplication,
     withdrawApplication,
     refresh,

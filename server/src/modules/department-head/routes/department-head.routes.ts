@@ -19,11 +19,23 @@ import {
   listDepartmentHeadStudentsHandler,
 } from '../controllers/students.controller';
 import {
+  assignStudentPlacementHandler,
+  listStudentPlacementOptionsHandler,
+  unassignStudentPlacementHandler,
+} from '../controllers/student-placement-adjustments.controller';
+import {
   getDepartmentHeadAttendanceRecordHandler,
   getDepartmentHeadAttendanceReportSummaryHandler,
   getDepartmentHeadStudentAttendanceSummaryHandler,
   listDepartmentHeadAttendanceHandler,
 } from '../controllers/attendance-management.controller';
+import {
+  getDepartmentHeadAppealByIdHandler,
+  getDepartmentHeadAppealEvidenceHandler,
+  getDepartmentHeadAppealsOverviewHandler,
+  listDepartmentHeadAppealsHandler,
+  reviewDepartmentHeadAppealHandler,
+} from '../controllers/appeals.controller';
 import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
@@ -36,6 +48,7 @@ import {
   companyListQuerySchema,
   companyParamsSchema,
   availableMentorListQuerySchema,
+  assignStudentPlacementSchema,
   createStudentMentorAssignmentSchema,
   studentListQuerySchema,
   studentParamsSchema,
@@ -82,12 +95,45 @@ import {
   attendanceStudentIdParamsSchema,
   studentAttendanceSummaryQuerySchema,
 } from '../validations/attendance-management.validation';
+import {
+  appealIdParamSchema,
+  departmentHeadAppealListQuerySchema,
+  updateAppealReviewSchema,
+} from '../validations/appeals.validation';
 
 const departmentHeadRoutes = Router();
 
 departmentHeadRoutes.use(
   authenticateSession,
   requireRole([ROLES.DEPARTMENT_HEAD])
+);
+
+departmentHeadRoutes.get(
+  '/appeals/overview',
+  getDepartmentHeadAppealsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/appeals',
+  validate({ query: departmentHeadAppealListQuerySchema }),
+  listDepartmentHeadAppealsHandler
+);
+departmentHeadRoutes.get(
+  '/appeals/:appealId/evidence',
+  validate({ params: appealIdParamSchema }),
+  getDepartmentHeadAppealEvidenceHandler
+);
+departmentHeadRoutes.patch(
+  '/appeals/:appealId/review',
+  validate({
+    params: appealIdParamSchema,
+    body: updateAppealReviewSchema,
+  }),
+  reviewDepartmentHeadAppealHandler
+);
+departmentHeadRoutes.get(
+  '/appeals/:appealId',
+  validate({ params: appealIdParamSchema }),
+  getDepartmentHeadAppealByIdHandler
 );
 
 departmentHeadRoutes.get(
@@ -99,6 +145,24 @@ departmentHeadRoutes.get(
   '/students/:studentId',
   validate({ params: studentParamsSchema }),
   getDepartmentHeadStudentProfileHandler
+);
+departmentHeadRoutes.get(
+  '/students/:studentId/placement-options',
+  validate({ params: studentParamsSchema }),
+  listStudentPlacementOptionsHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/placement',
+  validate({
+    params: studentParamsSchema,
+    body: assignStudentPlacementSchema,
+  }),
+  assignStudentPlacementHandler
+);
+departmentHeadRoutes.delete(
+  '/students/:studentId/placement',
+  validate({ params: studentParamsSchema }),
+  unassignStudentPlacementHandler
 );
 departmentHeadRoutes.post(
   '/students/:studentId/mentor-assignment',

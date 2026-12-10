@@ -3,7 +3,7 @@
 import React, { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import { formatDate, formatEnum } from '@/lib/utils';
 import {
   createCapacity,
@@ -27,6 +28,7 @@ import {
 import type { CapacityStatus, Semester } from '../types/capacity.types';
 
 const PAGE_SIZE = 10;
+const CURRENT_YEAR = String(new Date().getFullYear());
 
 const SEMESTER_OPTIONS = [
   { value: 'FIRST', label: 'First Semester' },
@@ -83,7 +85,7 @@ export function CapacityManagementWorkspace() {
   const createForm = useForm<CreateCapacityFormValues>({
     resolver: zodResolver(createCapacityFormSchema),
     defaultValues: {
-      academicYear: '2026/27',
+      academicYear: CURRENT_YEAR,
       semester: 'FIRST',
       totalCapacity: '',
     },
@@ -109,7 +111,7 @@ export function CapacityManagementWorkspace() {
           : `Draft capacity announcement for ${created.academicYear} (${formatEnum(created.semester)}) created.`
       );
       createForm.reset({
-        academicYear: '2026/27',
+        academicYear: CURRENT_YEAR,
         semester: 'FIRST',
         totalCapacity: '',
       });
@@ -257,13 +259,19 @@ export function CapacityManagementWorkspace() {
               className="space-y-5 px-6 py-6"
             >
               <div className="grid gap-4 sm:grid-cols-3">
-                <Input
-                  label="Academic year"
-                  placeholder="e.g. 2026/27"
-                  required
-                  disabled={isCreating}
-                  error={createForm.formState.errors.academicYear?.message}
-                  {...createForm.register('academicYear')}
+                <Controller
+                  control={createForm.control}
+                  name="academicYear"
+                  render={({ field, fieldState }) => (
+                    <YearPicker
+                      label="Academic year"
+                      value={field.value}
+                      onChange={field.onChange}
+                      required
+                      className="sm:col-span-1"
+                      error={fieldState.error?.message}
+                    />
+                  )}
                 />
                 <Select
                   label="Semester"
@@ -319,7 +327,9 @@ export function CapacityManagementWorkspace() {
         >
           <Input
             label="Academic year"
-            placeholder="Filter by year (e.g. 2026/27)"
+            type="number"
+            step="1"
+            placeholder={CURRENT_YEAR}
             value={yearInput}
             onChange={(event) => setYearInput(event.target.value)}
           />

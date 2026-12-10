@@ -1,5 +1,6 @@
 export type SupervisorNotificationCategory =
   | 'ASSIGNMENT'
+  | 'STUDENT'
   | 'TASK'
   | 'ATTENDANCE'
   | 'VISIT'
@@ -10,6 +11,7 @@ export type SupervisorNotificationCategory =
 export type SupervisorNotificationType =
   | 'STUDENT_ASSIGNED_TO_SUPERVISOR'
   | 'STUDENT_REASSIGNED_TO_SUPERVISOR'
+  | 'STUDENT_ASSIGNED'
   | 'TASK_SUBMITTED'
   | 'TASK_ASSIGNED'
   | 'TASK_REVIEWED'

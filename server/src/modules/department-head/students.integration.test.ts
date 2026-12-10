@@ -13,7 +13,13 @@ let departmentHeadId = '';
 let departmentHeadCookie = '';
 let studentCookie = '';
 let mentorId = '';
+let sourceCapacityId = '';
+let targetCapacityId = '';
+let openCapacityId = '';
+let openCompanyId = '';
 const testPrefix = `dh-student-api-${process.pid}-${Date.now()}`;
+const testBatch = String(new Date().getFullYear() + 5);
+const legacyBatchYear = String(Number(testBatch) - 1);
 const fixtureUserIds: string[] = [];
 
 function extractSessionCookie(setCookieHeaders: string[]): string {
@@ -69,6 +75,7 @@ async function createStudentFixture(input: {
   lastName: string;
   studentId: string;
   batch: string;
+  cgpa?: number;
 }): Promise<string> {
   const user = await prisma.user.create({
     data: {
@@ -88,6 +95,7 @@ async function createStudentFixture(input: {
           department: 'SE',
           program: 'REGULAR',
           batch: input.batch,
+          cgpa: input.cgpa ?? null,
           enrollmentStatus: 'ACTIVE',
         },
       },
@@ -116,6 +124,13 @@ async function cleanupFixtures(): Promise<void> {
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     fixtureUserIds.length = 0;
   }
+  await prisma.company.deleteMany({
+    where: { name: { startsWith: `${testPrefix}-placement-` } },
+  });
+  sourceCapacityId = '';
+  targetCapacityId = '';
+  openCapacityId = '';
+  openCompanyId = '';
   departmentHeadId = '';
   mentorId = '';
 }
@@ -171,28 +186,29 @@ describe('Department Head student management API', () => {
       firstName: 'Aster',
       lastName: 'Abebe',
       studentId: `${testPrefix}-DBU-A`,
-      batch: '2022',
+      batch: testBatch,
+      cgpa: 3.82,
     });
     const historicalStudentId = await createStudentFixture({
       key: 'historical',
       firstName: 'Birtukan',
       lastName: 'Zerihun',
       studentId: `${testPrefix}-DBU-B`,
-      batch: '2022',
+      batch: testBatch,
     });
     await createStudentFixture({
       key: 'unassigned',
       firstName: 'Kidist',
       lastName: 'Tadesse',
       studentId: `${testPrefix}-DBU-C`,
-      batch: '2022',
+      batch: testBatch,
     });
     await createStudentFixture({
       key: 'other-year',
       firstName: 'Dawit',
       lastName: 'Bekele',
       studentId: `${testPrefix}-DBU-D`,
-      batch: '2021',
+      batch: `${legacyBatchYear} E.C.`,
     });
 
     await prisma.studentMentorAssignment.createMany({
@@ -211,6 +227,57 @@ describe('Department Head student management API', () => {
           assignedById: departmentHeadId,
         },
       ],
+    });
+
+    const companyNames = ['source', 'target', 'open'].map(
+      (key) => `${testPrefix}-placement-${key}`
+    );
+    const companies = await Promise.all(
+      companyNames.map((name) =>
+        prisma.company.create({
+          data: {
+            name,
+            industrySector: 'Software Engineering',
+            address: 'Test Address',
+          },
+          select: { id: true },
+        })
+      )
+    );
+    const [sourceCapacity, targetCapacity, openCapacity] = await Promise.all(
+      companies.map((company, index) =>
+        prisma.companyCapacity.create({
+          data: {
+            companyId: company.id,
+            title: `Internship ${index + 1}`,
+            academicYear: testBatch,
+            totalSlots: 1,
+            remainingSlots: 0,
+            status: 'APPROVED',
+            createdById: departmentHeadId,
+          },
+          select: { id: true },
+        })
+      )
+    );
+    sourceCapacityId = sourceCapacity.id;
+    targetCapacityId = targetCapacity.id;
+    openCapacityId = openCapacity.id;
+    openCompanyId = companies[2].id;
+
+    const fixturePlacements = [
+      { studentId: assignedStudentId, companyId: companies[0].id, capacityId: sourceCapacityId },
+      { studentId: historicalStudentId, companyId: companies[1].id, capacityId: targetCapacityId },
+    ];
+    await prisma.placement.createMany({
+      data: fixturePlacements.map((placement) => ({
+        ...placement,
+        academicYear: testBatch,
+        startDate: new Date(`${testBatch}-09-01T00:00:00.000Z`),
+        endDate: new Date(`${Number(testBatch) + 1}-01-31T00:00:00.000Z`),
+        status: 'ASSIGNED',
+        assignedById: departmentHeadId,
+      })),
     });
   });
 
@@ -237,7 +304,7 @@ describe('Department Head student management API', () => {
   it('combines name search, academic-year, assignment filters, and pagination', async () => {
     const assignedQuery = new URLSearchParams({
       search: 'Aster Abebe',
-      academicYear: '2022',
+      academicYear: testBatch,
       mentorAssignmentStatus: 'ASSIGNED',
     });
     const assignedResponse = await fetch(
@@ -260,13 +327,31 @@ describe('Department Head student management API', () => {
     assert.equal(assignedBody.success, true);
     assert.equal(assignedBody.pagination.totalItems, 1);
     assert.equal(assignedBody.data[0].studentId, `${testPrefix}-DBU-A`);
-    assert.equal(assignedBody.data[0].academicYear, '2022');
+    assert.equal(assignedBody.data[0].academicYear, testBatch);
     assert.equal(assignedBody.data[0].mentorAssignmentStatus, 'ASSIGNED');
     assert.deepEqual(assignedBody.data[0].assignedMentor, {
       id: mentorId,
       name: 'Mentor Fixture',
     });
-    assert.equal(assignedBody.data[0].cgpa, null);
+    assert.equal(assignedBody.data[0].cgpa, 3.82);
+
+    const legacyBatchYearResponse = await fetch(
+      `${baseUrl}/api/department-head/students?${new URLSearchParams({
+        academicYear: legacyBatchYear,
+      })}`,
+      { headers: { Cookie: departmentHeadCookie } }
+    );
+    const legacyBatchYearBody = (await legacyBatchYearResponse.json()) as {
+      data: Array<{ studentId: string; academicYear: string }>;
+      pagination: { totalItems: number };
+    };
+    assert.equal(legacyBatchYearResponse.status, 200);
+    assert.equal(legacyBatchYearBody.pagination.totalItems, 1);
+    assert.equal(legacyBatchYearBody.data[0].studentId, `${testPrefix}-DBU-D`);
+    assert.equal(
+      legacyBatchYearBody.data[0].academicYear,
+      `${legacyBatchYear} E.C.`
+    );
 
     const studentIdSearch = await fetch(
       `${baseUrl}/api/department-head/students?${new URLSearchParams({
@@ -283,7 +368,7 @@ describe('Department Head student management API', () => {
     assert.equal(studentIdSearchBody.data[0].studentId, `${testPrefix}-DBU-A`);
 
     const unassignedQuery = new URLSearchParams({
-      academicYear: '2022',
+      academicYear: testBatch,
       mentorAssignmentStatus: 'NOT_ASSIGNED',
       limit: '1',
     });
@@ -320,7 +405,169 @@ describe('Department Head student management API', () => {
     assert.notEqual(firstPageBody.data[0].studentId, secondPageBody.data[0].studentId);
   });
 
-  it('returns student profile and current mentor details without inventing GPA data', async () => {
+  it('supports capacity-safe manual internship switching and unassignment', async () => {
+    const optionsResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement-options`,
+      { headers: { Cookie: departmentHeadCookie } }
+    );
+    const optionsBody = (await optionsResponse.json()) as {
+      data: Array<{
+        capacityId: string;
+        companyId: string;
+        companyName: string;
+        title: string;
+        academicYear: string;
+        totalCapacity: number;
+        currentlyAssignedStudents: number;
+        remainingCapacity: number;
+      }>;
+    };
+    assert.equal(optionsResponse.status, 200);
+    assert.deepEqual(optionsBody.data, [
+      {
+        capacityId: openCapacityId,
+        companyId: openCompanyId,
+        companyName: `${testPrefix}-placement-open`,
+        title: 'Internship 3',
+        academicYear: testBatch,
+        totalCapacity: 1,
+        currentlyAssignedStudents: 0,
+        remainingCapacity: 1,
+      },
+    ]);
+
+    const fullCapacityResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ capacityId: targetCapacityId }),
+      }
+    );
+    assert.equal(fullCapacityResponse.status, 409);
+
+    const firstUnassignResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement`,
+      { method: 'DELETE', headers: { Cookie: departmentHeadCookie } }
+    );
+    const secondUnassignResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-B`)}/placement`,
+      { method: 'DELETE', headers: { Cookie: departmentHeadCookie } }
+    );
+    assert.equal(firstUnassignResponse.status, 200);
+    assert.equal(secondUnassignResponse.status, 200);
+
+    const assignFirstStudent = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ capacityId: targetCapacityId }),
+      }
+    );
+    const assignSecondStudent = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-B`)}/placement`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ capacityId: sourceCapacityId }),
+      }
+    );
+    assert.equal(assignFirstStudent.status, 200);
+    assert.equal(assignSecondStudent.status, 200);
+
+    const refreshedListResponse = await fetch(
+      `${baseUrl}/api/department-head/students?${new URLSearchParams({
+        search: `${testPrefix}-DBU-A`,
+      })}`,
+      { headers: { Cookie: departmentHeadCookie } }
+    );
+    const refreshedListBody = (await refreshedListResponse.json()) as {
+      data: Array<{
+        placement: { capacityId: string | null; status: string } | null;
+      }>;
+    };
+    assert.equal(refreshedListResponse.status, 200);
+    assert.equal(refreshedListBody.data[0]?.placement?.capacityId, targetCapacityId);
+    assert.equal(refreshedListBody.data[0]?.placement?.status, 'ASSIGNED');
+
+    const duplicateActivePlacementResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ capacityId: targetCapacityId }),
+      }
+    );
+    assert.equal(duplicateActivePlacementResponse.status, 409);
+
+    const finalUnassignFirst = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement`,
+      { method: 'DELETE', headers: { Cookie: departmentHeadCookie } }
+    );
+    const finalUnassignSecond = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-B`)}/placement`,
+      { method: 'DELETE', headers: { Cookie: departmentHeadCookie } }
+    );
+    assert.equal(finalUnassignFirst.status, 200);
+    assert.equal(finalUnassignSecond.status, 200);
+
+    const concurrentAssignments = await Promise.all([
+      fetch(
+        `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}/placement`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: departmentHeadCookie,
+          },
+          body: JSON.stringify({ capacityId: openCapacityId }),
+        }
+      ),
+      fetch(
+        `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-B`)}/placement`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: departmentHeadCookie,
+          },
+          body: JSON.stringify({ capacityId: openCapacityId }),
+        }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentAssignments.map((response) => response.status).sort(),
+      [200, 409]
+    );
+
+    const capacity = await prisma.companyCapacity.findUniqueOrThrow({
+      where: { id: openCapacityId },
+      select: { remainingSlots: true },
+    });
+    const activeAssignments = await prisma.placement.count({
+      where: {
+        capacityId: openCapacityId,
+        status: { in: ['ASSIGNED', 'ACTIVE'] },
+      },
+    });
+    assert.equal(activeAssignments, 1);
+    assert.equal(capacity.remainingSlots, 0);
+  });
+
+  it('returns student profile, persisted CGPA, and current mentor details', async () => {
     const response = await fetch(
       `${baseUrl}/api/department-head/students/${encodeURIComponent(`${testPrefix}-DBU-A`)}`,
       { headers: { Cookie: departmentHeadCookie } }
@@ -353,8 +600,8 @@ describe('Department Head student management API', () => {
     assert.equal(body.data.phoneNumber, '+251911000001');
     assert.equal(body.data.department, 'SE');
     assert.equal(body.data.program, 'REGULAR');
-    assert.equal(body.data.academicYear, '2022');
-    assert.equal(body.data.cgpa, null);
+    assert.equal(body.data.academicYear, testBatch);
+    assert.equal(body.data.cgpa, 3.82);
     assert.equal(body.data.studentStatus, 'ACTIVE');
     assert.equal(body.data.accountStatus, 'ACTIVE');
     assert.equal(body.data.mentorAssignmentStatus, 'ASSIGNED');

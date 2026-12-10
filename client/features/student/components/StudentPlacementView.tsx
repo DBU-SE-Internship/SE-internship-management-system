@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import React from 'react';
+import React, { useState } from 'react';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
@@ -18,13 +18,25 @@ import {
 import { formatDate, formatEnum } from '@/lib/utils';
 import { STUDENT_API_ORIGIN } from '../api/student.api';
 import { useStudentPlacement } from '../hooks/useStudentPlacement';
-import type { PlacementStatus } from '../types/student.types';
+import type {
+  ApplicationStatus,
+  PlacementStatus,
+} from '../types/student.types';
+
+type PlacementTabKey = 'application' | 'mentor' | 'supervisor';
 
 const PLACEMENT_STATUS_VARIANTS: Record<PlacementStatus, BadgeVariant> = {
   ASSIGNED: 'primary',
   ACTIVE: 'success',
   COMPLETED: 'secondary',
   TERMINATED: 'destructive',
+};
+
+const APPLICATION_STATUS_VARIANTS: Record<ApplicationStatus, BadgeVariant> = {
+  PENDING: 'warning',
+  APPROVED: 'success',
+  REJECTED: 'destructive',
+  WITHDRAWN: 'default',
 };
 
 interface DetailFieldProps {
@@ -43,60 +55,23 @@ function DetailField({ label, value }: DetailFieldProps) {
   );
 }
 
-interface PersonnelCardProps {
-  title: string;
-  description: string;
-  emptyMessage: string;
-  fields: Array<{ label: string; value: string | null }>;
-  isAssigned: boolean;
-}
-
-function PersonnelCard({
-  title,
-  description,
-  emptyMessage,
-  fields,
-  isAssigned,
-}: PersonnelCardProps) {
-  return (
-    <Card className="flex flex-col justify-between">
-      <div>
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <CardTitle className="text-base">{title}</CardTitle>
-              <CardDescription className="text-xs">{description}</CardDescription>
-            </div>
-            <Badge variant={isAssigned ? 'success' : 'warning'}>
-              {isAssigned ? 'Assigned' : 'Pending'}
-            </Badge>
-          </div>
-        </CardHeader>
-
-        <CardContent>
-          {isAssigned ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map((field) => (
-                <DetailField
-                  key={field.label}
-                  label={field.label}
-                  value={field.value || 'Not provided'}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-              {emptyMessage}
-            </div>
-          )}
-        </CardContent>
-      </div>
-    </Card>
-  );
-}
-
 export function StudentPlacementView() {
-  const { placement, isLoading, errorMessage, refresh } = useStudentPlacement();
+  const {
+    placement,
+    applications,
+    mentorDetails,
+    supervisorDetails,
+    isLoading,
+    errorMessage,
+    refresh,
+  } = useStudentPlacement();
+
+  const [activeTab, setActiveTab] = useState<PlacementTabKey>('application');
+
+  const assignedMentor = mentorDetails.mentor ?? placement?.mentor ?? null;
+  const assignedSupervisor =
+    supervisorDetails.supervisor ?? placement?.supervisor ?? null;
+  const hostingCompany = supervisorDetails.company ?? placement?.company ?? null;
 
   return (
     <RoleGuard
@@ -115,10 +90,6 @@ export function StudentPlacementView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               My Internship Placement
             </h1>
-            <p className="text-sm text-muted-foreground">
-              View your finalized hosting company, assigned industry supervisor,
-              academic mentor, and official assignment letter.
-            </p>
           </div>
 
           <Button type="button" variant="outline" size="sm" onClick={refresh}>
@@ -126,7 +97,53 @@ export function StudentPlacementView() {
           </Button>
         </div>
 
-        {isLoading && <PageLoader message="Loading your internship placement..." />}
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === 'application' ? 'primary' : 'ghost'}
+            onClick={() => setActiveTab('application')}
+          >
+            <span>Application</span>
+            <Badge
+              variant={
+                placement
+                  ? 'success'
+                  : applications.length > 0
+                    ? 'secondary'
+                    : 'outline'
+              }
+            >
+              {placement ? formatEnum(placement.status) : `${applications.length}`}
+            </Badge>
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === 'mentor' ? 'primary' : 'ghost'}
+            onClick={() => setActiveTab('mentor')}
+          >
+            <span>Mentor</span>
+            <Badge variant={assignedMentor ? 'success' : 'warning'}>
+              {assignedMentor ? 'Assigned' : 'Pending'}
+            </Badge>
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === 'supervisor' ? 'primary' : 'ghost'}
+            onClick={() => setActiveTab('supervisor')}
+          >
+            <span>Supervisor</span>
+            <Badge variant={assignedSupervisor ? 'success' : 'warning'}>
+              {assignedSupervisor ? 'Assigned' : 'Pending'}
+            </Badge>
+          </Button>
+        </div>
+
+        {isLoading && <PageLoader message="Loading your placement, mentor, and supervisor..." />}
 
         {!isLoading && errorMessage && (
           <Card>
@@ -139,145 +156,277 @@ export function StudentPlacementView() {
           </Card>
         )}
 
-        {!isLoading && !errorMessage && !placement && (
-          <Card>
-            <CardContent className="p-6">
-              <EmptyState
-                title="Internship Placement Pending"
-                description="You do not have a finalized internship placement yet. Once the Department Head approves an application and finalizes your placement, your company details, personnel assignments, and official letter will appear here."
-                action={
+        {!isLoading && !errorMessage && activeTab === 'application' && (
+          <div className="space-y-6">
+           
+
+            {placement ? (
+              <Card>
+                <CardHeader className="border-b border-border pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="primary">
+                          {placement.company.industrySector}
+                        </Badge>
+                        <Badge variant="outline">
+                          Academic Year {placement.academicYear}
+                        </Badge>
+                        <Badge
+                          variant={PLACEMENT_STATUS_VARIANTS[placement.status]}
+                        >
+                          {formatEnum(placement.status)}
+                        </Badge>
+                      </div>
+                      <CardTitle className="pt-1 text-xl">
+                        {placement.company.name}
+                      </CardTitle>
+                      <CardDescription>{placement.company.address}</CardDescription>
+                    </div>
+
+                    <a
+                      href={`${STUDENT_API_ORIGIN}${placement.assignmentLetterUrl}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                    >
+                      Download Official Assignment Letter
+                    </a>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="grid gap-4 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                  <DetailField
+                    label="Office Address"
+                    value={placement.company.address}
+                  />
+                  <DetailField
+                    label="Company Contact Email"
+                    value={placement.company.contactEmail || 'Not provided'}
+                  />
+                  <DetailField
+                    label="Company Contact Phone"
+                    value={placement.company.contactPhone || 'Not provided'}
+                  />
+                  <DetailField
+                    label="Placement Start Date"
+                    value={formatDate(placement.startDate)}
+                  />
+                  <DetailField
+                    label="Placement End Date"
+                    value={formatDate(placement.endDate)}
+                  />
+                  <DetailField
+                    label="Placement Status"
+                    value={formatEnum(placement.status)}
+                  />
+                </CardContent>
+
+                <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 py-3 text-xs text-muted-foreground">
+                  <span>Placement Reference: {placement.id}</span>
+                  <span>Last Updated: {formatDate(placement.updatedAt)}</span>
+                </CardFooter>
+              </Card>
+            ) : (
+              <Card>
+                <CardContent className="p-6">
+                  <EmptyState
+                    title="Final Placement Assignment Pending"
+                    action={
+                      <Link href="/student/companies">
+                        <Button size="sm">Manage Applications</Button>
+                      </Link>
+                    }
+                  />
+                </CardContent>
+              </Card>
+            )}
+
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base">
+                      Submitted Placement Applications ({applications.length})
+                    </CardTitle>
+                    <CardDescription>
+                      Applications submitted into the Department Head matching pool.
+                    </CardDescription>
+                  </div>
                   <Link href="/student/companies">
-                    <Button size="sm">Browse Companies &amp; Applications</Button>
+                    <Button size="sm" variant="outline">
+                      Browse Opportunities
+                    </Button>
                   </Link>
-                }
-              />
+                </div>
+              </CardHeader>
+
+              <CardContent>
+                {applications.length === 0 ? (
+                  <p className="rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+                    You have not submitted any company applications yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {applications.map((app) => (
+                      <div
+                        key={app.id}
+                        className="flex flex-col gap-3 rounded-md border border-border bg-background p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="primary">Choice #{app.priority}</Badge>
+                            <Badge variant={APPLICATION_STATUS_VARIANTS[app.status]}>
+                              {formatEnum(app.status)}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {app.academicYear}
+                            </span>
+                          </div>
+                          <p className="text-sm font-semibold text-foreground">
+                            {app.opportunityTitle || app.companyName}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {app.companyName} · {app.preferredPosition ?? 'Open Role'} ·{' '}
+                            {app.preferredLocation}
+                          </p>
+                          {app.reviewNote && (
+                            <p className="text-xs text-muted-foreground">
+                              Department Head note: {app.reviewNote}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground sm:text-right">
+                          <p>
+                            CGPA:{' '}
+                            <span className="font-medium text-foreground">
+                              {app.cgpaSnapshot !== null
+                                ? app.cgpaSnapshot.toFixed(2)
+                                : 'N/A'}
+                            </span>
+                          </p>
+                          <p>Submitted {formatDate(app.createdAt)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {!isLoading && !errorMessage && activeTab === 'mentor' && (
+          <Card>
+            <CardHeader className="border-b border-border pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <CardTitle className="text-lg">Academic Mentor</CardTitle>
+                  <CardDescription>
+                    Faculty mentor assigned to you directly by the Department Head.
+                  </CardDescription>
+                </div>
+                <Badge variant={assignedMentor ? 'success' : 'warning'}>
+                  {assignedMentor ? 'Assigned' : 'Pending Mentor Assignment'}
+                </Badge>
+              </div>
+            </CardHeader>
+
+            <CardContent className="pt-5">
+              {assignedMentor ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <DetailField label="Full Name" value={assignedMentor.fullName} />
+                  <DetailField label="Staff ID" value={assignedMentor.staffId} />
+                  <DetailField label="Email Address" value={assignedMentor.email} />
+                  <DetailField
+                    label="Phone Number"
+                    value={assignedMentor.phoneNumber || 'Not provided'}
+                  />
+                  {mentorDetails.assignedAt && (
+                    <DetailField
+                      label="Assigned On"
+                      value={formatDate(mentorDetails.assignedAt)}
+                    />
+                  )}
+                  <DetailField
+                    label="Assignment Source"
+                    value={
+                      mentorDetails.source === 'MENTOR_ASSIGNMENT'
+                        ? 'Department Head Mentor Assignment'
+                        : 'Placement Finalization'
+                    }
+                  />
+                </div>
+              ) : (
+                <EmptyState
+                  title="Pending Mentor Assignment"
+                  description="The Department Head has not assigned an Academic Mentor to your account yet. Once assigned in the Department Head portal, your mentor contact details will appear here."
+                />
+              )}
             </CardContent>
           </Card>
         )}
 
-        {!isLoading && !errorMessage && placement && (
-          <div className="space-y-6">
-            <Card>
-              <CardHeader className="border-b border-border pb-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="primary">
-                        {placement.company.industrySector}
-                      </Badge>
-                      <Badge variant="outline">
-                        Academic Year {placement.academicYear}
-                      </Badge>
-                      <Badge variant={PLACEMENT_STATUS_VARIANTS[placement.status]}>
-                        {formatEnum(placement.status)}
-                      </Badge>
-                    </div>
-                    <CardTitle className="pt-1 text-xl">
-                      {placement.company.name}
-                    </CardTitle>
-                    <CardDescription>{placement.company.address}</CardDescription>
-                  </div>
-
-                  <a
-                    href={`${STUDENT_API_ORIGIN}${placement.assignmentLetterUrl}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-                  >
-                    Download Official Assignment Letter
-                  </a>
+        {!isLoading && !errorMessage && activeTab === 'supervisor' && (
+          <Card>
+            <CardHeader className="border-b border-border pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <CardTitle className="text-lg">Industry Supervisor</CardTitle>
+                  <CardDescription>
+                    Workplace supervisor assigned by your hosting partner company.
+                  </CardDescription>
                 </div>
-              </CardHeader>
+                <Badge variant={assignedSupervisor ? 'success' : 'warning'}>
+                  {assignedSupervisor
+                    ? 'Assigned'
+                    : 'Pending Supervisor Assignment'}
+                </Badge>
+              </div>
+            </CardHeader>
 
-              <CardContent className="grid gap-4 pt-5 sm:grid-cols-2 lg:grid-cols-3">
-                <DetailField
-                  label="Office Address"
-                  value={placement.company.address}
-                />
-                <DetailField
-                  label="Company Contact Email"
-                  value={placement.company.contactEmail || 'Not provided'}
-                />
-                <DetailField
-                  label="Company Contact Phone"
-                  value={placement.company.contactPhone || 'Not provided'}
-                />
-                <DetailField
-                  label="Placement Start Date"
-                  value={formatDate(placement.startDate)}
-                />
-                <DetailField
-                  label="Placement End Date"
-                  value={formatDate(placement.endDate)}
-                />
-                <DetailField
-                  label="Placement Status"
-                  value={formatEnum(placement.status)}
-                />
-              </CardContent>
+            <CardContent className="space-y-5 pt-5">
+              {hostingCompany && (
+                <div className="rounded-md bg-muted/50 p-3.5 text-xs">
+                  <p className="font-semibold uppercase tracking-wide text-muted-foreground">
+                    Hosting Partner Company
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-foreground">
+                    {hostingCompany.name}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {hostingCompany.industrySector} · {hostingCompany.address}
+                  </p>
+                </div>
+              )}
 
-              <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 py-3 text-xs text-muted-foreground">
-                <span>Placement Reference: {placement.id}</span>
-                <span>Last Updated: {formatDate(placement.updatedAt)}</span>
-              </CardFooter>
-            </Card>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <PersonnelCard
-                title="Industry Supervisor"
-                description="Workplace mentor assigned by your hosting company."
-                emptyMessage="Pending Supervisor Assignment"
-                isAssigned={Boolean(placement.supervisor)}
-                fields={
-                  placement.supervisor
-                    ? [
-                        {
-                          label: 'Full Name',
-                          value: placement.supervisor.fullName,
-                        },
-                        {
-                          label: 'Email Address',
-                          value: placement.supervisor.email,
-                        },
-                        {
-                          label: 'Phone Number',
-                          value: placement.supervisor.phoneNumber,
-                        },
-                      ]
-                    : []
-                }
-              />
-
-              <PersonnelCard
-                title="Academic Mentor"
-                description="University faculty mentor assigned by the Department Head."
-                emptyMessage="Pending Mentor Assignment"
-                isAssigned={Boolean(placement.mentor)}
-                fields={
-                  placement.mentor
-                    ? [
-                        {
-                          label: 'Full Name',
-                          value: placement.mentor.fullName,
-                        },
-                        {
-                          label: 'Staff ID',
-                          value: placement.mentor.staffId,
-                        },
-                        {
-                          label: 'Email Address',
-                          value: placement.mentor.email,
-                        },
-                        {
-                          label: 'Phone Number',
-                          value: placement.mentor.phoneNumber,
-                        },
-                      ]
-                    : []
-                }
-              />
-            </div>
-          </div>
+              {assignedSupervisor ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <DetailField
+                    label="Full Name"
+                    value={assignedSupervisor.fullName}
+                  />
+                  <DetailField
+                    label="Email Address"
+                    value={assignedSupervisor.email}
+                  />
+                  <DetailField
+                    label="Phone Number"
+                    value={assignedSupervisor.phoneNumber || 'Not provided'}
+                  />
+                </div>
+              ) : (
+                <EmptyState
+                  title="Pending Supervisor Assignment"
+                  description={
+                    hostingCompany
+                      ? `${hostingCompany.name} has not assigned an Industry Supervisor to your placement yet.`
+                      : 'Once your company placement is approved by the Department Head and the partner company assigns a supervisor, their details will appear here.'
+                  }
+                />
+              )}
+            </CardContent>
+          </Card>
         )}
       </div>
     </RoleGuard>

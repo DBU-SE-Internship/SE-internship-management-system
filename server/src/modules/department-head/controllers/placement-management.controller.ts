@@ -3,16 +3,18 @@ import { ApiResponse } from '../../../shared/utils/apiResponse';
 import {
   getPlacement,
   getPlacementApplication,
+  getPlacementApplicationSummary,
   getPlacementOpportunity,
   getPlacementStudent,
   listPlacementApplications,
+  listPlacementApplicationStudentGroups,
   listPlacementOpportunities,
   listPlacementStudents,
   listPlacements,
 } from '../services/placement-data.service';
 import {
   createPlacementRun,
-  finalizePlacementRun,
+  deleteRejectedPlacementRun,
   generatePlacementRun,
   getPlacementRun,
   listPlacementRuns,
@@ -23,8 +25,9 @@ import {
   applicationIdParamSchema,
   capacityIdParamSchema,
   createPlacementRunSchema,
-  finalizePlacementRunSchema,
   placementApplicationListQuerySchema,
+  placementApplicationStudentGroupsQuerySchema,
+  placementApplicationSummaryQuerySchema,
   placementListQuerySchema,
   placementOpportunityListQuerySchema,
   placementRunIdParamSchema,
@@ -49,7 +52,6 @@ export async function listPlacementStudentsHandler(
     next(error);
   }
 }
-
 export async function getPlacementStudentHandler(
   req: Request,
   res: Response,
@@ -134,6 +136,34 @@ export async function listPlacementApplicationsHandler(
   }
 }
 
+export async function listPlacementApplicationStudentGroupsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = placementApplicationStudentGroupsQuerySchema.parse(req.query);
+    const result = await listPlacementApplicationStudentGroups(query);
+    ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPlacementApplicationSummaryHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = placementApplicationSummaryQuerySchema.parse(req.query);
+    const summary = await getPlacementApplicationSummary(query);
+    ApiResponse.success(res, summary);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getPlacementApplicationHandler(
   req: Request,
   res: Response,
@@ -190,6 +220,20 @@ export async function getPlacementRunHandler(
   }
 }
 
+export async function deleteRejectedPlacementRunHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { runId } = placementRunIdParamSchema.parse(req.params);
+    const result = await deleteRejectedPlacementRun(runId);
+    ApiResponse.success(res, result, 'Rejected placement run deleted.');
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function generatePlacementRunHandler(
   req: Request,
   res: Response,
@@ -229,21 +273,6 @@ export async function reviewPlacementRunHandler(
     const dto = reviewPlacementRunSchema.parse(req.body);
     const run = await reviewPlacementRun(runId, dto, req.user!.id);
     ApiResponse.success(res, run, 'Placement run review saved.');
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function finalizePlacementRunHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const { runId } = placementRunIdParamSchema.parse(req.params);
-    const dto = finalizePlacementRunSchema.parse(req.body);
-    const run = await finalizePlacementRun(runId, req.user!.id, dto);
-    ApiResponse.success(res, run, 'Placement run finalized.');
   } catch (error) {
     next(error);
   }

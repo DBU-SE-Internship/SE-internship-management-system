@@ -230,7 +230,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: '2026/27',
+        academicYear: '2026',
         semester: 'FIRST',
         totalCapacity: 5,
       }),
@@ -258,7 +258,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: '2026/27',
+        academicYear: '2026',
         semester: 'FIRST',
         totalCapacity: 0,
       }),
@@ -269,7 +269,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: 'bad-year',
+        academicYear: '2026/27',
         semester: 'FIRST',
         totalCapacity: 5,
       }),
@@ -280,7 +280,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: '2026/27',
+        academicYear: '2026',
         semester: 'FIRST',
         totalCapacity: 6,
       }),
@@ -311,7 +311,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: '2026/27',
+        academicYear: '2026',
         semester: 'FIRST',
         totalCapacity: 4,
       }),
@@ -362,7 +362,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
       body: JSON.stringify({
-        academicYear: '2026/27',
+        academicYear: '2026',
         semester: 'SECOND',
         totalCapacity: 3,
       }),
