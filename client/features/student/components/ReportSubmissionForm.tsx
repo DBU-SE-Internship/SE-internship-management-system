@@ -37,7 +37,6 @@ interface ReportSubmissionFormProps {
 
 const REPORT_TYPES: Array<{ value: ReportType; label: string }> = [
   { value: 'WEEKLY', label: 'Weekly Internship Report' },
-  { value: 'INTERIM', label: 'Interim Report' },
   { value: 'FINAL', label: 'Final Internship Report' },
 ];
 
@@ -81,8 +80,6 @@ export function ReportSubmissionForm({
     if (nextType === 'WEEKLY') {
       const parsedWeek = Number(weekNumber) || 1;
       setTitle(`Week ${parsedWeek} Internship Report`);
-    } else if (nextType === 'INTERIM') {
-      setTitle('Interim Internship Progress Report');
     } else {
       setTitle('Final Internship Report');
     }
@@ -190,7 +187,11 @@ export function ReportSubmissionForm({
           </div>
           <div className="flex flex-col items-end gap-1.5">
             <Badge variant={canSubmit ? 'success' : 'warning'}>
-              {canSubmit ? 'Placement Active' : 'Active Placement Required'}
+              {canSubmit
+                ? 'Ready to Submit'
+                : !context?.placementId
+                  ? 'Active Placement Required'
+                  : 'Mentor & Supervisor Required'}
             </Badge>
             {!canSubmit && (
               <Link href="/student/placement">
@@ -362,7 +363,7 @@ export function ReportSubmissionForm({
             label="Upload Report Document"
             maxSizeMb={10}
             uploadedFile={uploadedFile}
-            disabled={!canSubmit || isSubmitting}
+            disabled={isSubmitting}
             onUploaded={setUploadedFile}
             onUploadFile={onUploadFile}
           />
