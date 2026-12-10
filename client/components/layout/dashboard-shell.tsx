@@ -36,6 +36,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/mentor/reports':             'Reports',
   '/mentor/attendance':          'Attendance',
   '/mentor/visits':              'Supervision Visits',
+  '/mentor/evaluations':         'Mentor Evaluations',
   '/mentor/defense':             'Defense Schedule',
   '/mentor/messages':            'Messages',
   '/mentor/notifications':       'Notifications',
