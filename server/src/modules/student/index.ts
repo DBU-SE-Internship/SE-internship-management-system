@@ -43,6 +43,12 @@ export {
   listStudentFinalizedDefenseEvaluations,
 } from './services/grades.service';
 export {
+  getUnreadNotificationCount,
+  listStudentNotifications,
+  markAllStudentNotificationsAsRead,
+  markStudentNotificationAsRead,
+} from './services/notification.service';
+export {
   generateWeeklyReportTemplatePdf,
   getReportFileForStudent,
   getStudentFeedbackOverview,
@@ -73,6 +79,7 @@ export type {
   DepartmentalMarkComponentDTO,
   DepartmentalMarkComponentKey,
   FeedbackSourceType,
+  NotificationCategoryType,
   PlacementCompanySummaryDTO,
   PlacementRunReviewStatusType,
   PlacementRunStatusType,
@@ -99,6 +106,8 @@ export type {
   StudentFeedbackItemDTO,
   StudentFeedbackSummaryDTO,
   StudentGradesOverviewDTO,
+  StudentNotificationDTO,
+  StudentNotificationsFeedDTO,
   StudentPlacementDTO,
   StudentPlacementRunSummaryDTO,
   StudentReportContextDTO,
