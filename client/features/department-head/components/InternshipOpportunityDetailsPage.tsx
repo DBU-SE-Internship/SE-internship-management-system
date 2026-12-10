@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import {
   updateCompanyOpportunity,
   updateCompanyOpportunityStatus,
@@ -343,11 +344,11 @@ export function InternshipOpportunityDetailsPage({
                 )
               }
             />
-            <Input
+            <YearPicker
               label="Academic year"
               required
               value={opportunityForm.academicYear}
-              onChange={(event) => updateOpportunityField('academicYear', event.target.value)}
+              onChange={(year) => updateOpportunityField('academicYear', year)}
               error={formErrors.academicYear}
             />
             {opportunityForm.maleCapacity !== null &&

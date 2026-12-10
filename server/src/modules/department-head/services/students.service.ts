@@ -5,6 +5,7 @@ import { AppError } from '../../../shared/utils/AppError';
 import type {
   DepartmentHeadStudentListItemDTO,
   DepartmentHeadStudentListResultDTO,
+  DepartmentHeadStudentPlacementDTO,
   DepartmentHeadStudentProfileDTO,
   StudentListQueryDTO,
 } from '../types/department-head.types';
@@ -13,6 +14,24 @@ const currentMentorAssignmentWhere = {
   status: 'ACTIVE',
 } satisfies Prisma.StudentMentorAssignmentWhereInput;
 
+const studentPlacementSelect = {
+  id: true,
+  capacityId: true,
+  companyId: true,
+  academicYear: true,
+  status: true,
+  startDate: true,
+  endDate: true,
+  updatedAt: true,
+  company: { select: { name: true } },
+  capacity: { select: { title: true } },
+  application: {
+    select: {
+      capacity: { select: { id: true, title: true } },
+    },
+  },
+} satisfies Prisma.PlacementSelect;
+
 const studentListSelect = {
   id: true,
   studentId: true,
@@ -20,6 +39,7 @@ const studentListSelect = {
   middleName: true,
   lastName: true,
   gender: true,
+  cgpa: true,
   department: true,
   program: true,
   batch: true,
@@ -48,6 +68,11 @@ const studentListSelect = {
         },
         orderBy: [{ assignedAt: 'desc' }, { id: 'desc' }],
         take: 1,
+      },
+      studentPlacements: {
+        where: { status: { in: ['ASSIGNED', 'ACTIVE', 'TERMINATED'] } },
+        select: studentPlacementSelect,
+        orderBy: [{ updatedAt: 'desc' }],
       },
     },
   },
@@ -98,6 +123,33 @@ function mapAssignedMentor(
   };
 }
 
+function mapStudentPlacement(
+  student: StudentListRecord
+): DepartmentHeadStudentPlacementDTO | null {
+  const placements = student.user.studentPlacements;
+  const placement =
+    placements.find(
+      (record) => record.status === 'ASSIGNED' || record.status === 'ACTIVE'
+    ) ?? placements[0];
+  if (!placement) return null;
+
+  return {
+    placementId: placement.id,
+    capacityId:
+      placement.capacityId ?? placement.application?.capacity.id ?? null,
+    companyId: placement.companyId,
+    companyName: placement.company.name,
+    internshipTitle:
+      placement.capacity?.title ??
+      placement.application?.capacity.title ??
+      null,
+    academicYear: placement.academicYear,
+    status: placement.status,
+    startDate: placement.startDate.toISOString(),
+    endDate: placement.endDate.toISOString(),
+  };
+}
+
 function mapStudentSummary(
   student: StudentListRecord
 ): DepartmentHeadStudentListItemDTO {
@@ -108,14 +160,13 @@ function mapStudentSummary(
     studentId: student.studentId,
     fullName: getFullName(student),
     gender: student.gender,
-    // StudentProfile has no persisted cumulative GPA field yet.
-    cgpa: null,
-    // The registered student record stores its cohort in `batch`.
+    cgpa: student.cgpa,
     academicYear: student.batch,
     studentStatus: student.enrollmentStatus,
     accountStatus: student.user.status,
     mentorAssignmentStatus: assignedMentor ? 'ASSIGNED' : 'NOT_ASSIGNED',
     assignedMentor,
+    placement: mapStudentPlacement(student),
   };
 }
 
@@ -123,6 +174,35 @@ function buildStudentWhere(
   query: StudentListQueryDTO
 ): Prisma.StudentProfileWhereInput {
   const search = query.search?.trim();
+  const filters: Prisma.StudentProfileWhereInput[] = [];
+  if (query.academicYear) {
+    filters.push({
+      OR: [
+        { batch: query.academicYear },
+        { batch: { startsWith: `${query.academicYear} ` } },
+      ],
+    });
+  }
+  if (search) {
+    filters.push({
+      OR: [
+        { studentId: { contains: search, mode: 'insensitive' } },
+        { firstName: { contains: search, mode: 'insensitive' } },
+        { middleName: { contains: search, mode: 'insensitive' } },
+        { lastName: { contains: search, mode: 'insensitive' } },
+        {
+          user: {
+            is: {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                { identifier: { contains: search, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
+      ],
+    });
+  }
   const studentUserWhere: Prisma.UserWhereInput = {
     role: ROLES.STUDENT,
     portalType: PORTAL_TYPES.INSIDER,
@@ -135,27 +215,7 @@ function buildStudentWhere(
 
   return {
     user: { is: studentUserWhere },
-    ...(query.academicYear ? { batch: query.academicYear } : {}),
-    ...(search
-      ? {
-          OR: [
-            { studentId: { contains: search, mode: 'insensitive' } },
-            { firstName: { contains: search, mode: 'insensitive' } },
-            { middleName: { contains: search, mode: 'insensitive' } },
-            { lastName: { contains: search, mode: 'insensitive' } },
-            {
-              user: {
-                is: {
-                  OR: [
-                    { name: { contains: search, mode: 'insensitive' } },
-                    { identifier: { contains: search, mode: 'insensitive' } },
-                  ],
-                },
-              },
-            },
-          ],
-        }
-      : {}),
+    ...(filters.length > 0 ? { AND: filters } : {}),
   };
 }
 

@@ -1,20 +1,23 @@
 import { prisma } from '../../../config/prisma';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import { AppError } from '../../../shared/utils/AppError';
+import { buildSinglePagePdf } from '../utils/pdf-builder';
 import type {
   AssignedMentorDTO,
   AssignedSupervisorDTO,
   PlacementCompanySummaryDTO,
   PlacementRecord,
   PlacementStatus,
+  StudentAssignedMentorDetailsDTO,
+  StudentAssignedSupervisorDetailsDTO,
   StudentPlacementDTO,
+  StudentPlacementRunSummaryDTO,
   StudentProfileRecord,
 } from '../types';
 import {
   ASSIGNED_MENTORS,
   ASSIGNED_SUPERVISORS,
   ASSIGNMENT_LETTERS,
-  COMPANIES,
   PLACEMENTS,
   getOrCreateStudentProfile,
 } from './student-store';
@@ -25,14 +28,6 @@ const FINALIZED_PRIORITY: Record<PlacementStatus, number> = {
   COMPLETED: 1,
   TERMINATED: 0,
 };
-
-function sanitizePdfText(value: string): string {
-  return value
-    .replace(/[^\x20-\x7E]/g, '?')
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
-}
 
 function buildOfficialAssignmentLetterPdf(
   placement: StudentPlacementDTO,
@@ -74,44 +69,7 @@ function buildOfficialAssignmentLetterPdf(
     'Authorized digitally by Debre Birhan University SEIMS.',
   ];
 
-  const textOps = lines
-    .map((line, index) => {
-      const escaped = sanitizePdfText(line);
-      if (index === 0) {
-        return `BT /F1 13 Tf 50 755 Td (${escaped}) Tj ET`;
-      }
-      const fontSize = index === 1 ? 11 : 10;
-      const y = 755 - index * 20;
-      return `BT /F1 ${fontSize} Tf 50 ${y} Td (${escaped}) Tj ET`;
-    })
-    .join('\n');
-
-  const contentStream = `${textOps}\n`;
-  const objects = [
-    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
-    `4 0 obj\n<< /Length ${Buffer.byteLength(contentStream, 'utf8')} >>\nstream\n${contentStream}endstream\nendobj\n`,
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-  ];
-
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [0];
-
-  for (const obj of objects) {
-    offsets.push(Buffer.byteLength(pdf, 'utf8'));
-    pdf += obj;
-  }
-
-  const xrefOffset = Buffer.byteLength(pdf, 'utf8');
-  pdf += `xref\n0 ${objects.length + 1}\n`;
-  pdf += '0000000000 65535 f \n';
-  for (let i = 1; i < offsets.length; i += 1) {
-    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
-  }
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-
-  return Buffer.from(pdf, 'utf8');
+  return buildSinglePagePdf(lines);
 }
 
 async function resolveCompanySummary(
@@ -121,31 +79,18 @@ async function resolveCompanySummary(
     where: { id: companyId },
   });
 
-  if (dbCompany) {
-    return {
-      id: dbCompany.id,
-      name: dbCompany.name,
-      industrySector: dbCompany.industrySector,
-      address: dbCompany.address,
-      contactEmail: dbCompany.contactEmail ?? null,
-      contactPhone: dbCompany.contactPhone ?? null,
-      website: dbCompany.website ?? null,
-    };
-  }
-
-  const memoryCompany = COMPANIES.find((item) => item.id === companyId);
-  if (!memoryCompany) {
+  if (!dbCompany) {
     throw new AppError('Assigned company record not found.', 404, 'NOT_FOUND');
   }
 
   return {
-    id: memoryCompany.id,
-    name: memoryCompany.name,
-    industrySector: memoryCompany.industrySector,
-    address: memoryCompany.address,
-    contactEmail: memoryCompany.contactEmail,
-    contactPhone: memoryCompany.contactPhone,
-    website: memoryCompany.website,
+    id: dbCompany.id,
+    name: dbCompany.name,
+    industrySector: dbCompany.industrySector,
+    address: dbCompany.address,
+    contactEmail: dbCompany.contactEmail ?? null,
+    contactPhone: dbCompany.contactPhone ?? null,
+    website: dbCompany.website ?? null,
   };
 }
 
@@ -249,13 +194,68 @@ async function resolveAssignedMentor(
   };
 }
 
+function mapPrismaPlacementToRecord(row: {
+  id: string;
+  studentId: string;
+  companyId: string;
+  mentorId: string | null;
+  supervisorId: string | null;
+  academicYear: string;
+  startDate: Date;
+  endDate: Date;
+  status: PlacementStatus;
+  assignmentLetterUrl: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): PlacementRecord {
+  return {
+    id: row.id,
+    studentId: row.studentId,
+    companyId: row.companyId,
+    mentorId: row.mentorId,
+    supervisorId: row.supervisorId,
+    academicYear: row.academicYear,
+    startDate: row.startDate.toISOString(),
+    endDate: row.endDate.toISOString(),
+    status: row.status,
+    assignmentLetterUrl: row.assignmentLetterUrl,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function resolveEffectiveMentorId(
+  studentId: string,
+  placementMentorId: string | null
+): Promise<string | null> {
+  if (placementMentorId) {
+    return placementMentorId;
+  }
+
+  const activeAssignment = await prisma.studentMentorAssignment.findFirst({
+    where: {
+      studentId,
+      status: 'ACTIVE',
+    },
+    orderBy: { assignedAt: 'desc' },
+    select: { mentorId: true },
+  });
+
+  return activeAssignment?.mentorId ?? null;
+}
+
 async function mapPlacementToDTO(
   placement: PlacementRecord
 ): Promise<StudentPlacementDTO> {
+  const effectiveMentorId = await resolveEffectiveMentorId(
+    placement.studentId,
+    placement.mentorId
+  );
+
   const [company, supervisor, mentor] = await Promise.all([
     resolveCompanySummary(placement.companyId),
     resolveAssignedSupervisor(placement.supervisorId),
-    resolveAssignedMentor(placement.mentorId),
+    resolveAssignedMentor(effectiveMentorId),
   ]);
 
   return {
@@ -276,13 +276,10 @@ async function mapPlacementToDTO(
   };
 }
 
-function selectStudentFinalizedPlacement(
-  studentUserId: string
+function selectPreferredPlacementRecord(
+  records: PlacementRecord[]
 ): PlacementRecord | null {
-  const finalized = PLACEMENTS.filter(
-    (item) =>
-      item.studentId === studentUserId && item.status !== 'TERMINATED'
-  );
+  const finalized = records.filter((item) => item.status !== 'TERMINATED');
 
   if (finalized.length === 0) {
     return null;
@@ -303,19 +300,42 @@ function selectStudentFinalizedPlacement(
 export async function getMyPlacement(
   user: AuthenticatedUser
 ): Promise<StudentPlacementDTO | null> {
-  const placement = selectStudentFinalizedPlacement(user.id);
-  if (!placement) {
+  const dbPlacements = await prisma.placement.findMany({
+    where: {
+      studentId: user.id,
+      status: { not: 'TERMINATED' },
+    },
+  });
+
+  const dbPreferred = selectPreferredPlacementRecord(
+    dbPlacements.map(mapPrismaPlacementToRecord)
+  );
+  if (dbPreferred) {
+    return mapPlacementToDTO(dbPreferred);
+  }
+
+  const memoryFallback = selectPreferredPlacementRecord(
+    PLACEMENTS.filter((item) => item.studentId === user.id)
+  );
+  if (!memoryFallback) {
     return null;
   }
 
-  return mapPlacementToDTO(placement);
+  return mapPlacementToDTO(memoryFallback);
 }
 
 export async function getStudentPlacementById(
   user: AuthenticatedUser,
   placementId: string
 ): Promise<StudentPlacementDTO> {
-  const placement = PLACEMENTS.find((item) => item.id === placementId);
+  const dbPlacement = await prisma.placement.findUnique({
+    where: { id: placementId },
+  });
+
+  const placement = dbPlacement
+    ? mapPrismaPlacementToRecord(dbPlacement)
+    : PLACEMENTS.find((item) => item.id === placementId);
+
   if (!placement) {
     throw new AppError('Placement record not found.', 404, 'NOT_FOUND');
   }
@@ -362,5 +382,109 @@ export async function getAssignmentLetterForStudent(
     fileName: `SEIMS-Assignment-Letter-${safeStudentId}.pdf`,
     mimeType: 'application/pdf',
     content,
+  };
+}
+
+export async function getStudentAssignedMentorDetails(
+  user: AuthenticatedUser
+): Promise<StudentAssignedMentorDetailsDTO> {
+  const activeAssignment = await prisma.studentMentorAssignment.findFirst({
+    where: {
+      studentId: user.id,
+      status: 'ACTIVE',
+    },
+    orderBy: { assignedAt: 'desc' },
+    select: {
+      mentorId: true,
+      assignedAt: true,
+    },
+  });
+
+  if (activeAssignment) {
+    const mentor = await resolveAssignedMentor(activeAssignment.mentorId);
+    return {
+      mentor,
+      assignedAt: activeAssignment.assignedAt.toISOString(),
+      source: mentor ? 'MENTOR_ASSIGNMENT' : null,
+    };
+  }
+
+  const placement = await getMyPlacement(user);
+  if (placement?.mentor) {
+    return {
+      mentor: placement.mentor,
+      assignedAt: placement.updatedAt,
+      source: 'PLACEMENT',
+    };
+  }
+
+  return {
+    mentor: null,
+    assignedAt: null,
+    source: null,
+  };
+}
+
+export async function getStudentAssignedSupervisorDetails(
+  user: AuthenticatedUser
+): Promise<StudentAssignedSupervisorDetailsDTO> {
+  const placement = await getMyPlacement(user);
+  if (!placement) {
+    return {
+      supervisor: null,
+      company: null,
+      placementId: null,
+      placementStatus: null,
+    };
+  }
+
+  return {
+    supervisor: placement.supervisor,
+    company: placement.company,
+    placementId: placement.id,
+    placementStatus: placement.status,
+  };
+}
+
+export async function getStudentPlacementRunStatus(
+  user: AuthenticatedUser
+): Promise<StudentPlacementRunSummaryDTO | null> {
+  const latestApp = await prisma.internshipApplication.findFirst({
+    where: { studentId: user.id },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      capacity: {
+        select: { academicYear: true },
+      },
+    },
+  });
+
+  const targetAcademicYear = latestApp?.capacity.academicYear;
+
+  const matchingRun = targetAcademicYear
+    ? await prisma.placementRun.findFirst({
+        where: { academicYear: targetAcademicYear },
+        orderBy: { createdAt: 'desc' },
+      })
+    : null;
+
+  const run =
+    matchingRun ??
+    (await prisma.placementRun.findFirst({
+      orderBy: { createdAt: 'desc' },
+    }));
+
+  if (!run) {
+    return null;
+  }
+
+  return {
+    id: run.id,
+    academicYear: run.academicYear,
+    status: run.status,
+    reviewStatus: run.reviewStatus,
+    completedAt: run.completedAt ? run.completedAt.toISOString() : null,
+    finalizedAt: run.finalizedAt ? run.finalizedAt.toISOString() : null,
+    updatedAt: run.updatedAt.toISOString(),
   };
 }

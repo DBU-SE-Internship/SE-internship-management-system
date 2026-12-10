@@ -44,6 +44,35 @@ export interface DepartmentHeadStudentListItemDTO {
     id: string;
     name: string;
   } | null;
+  placement: DepartmentHeadStudentPlacementDTO | null;
+}
+
+export interface DepartmentHeadStudentPlacementDTO {
+  placementId: string;
+  capacityId: string | null;
+  companyId: string;
+  companyName: string;
+  internshipTitle: string | null;
+  academicYear: string;
+  status: PrismaPlacementStatus;
+  startDate: string;
+  endDate: string;
+}
+
+export interface StudentPlacementCapacityOptionDTO {
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  title: string;
+  academicYear: string;
+  totalCapacity: number;
+  currentlyAssignedStudents: number;
+  remainingCapacity: number;
+}
+
+export interface StudentPlacementMutationDTO {
+  placementId: string;
+  status: PrismaPlacementStatus;
 }
 
 export interface DepartmentHeadStudentProfileDTO

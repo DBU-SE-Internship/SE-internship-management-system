@@ -1,14 +1,14 @@
 import path from 'node:path';
+import type { Prisma } from '@prisma/client';
+import { prisma } from '../../../config/prisma';
 import { USER_STATUSES } from '../../../shared/constants/roles';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
   AvailableCompanyCapacityDTO,
-  CompanyCapacityRecord,
+  CapacityStatus,
   CompanyFilterOptionsDTO,
-  CompanyRecord,
-  PlacementApplicationRecord,
   StudentApplicationDTO,
   StudentEligibilityDTO,
   UploadedResumeDTO,
@@ -20,9 +20,6 @@ import type {
   SubmitApplicationDTO,
 } from '../validations/company-application.validation';
 import {
-  COMPANIES,
-  COMPANY_CAPACITIES,
-  PLACEMENT_APPLICATIONS,
   PLACEMENTS,
   UPLOADED_RESUMES,
   getOrCreateStudentProfile,
@@ -36,64 +33,75 @@ const ALLOWED_RESUME_MIME_TYPES = new Set([
   'application/octet-stream',
 ]);
 
-function getCompanyMap(): Map<string, CompanyRecord> {
-  return new Map(COMPANIES.map((company) => [company.id, company]));
-}
+const capacityWithCompanyInclude = {
+  company: true,
+} satisfies Prisma.CompanyCapacityInclude;
 
-function getCapacityMap(): Map<string, CompanyCapacityRecord> {
-  return new Map(COMPANY_CAPACITIES.map((capacity) => [capacity.id, capacity]));
-}
+type CapacityWithCompanyRecord = Prisma.CompanyCapacityGetPayload<{
+  include: typeof capacityWithCompanyInclude;
+}>;
+
+const applicationWithCapacityInclude = {
+  capacity: {
+    include: capacityWithCompanyInclude,
+  },
+} satisfies Prisma.InternshipApplicationInclude;
+
+type ApplicationWithCapacityRecord = Prisma.InternshipApplicationGetPayload<{
+  include: typeof applicationWithCapacityInclude;
+}>;
 
 function isApprovedAndAvailableCapacity(
-  capacity: CompanyCapacityRecord,
-  company: CompanyRecord | undefined
-): company is CompanyRecord {
-  return Boolean(
-    company &&
-      company.partnershipStatus === 'ACTIVE' &&
-      capacity.status === 'APPROVED' &&
-      capacity.remainingSlots > 0
+  capacity: CapacityWithCompanyRecord
+): boolean {
+  return (
+    capacity.company.partnershipStatus === 'ACTIVE' &&
+    capacity.status === 'APPROVED' &&
+    capacity.remainingSlots > 0
   );
 }
 
-function buildStudentApplicationMap(
-  studentId: string
-): Map<string, PlacementApplicationRecord> {
-  const map = new Map<string, PlacementApplicationRecord>();
-  for (const application of PLACEMENT_APPLICATIONS) {
-    if (application.studentId === studentId) {
-      map.set(application.capacityId, application);
-    }
-  }
-  return map;
+function mapCapacityStatusToDto(
+  status: CapacityWithCompanyRecord['status']
+): CapacityStatus {
+  if (status === 'APPROVED') return 'APPROVED';
+  if (status === 'CLOSED') return 'CLOSED';
+  return 'PUBLISHED';
 }
 
 function mapCapacityToDTO(
-  capacity: CompanyCapacityRecord,
-  company: CompanyRecord,
-  existingApplication?: PlacementApplicationRecord
+  capacity: CapacityWithCompanyRecord,
+  existingApplication?: Pick<ApplicationWithCapacityRecord, 'status'>
 ): AvailableCompanyCapacityDTO {
   return {
     capacityId: capacity.id,
-    companyId: company.id,
-    companyName: company.name,
-    industrySector: company.industrySector,
-    address: company.address,
-    website: company.website,
-    contactEmail: company.contactEmail,
-    partnershipStatus: company.partnershipStatus,
+    companyId: capacity.company.id,
+    companyName: capacity.company.name,
+    industrySector: capacity.company.industrySector,
+    address: capacity.company.address,
+    website: capacity.company.website ?? null,
+    contactEmail: capacity.company.contactEmail ?? '',
+    partnershipStatus: capacity.company.partnershipStatus,
+    title: capacity.title,
+    description: capacity.description,
+    specialization: capacity.specialization,
+    location: capacity.location,
     academicYear: capacity.academicYear,
     totalSlots: capacity.totalSlots,
     remainingSlots: capacity.remainingSlots,
+    maleCapacity: capacity.maleCapacity,
+    femaleCapacity: capacity.femaleCapacity,
+    minimumGpa: capacity.minimumGpa,
+    requiredSkills: capacity.requiredSkills,
     criteria: capacity.criteria,
     availablePositions: capacity.availablePositions,
-    benefits: capacity.benefits,
+    benefits: [],
     duration: capacity.duration,
-    applicationDeadline: capacity.applicationDeadline,
-    isPaid: capacity.isPaid,
-    status: capacity.status,
-    approvedAt: capacity.approvedAt,
-    createdAt: capacity.createdAt,
+    applicationDeadline: capacity.applicationDeadline.toISOString(),
+    isPaid: capacity.internshipType === 'PAID',
+    status: mapCapacityStatusToDto(capacity.status),
+    approvedAt: capacity.approvedAt ? capacity.approvedAt.toISOString() : null,
+    createdAt: capacity.createdAt.toISOString(),
     hasApplied: Boolean(
       existingApplication && existingApplication.status !== 'WITHDRAWN'
     ),
@@ -102,19 +110,18 @@ function mapCapacityToDTO(
 }
 
 function mapApplicationToDTO(
-  application: PlacementApplicationRecord,
-  capacity: CompanyCapacityRecord | undefined,
-  company: CompanyRecord | undefined
+  application: ApplicationWithCapacityRecord
 ): StudentApplicationDTO {
   return {
     id: application.id,
     studentId: application.studentId,
     capacityId: application.capacityId,
-    companyId: company?.id ?? '',
-    companyName: company?.name ?? 'Unknown Company',
-    industrySector: company?.industrySector ?? 'Unknown',
-    address: company?.address ?? '',
-    academicYear: capacity?.academicYear ?? '',
+    opportunityTitle: application.capacity.title,
+    companyId: application.capacity.company.id,
+    companyName: application.capacity.company.name,
+    industrySector: application.capacity.company.industrySector,
+    address: application.capacity.company.address,
+    academicYear: application.capacity.academicYear,
     priority: application.priority,
     preferredPosition: application.preferredPosition,
     preferredLocation: application.preferredLocation,
@@ -128,21 +135,39 @@ function mapApplicationToDTO(
     coverNote: application.coverNote,
     status: application.status,
     reviewNote: application.reviewNote,
-    reviewedAt: application.reviewedAt,
-    createdAt: application.createdAt,
-    updatedAt: application.updatedAt,
+    reviewedAt: application.reviewedAt ? application.reviewedAt.toISOString() : null,
+    createdAt: application.createdAt.toISOString(),
+    updatedAt: application.updatedAt.toISOString(),
   };
+}
+
+async function hasStudentActivePlacement(studentUserId: string): Promise<boolean> {
+  const dbPlacement = await prisma.placement.findFirst({
+    where: {
+      studentId: studentUserId,
+      status: { in: ['ACTIVE', 'ASSIGNED'] },
+    },
+    select: { id: true },
+  });
+
+  if (dbPlacement) {
+    return true;
+  }
+
+  return PLACEMENTS.some(
+    (placement) =>
+      placement.studentId === studentUserId &&
+      (placement.status === 'ACTIVE' || placement.status === 'ASSIGNED')
+  );
 }
 
 export async function evaluateStudentEligibility(
   user: AuthenticatedUser
 ): Promise<StudentEligibilityDTO> {
-  const profile = await getOrCreateStudentProfile(user);
-  const hasActivePlacement = PLACEMENTS.some(
-    (placement) =>
-      placement.studentId === user.id &&
-      (placement.status === 'ACTIVE' || placement.status === 'ASSIGNED')
-  );
+  const [profile, hasActivePlacement] = await Promise.all([
+    getOrCreateStudentProfile(user),
+    hasStudentActivePlacement(user.id),
+  ]);
 
   const reasons: string[] = [];
 
@@ -193,17 +218,31 @@ export async function evaluateStudentEligibility(
   };
 }
 
-export function getAvailableCompanyFilters(): CompanyFilterOptionsDTO {
-  const companyMap = getCompanyMap();
+export async function getAvailableCompanyFilters(): Promise<CompanyFilterOptionsDTO> {
+  const capacities = await prisma.companyCapacity.findMany({
+    where: {
+      status: 'APPROVED',
+      remainingSlots: { gt: 0 },
+      company: {
+        partnershipStatus: 'ACTIVE',
+      },
+    },
+    select: {
+      academicYear: true,
+      company: {
+        select: {
+          industrySector: true,
+        },
+      },
+    },
+  });
+
   const sectors = new Set<string>();
   const academicYears = new Set<string>();
 
-  for (const capacity of COMPANY_CAPACITIES) {
-    const company = companyMap.get(capacity.companyId);
-    if (isApprovedAndAvailableCapacity(capacity, company)) {
-      sectors.add(company.industrySector);
-      academicYears.add(capacity.academicYear);
-    }
+  for (const capacity of capacities) {
+    sectors.add(capacity.company.industrySector);
+    academicYears.add(capacity.academicYear);
   }
 
   return {
@@ -212,43 +251,58 @@ export function getAvailableCompanyFilters(): CompanyFilterOptionsDTO {
   };
 }
 
-export function listAvailableCompanyCapacities(
+export async function listAvailableCompanyCapacities(
   studentUserId: string,
   query: CompanySearchQueryDTO
-): { items: AvailableCompanyCapacityDTO[]; pagination: PaginationMeta } {
-  const companyMap = getCompanyMap();
-  const studentApplications = buildStudentApplicationMap(studentUserId);
+): Promise<{ items: AvailableCompanyCapacityDTO[]; pagination: PaginationMeta }> {
+  const minSlots = query.minSlots !== undefined ? Math.max(1, query.minSlots) : 1;
+
+  const [capacities, existingApplications] = await Promise.all([
+    prisma.companyCapacity.findMany({
+      where: {
+        status: 'APPROVED',
+        remainingSlots: { gte: minSlots },
+        ...(query.academicYear ? { academicYear: query.academicYear } : {}),
+        company: {
+          partnershipStatus: 'ACTIVE',
+          ...(query.industrySector
+            ? {
+                industrySector: {
+                  equals: query.industrySector,
+                  mode: 'insensitive',
+                },
+              }
+            : {}),
+        },
+      },
+      include: capacityWithCompanyInclude,
+    }),
+    prisma.internshipApplication.findMany({
+      where: { studentId: studentUserId },
+      select: { capacityId: true, status: true },
+    }),
+  ]);
+
+  const applicationMap = new Map(
+    existingApplications.map((application) => [application.capacityId, application])
+  );
 
   const searchLower = query.search?.toLowerCase();
-  const sectorLower = query.industrySector?.toLowerCase();
-
   const filtered: AvailableCompanyCapacityDTO[] = [];
 
-  for (const capacity of COMPANY_CAPACITIES) {
-    const company = companyMap.get(capacity.companyId);
-    if (!isApprovedAndAvailableCapacity(capacity, company)) {
-      continue;
-    }
-
-    if (sectorLower && company.industrySector.toLowerCase() !== sectorLower) {
-      continue;
-    }
-
-    if (query.academicYear && capacity.academicYear !== query.academicYear) {
-      continue;
-    }
-
-    if (query.minSlots !== undefined && capacity.remainingSlots < query.minSlots) {
-      continue;
-    }
-
+  for (const capacity of capacities) {
     if (searchLower) {
       const searchable = [
-        company.name,
-        company.industrySector,
-        company.address,
+        capacity.company.name,
+        capacity.company.industrySector,
+        capacity.company.address,
+        capacity.title,
+        capacity.description,
+        capacity.specialization,
         capacity.criteria,
+        capacity.location,
         capacity.academicYear,
+        ...capacity.requiredSkills,
         ...capacity.availablePositions,
       ]
         .join(' ')
@@ -259,9 +313,7 @@ export function listAvailableCompanyCapacities(
       }
     }
 
-    filtered.push(
-      mapCapacityToDTO(capacity, company, studentApplications.get(capacity.id))
-    );
+    filtered.push(mapCapacityToDTO(capacity, applicationMap.get(capacity.id)));
   }
 
   const direction = query.order === 'asc' ? 1 : -1;
@@ -300,19 +352,20 @@ export function listAvailableCompanyCapacities(
   return { items, pagination };
 }
 
-export function getAvailableCompanyCapacityById(
+export async function getAvailableCompanyCapacityById(
   studentUserId: string,
   capacityId: string
-): AvailableCompanyCapacityDTO {
-  const companyMap = getCompanyMap();
-  const capacity = COMPANY_CAPACITIES.find((item) => item.id === capacityId);
+): Promise<AvailableCompanyCapacityDTO> {
+  const capacity = await prisma.companyCapacity.findUnique({
+    where: { id: capacityId },
+    include: capacityWithCompanyInclude,
+  });
 
   if (!capacity) {
     throw new AppError('Internship capacity post not found.', 404, 'NOT_FOUND');
   }
 
-  const company = companyMap.get(capacity.companyId);
-  if (!isApprovedAndAvailableCapacity(capacity, company)) {
+  if (!isApprovedAndAvailableCapacity(capacity)) {
     throw new AppError(
       'This internship capacity is not approved or has no available slots.',
       404,
@@ -320,11 +373,17 @@ export function getAvailableCompanyCapacityById(
     );
   }
 
-  const existingApplication = PLACEMENT_APPLICATIONS.find(
-    (app) => app.studentId === studentUserId && app.capacityId === capacityId
-  );
+  const existingApplication = await prisma.internshipApplication.findUnique({
+    where: {
+      studentId_capacityId: {
+        studentId: studentUserId,
+        capacityId,
+      },
+    },
+    select: { status: true },
+  });
 
-  return mapCapacityToDTO(capacity, company, existingApplication);
+  return mapCapacityToDTO(capacity, existingApplication ?? undefined);
 }
 
 export function saveStudentDocument(
@@ -478,14 +537,14 @@ export async function submitStudentApplication(
     );
   }
 
-  const companyMap = getCompanyMap();
-  const capacity = COMPANY_CAPACITIES.find((item) => item.id === payload.capacityId);
-  const company = capacity ? companyMap.get(capacity.companyId) : undefined;
+  const capacity = await prisma.companyCapacity.findUnique({
+    where: { id: payload.capacityId },
+    include: capacityWithCompanyInclude,
+  });
 
   if (
     !capacity ||
-    !company ||
-    company.partnershipStatus !== 'ACTIVE' ||
+    capacity.company.partnershipStatus !== 'ACTIVE' ||
     capacity.status !== 'APPROVED'
   ) {
     throw new AppError(
@@ -495,7 +554,7 @@ export async function submitStudentApplication(
     );
   }
 
-  if (new Date(capacity.applicationDeadline).getTime() < Date.now()) {
+  if (capacity.applicationDeadline.getTime() < Date.now()) {
     throw new AppError(
       'The application deadline for this internship opportunity has passed.',
       400,
@@ -511,33 +570,15 @@ export async function submitStudentApplication(
     );
   }
 
-  const existingRecord = PLACEMENT_APPLICATIONS.find(
-    (application) =>
-      application.studentId === user.id &&
-      application.capacityId === payload.capacityId
-  );
-
-  if (existingRecord && existingRecord.status !== 'WITHDRAWN') {
+  if (
+    capacity.minimumGpa !== null &&
+    eligibility.cgpa !== null &&
+    eligibility.cgpa < capacity.minimumGpa
+  ) {
     throw new AppError(
-      'You have already submitted an application for this company capacity.',
-      409,
-      'CONFLICT'
-    );
-  }
-
-  const conflictingPriority = PLACEMENT_APPLICATIONS.find(
-    (application) =>
-      application.studentId === user.id &&
-      application.capacityId !== payload.capacityId &&
-      (application.status === 'PENDING' || application.status === 'APPROVED') &&
-      application.priority === payload.priority
-  );
-
-  if (conflictingPriority) {
-    throw new AppError(
-      `You already have an active application with priority #${payload.priority}. Please select a different priority rank.`,
-      409,
-      'CONFLICT'
+      `This opportunity requires a minimum CGPA of ${capacity.minimumGpa.toFixed(2)}. Your profile CGPA (${eligibility.cgpa.toFixed(2)}) does not meet this requirement.`,
+      403,
+      'FORBIDDEN'
     );
   }
 
@@ -556,84 +597,106 @@ export async function submitStudentApplication(
     new Set(payload.skills.map((skill) => skill.trim()).filter(Boolean))
   );
 
-  const now = new Date().toISOString();
+  const persisted = await prisma.$transaction(async (tx) => {
+    const existingRecord = await tx.internshipApplication.findUnique({
+      where: {
+        studentId_capacityId: {
+          studentId: user.id,
+          capacityId: payload.capacityId,
+        },
+      },
+      select: { id: true, status: true },
+    });
 
-  if (existingRecord && existingRecord.status === 'WITHDRAWN') {
-    existingRecord.priority = payload.priority;
-    existingRecord.preferredPosition = payload.preferredPosition ?? null;
-    existingRecord.preferredLocation = payload.preferredLocation;
-    existingRecord.skills = normalizedSkills;
-    existingRecord.cgpaSnapshot = eligibility.cgpa;
-    existingRecord.resumeUrl = resumeAttachment.url;
-    existingRecord.resumeFileName = resumeAttachment.name;
-    existingRecord.previousExperience = payload.previousExperience ?? null;
-    existingRecord.certificateUrl = certificateAttachment.url;
-    existingRecord.certificateFileName = certificateAttachment.name;
-    existingRecord.coverNote = payload.coverNote ?? null;
-    existingRecord.status = 'PENDING';
-    existingRecord.reviewedById = null;
-    existingRecord.reviewedAt = null;
-    existingRecord.reviewNote = null;
-    existingRecord.updatedAt = now;
+    if (existingRecord && existingRecord.status !== 'WITHDRAWN') {
+      throw new AppError(
+        'You have already submitted an application for this company capacity.',
+        409,
+        'CONFLICT'
+      );
+    }
 
-    return mapApplicationToDTO(existingRecord, capacity, company);
-  }
+    const conflictingPriority = await tx.internshipApplication.findFirst({
+      where: {
+        studentId: user.id,
+        capacityId: { not: payload.capacityId },
+        status: { in: ['PENDING', 'APPROVED'] },
+        priority: payload.priority,
+      },
+      select: { id: true },
+    });
 
-  const created: PlacementApplicationRecord = {
-    id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    studentId: user.id,
-    capacityId: capacity.id,
-    priority: payload.priority,
-    preferredPosition: payload.preferredPosition ?? null,
-    preferredLocation: payload.preferredLocation,
-    skills: normalizedSkills,
-    cgpaSnapshot: eligibility.cgpa,
-    resumeUrl: resumeAttachment.url,
-    resumeFileName: resumeAttachment.name,
-    previousExperience: payload.previousExperience ?? null,
-    certificateUrl: certificateAttachment.url,
-    certificateFileName: certificateAttachment.name,
-    coverNote: payload.coverNote ?? null,
-    status: 'PENDING',
-    reviewedById: null,
-    reviewedAt: null,
-    reviewNote: null,
-    createdAt: now,
-    updatedAt: now,
-  };
+    if (conflictingPriority) {
+      throw new AppError(
+        `You already have an active application with priority #${payload.priority}. Please select a different priority rank.`,
+        409,
+        'CONFLICT'
+      );
+    }
 
-  PLACEMENT_APPLICATIONS.push(created);
+    const applicationData = {
+      priority: payload.priority,
+      preferredPosition: payload.preferredPosition ?? null,
+      preferredLocation: payload.preferredLocation,
+      skills: normalizedSkills,
+      cgpaSnapshot: eligibility.cgpa,
+      resumeUrl: resumeAttachment.url,
+      resumeFileName: resumeAttachment.name,
+      previousExperience: payload.previousExperience ?? null,
+      certificateUrl: certificateAttachment.url,
+      certificateFileName: certificateAttachment.name,
+      coverNote: payload.coverNote ?? null,
+      status: 'PENDING' as const,
+      reviewedById: null,
+      reviewedAt: null,
+      reviewNote: null,
+    };
 
-  return mapApplicationToDTO(created, capacity, company);
+    if (existingRecord && existingRecord.status === 'WITHDRAWN') {
+      return tx.internshipApplication.update({
+        where: { id: existingRecord.id },
+        data: applicationData,
+        include: applicationWithCapacityInclude,
+      });
+    }
+
+    return tx.internshipApplication.create({
+      data: {
+        studentId: user.id,
+        capacityId: capacity.id,
+        ...applicationData,
+      },
+      include: applicationWithCapacityInclude,
+    });
+  });
+
+  return mapApplicationToDTO(persisted);
 }
 
-export function listStudentApplications(
+export async function listStudentApplications(
   studentUserId: string,
   filter: ApplicationFilterQueryDTO = {}
-): StudentApplicationDTO[] {
-  const companyMap = getCompanyMap();
-  const capacityMap = getCapacityMap();
+): Promise<StudentApplicationDTO[]> {
+  const applications = await prisma.internshipApplication.findMany({
+    where: {
+      studentId: studentUserId,
+      ...(filter.status ? { status: filter.status } : {}),
+    },
+    include: applicationWithCapacityInclude,
+    orderBy: [{ priority: 'asc' }, { createdAt: 'desc' }],
+  });
 
-  return PLACEMENT_APPLICATIONS.filter((app) => {
-    if (app.studentId !== studentUserId) return false;
-    if (filter.status && app.status !== filter.status) return false;
-    return true;
-  })
-    .sort((a, b) => a.priority - b.priority || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .map((app) => {
-      const capacity = capacityMap.get(app.capacityId);
-      const company = capacity ? companyMap.get(capacity.companyId) : undefined;
-      return mapApplicationToDTO(app, capacity, company);
-    });
+  return applications.map(mapApplicationToDTO);
 }
 
-export function getStudentApplicationById(
+export async function getStudentApplicationById(
   studentUserId: string,
   applicationId: string
-): StudentApplicationDTO {
-  const application = PLACEMENT_APPLICATIONS.find(
-    (app) => app.id === applicationId
-  );
+): Promise<StudentApplicationDTO> {
+  const application = await prisma.internshipApplication.findUnique({
+    where: { id: applicationId },
+    include: applicationWithCapacityInclude,
+  });
 
   if (!application) {
     throw new AppError('Internship application not found.', 404, 'NOT_FOUND');
@@ -647,25 +710,27 @@ export function getStudentApplicationById(
     );
   }
 
-  const capacity = getCapacityMap().get(application.capacityId);
-  const company = capacity ? getCompanyMap().get(capacity.companyId) : undefined;
-
-  return mapApplicationToDTO(application, capacity, company);
+  return mapApplicationToDTO(application);
 }
 
-export function withdrawStudentApplication(
+export async function withdrawStudentApplication(
   studentUserId: string,
   applicationId: string
-): StudentApplicationDTO {
-  const application = PLACEMENT_APPLICATIONS.find(
-    (app) => app.id === applicationId
-  );
+): Promise<StudentApplicationDTO> {
+  const existing = await prisma.internshipApplication.findUnique({
+    where: { id: applicationId },
+    select: {
+      id: true,
+      studentId: true,
+      status: true,
+    },
+  });
 
-  if (!application) {
+  if (!existing) {
     throw new AppError('Internship application not found.', 404, 'NOT_FOUND');
   }
 
-  if (application.studentId !== studentUserId) {
+  if (existing.studentId !== studentUserId) {
     throw new AppError(
       'You are not authorized to withdraw another student’s application.',
       403,
@@ -673,19 +738,19 @@ export function withdrawStudentApplication(
     );
   }
 
-  if (application.status !== 'PENDING') {
+  if (existing.status !== 'PENDING') {
     throw new AppError(
-      `Cannot withdraw an application with status ${application.status}. Only PENDING applications can be withdrawn.`,
+      `Cannot withdraw an application with status ${existing.status}. Only PENDING applications can be withdrawn.`,
       409,
       'CONFLICT'
     );
   }
 
-  application.status = 'WITHDRAWN';
-  application.updatedAt = new Date().toISOString();
+  const updated = await prisma.internshipApplication.update({
+    where: { id: existing.id },
+    data: { status: 'WITHDRAWN' },
+    include: applicationWithCapacityInclude,
+  });
 
-  const capacity = getCapacityMap().get(application.capacityId);
-  const company = capacity ? getCompanyMap().get(capacity.companyId) : undefined;
-
-  return mapApplicationToDTO(application, capacity, company);
+  return mapApplicationToDTO(updated);
 }

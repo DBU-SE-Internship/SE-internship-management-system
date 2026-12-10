@@ -3,9 +3,12 @@ const academicYearSchema = z
   .string()
   .trim()
   .regex(
-    /^\d{4}(\/\d{2,4})?$/,
-    'Academic year must be in format YYYY or YYYY/YY (e.g. 2026/27)'
+    /^\d{4}$/,
+    'Academic year must be a four-digit year, e.g. 2026.'
   );
+const optionalAcademicYearSchema = academicYearSchema
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : undefined));
 
 const semesterSchema = z.enum(['FIRST', 'SECOND', 'SUMMER'], {
   required_error: 'Semester is required (FIRST, SECOND, or SUMMER)',
@@ -50,11 +53,7 @@ export const listCapacitiesQuerySchema = z.object({
   status: z
     .enum(['DRAFT', 'SUBMITTED', 'APPROVED', 'REVISION_REQUESTED'])
     .optional(),
-  academicYear: z
-    .string()
-    .trim()
-    .optional()
-    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  academicYear: optionalAcademicYearSchema,
   semester: z.enum(['FIRST', 'SECOND', 'SUMMER']).optional(),
 });
 
@@ -103,11 +102,7 @@ export const listReviewCapacitiesQuerySchema = z.object({
   status: z
     .enum(['SUBMITTED', 'APPROVED', 'REVISION_REQUESTED'])
     .optional(),
-  academicYear: z
-    .string()
-    .trim()
-    .optional()
-    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  academicYear: optionalAcademicYearSchema,
   semester: z.enum(['FIRST', 'SECOND', 'SUMMER']).optional(),
   companyId: z
     .string()
@@ -119,11 +114,7 @@ export const listReviewCapacitiesQuerySchema = z.object({
 export const listApprovedCapacitiesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(10),
-  academicYear: z
-    .string()
-    .trim()
-    .optional()
-    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  academicYear: optionalAcademicYearSchema,
   semester: z.enum(['FIRST', 'SECOND', 'SUMMER']).optional(),
   industrySector: z
     .string()
