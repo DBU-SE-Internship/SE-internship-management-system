@@ -1,10 +1,13 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { useStudentCompanies } from '../hooks/useStudentCompanies';
 import type {
   AvailableCompanyCapacityItem,
@@ -15,10 +18,12 @@ import { CompanyCapacityCard } from './CompanyCapacityCard';
 import { CompanyFiltersBar } from './CompanyFiltersBar';
 import { EligibilityBanner } from './EligibilityBanner';
 import { MyApplicationsPanel } from './MyApplicationsPanel';
+import { SubmittedApplicationsTable } from './SubmittedApplicationsTable';
 
 type ActiveTab = 'browse' | 'applications';
 
 export function AvailableCompaniesView() {
+  const router = useRouter();
   const {
     companies,
     pagination,
@@ -70,9 +75,6 @@ export function AvailableCompaniesView() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Internship Companies &amp; Applications
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Browse Department Head-approved opportunities, rank your placement preferences with skills, preferred location, and auto-verified CGPA, and track or withdraw pending requests.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-1">
@@ -86,7 +88,13 @@ export function AvailableCompaniesView() {
           <Button
             size="sm"
             variant={activeTab === 'applications' ? 'primary' : 'ghost'}
-            onClick={() => setActiveTab('applications')}
+            onClick={() => {
+              if (eligibility?.hasActivePlacement) {
+                router.push('/student/placement#submitted-applications');
+                return;
+              }
+              setActiveTab('applications');
+            }}
           >
             <span>My Applications</span>
             <Badge
@@ -98,7 +106,9 @@ export function AvailableCompaniesView() {
         </div>
       </div>
 
-      {eligibility && <EligibilityBanner eligibility={eligibility} />}
+      {eligibility && !eligibility.hasActivePlacement && (
+        <EligibilityBanner eligibility={eligibility} />
+      )}
 
       {successBanner && (
         <div
@@ -117,17 +127,45 @@ export function AvailableCompaniesView() {
       )}
 
       {activeTab === 'applications' ? (
-        <MyApplicationsPanel
-          applications={applications}
-          statusFilter={applicationStatusFilter}
-          isLoading={isApplicationsLoading}
-          withdrawingId={withdrawingId}
-          errorMessage={applicationsError}
-          onStatusFilterChange={changeApplicationStatusFilter}
-          onWithdraw={handleApplicationWithdraw}
-          onRetry={refresh}
-          onBrowseCompanies={() => setActiveTab('browse')}
-        />
+        eligibility?.hasActivePlacement ? (
+          <SubmittedApplicationsTable
+            applications={applications}
+            headerAction={
+              <Link href="/student/placement">
+                <Button size="sm" variant="outline">
+                  Check My Placement
+                </Button>
+              </Link>
+            }
+          />
+        ) : (
+          <MyApplicationsPanel
+            applications={applications}
+            statusFilter={applicationStatusFilter}
+            isLoading={isApplicationsLoading}
+            withdrawingId={withdrawingId}
+            errorMessage={applicationsError}
+            onStatusFilterChange={changeApplicationStatusFilter}
+            onWithdraw={handleApplicationWithdraw}
+            onRetry={refresh}
+            onBrowseCompanies={() => setActiveTab('browse')}
+          />
+        )
+      ) : eligibility?.hasActivePlacement ? (
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              title="You already have an assigned placement and application is closed."
+              action={
+                <Link href="/student/placement">
+                  <Button size="sm" variant="outline">
+                    Check My Placement
+                  </Button>
+                </Link>
+              }
+            />
+          </CardContent>
+        </Card>
       ) : (
         <>
           <CompanyFiltersBar
