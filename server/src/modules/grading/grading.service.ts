@@ -1,13 +1,33 @@
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../shared/utils/AppError';
 import type {
+  DepartmentalConsolidationItemDTO,
   GradingWeightConfigDTO,
   MentorEvaluationPlacementDTO,
 } from './grading.types';
 import type {
+  CalculateDepartmentalGradeDTO,
   UpdateGradingWeightsDTO,
   UpsertMentorEvaluationDTO,
 } from './grading.validation';
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function computeLetterGrade(totalScore: number): string {
+  if (totalScore >= 90) return 'A+';
+  if (totalScore >= 85) return 'A';
+  if (totalScore >= 80) return 'A-';
+  if (totalScore >= 75) return 'B+';
+  if (totalScore >= 70) return 'B';
+  if (totalScore >= 65) return 'B-';
+  if (totalScore >= 60) return 'C+';
+  if (totalScore >= 50) return 'C';
+  if (totalScore >= 45) return 'C-';
+  if (totalScore >= 40) return 'D';
+  return 'F';
+}
 
 export async function getActiveGradingWeights(
   academicYear?: string
@@ -236,5 +256,306 @@ export async function upsertMentorEvaluation(
     comment: saved.comment,
     status: saved.status,
     submittedAt: saved.submittedAt ? saved.submittedAt.toISOString() : null,
+  };
+}
+
+export async function listDepartmentalConsolidation(): Promise<
+  DepartmentalConsolidationItemDTO[]
+> {
+  const [placements, activeRubric, finalizedDefenseEvals] = await Promise.all([
+    prisma.placement.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        student: {
+          select: { id: true, name: true, email: true, identifier: true },
+        },
+        company: { select: { name: true } },
+        mentor: { select: { name: true } },
+        supervisor: { select: { name: true } },
+        supervisorEvaluations: {
+          where: { status: 'SUBMITTED' },
+          orderBy: { submittedAt: 'desc' },
+          take: 1,
+        },
+        mentorEvaluation: true,
+        departmentalGrade: true,
+      },
+    }),
+    prisma.defenseRubricCriterion.findMany({
+      where: { isActive: true },
+      select: { maxScore: true },
+    }),
+    prisma.defenseEvaluation.findMany({
+      where: { isFinalized: true },
+      select: {
+        totalScore: true,
+        schedule: { select: { studentId: true } },
+      },
+    }),
+  ]);
+
+  const rubricMax = activeRubric.reduce((sum, c) => sum + c.maxScore, 0);
+  const defenseByStudent = new Map<string, number[]>();
+  for (const ev of finalizedDefenseEvals) {
+    const list = defenseByStudent.get(ev.schedule.studentId) ?? [];
+    list.push(ev.totalScore);
+    defenseByStudent.set(ev.schedule.studentId, list);
+  }
+
+  return placements.map((p) => {
+    const supEval = p.supervisorEvaluations[0] ?? null;
+    const mentorEval =
+      p.mentorEvaluation?.status === 'SUBMITTED' ? p.mentorEvaluation : null;
+    const defScores = defenseByStudent.get(p.studentId) ?? [];
+    const defenseAvg =
+      defScores.length > 0
+        ? round2(defScores.reduce((s, v) => s + v, 0) / defScores.length)
+        : null;
+
+    const supervisorReady = Boolean(supEval && supEval.totalMaxScore > 0);
+    const mentorReady = Boolean(mentorEval && mentorEval.maxScore > 0);
+    const defenseReady = Boolean(defScores.length > 0 && rubricMax > 0);
+
+    return {
+      placementId: p.id,
+      academicYear: p.academicYear,
+      student: p.student,
+      companyName: p.company.name,
+      mentorName: p.mentor?.name ?? null,
+      supervisorName: p.supervisor?.name ?? null,
+      readiness: {
+        supervisorReady,
+        mentorReady,
+        defenseReady,
+        allReady: supervisorReady && mentorReady && defenseReady,
+      },
+      rawScores: {
+        supervisorAwarded: supEval?.totalAwardedScore ?? null,
+        supervisorMax: supEval?.totalMaxScore ?? null,
+        mentorAwarded: mentorEval?.awardedScore ?? null,
+        mentorMax: mentorEval?.maxScore ?? null,
+        defenseAverage: defenseAvg,
+        defenseMax: rubricMax > 0 ? rubricMax : null,
+        defenseEvaluatorsCount: defScores.length,
+      },
+      departmentalGrade: p.departmentalGrade
+        ? {
+            id: p.departmentalGrade.id,
+            supervisorScore: p.departmentalGrade.supervisorScore,
+            supervisorMaxScore: p.departmentalGrade.supervisorMaxScore,
+            mentorScore: p.departmentalGrade.mentorScore,
+            mentorMaxScore: p.departmentalGrade.mentorMaxScore,
+            defenseScore: p.departmentalGrade.defenseScore,
+            defenseMaxScore: p.departmentalGrade.defenseMaxScore,
+            totalScore: p.departmentalGrade.totalScore,
+            totalMaxScore: p.departmentalGrade.totalMaxScore,
+            letterGrade: p.departmentalGrade.letterGrade,
+            remarks: p.departmentalGrade.remarks,
+            isPublished: p.departmentalGrade.isPublished,
+            publishedAt: p.departmentalGrade.publishedAt
+              ? p.departmentalGrade.publishedAt.toISOString()
+              : null,
+          }
+        : null,
+    };
+  });
+}
+
+export async function calculateAndUpsertDepartmentalGrade(
+  placementId: string,
+  dto: CalculateDepartmentalGradeDTO
+) {
+  const placement = await prisma.placement.findUnique({
+    where: { id: placementId },
+    include: {
+      supervisorEvaluations: {
+        where: { status: 'SUBMITTED' },
+        orderBy: { submittedAt: 'desc' },
+        take: 1,
+      },
+      mentorEvaluation: true,
+      departmentalGrade: true,
+    },
+  });
+
+  if (!placement) {
+    throw new AppError('Placement not found.', 404, 'NOT_FOUND');
+  }
+
+  if (placement.departmentalGrade?.isPublished) {
+    throw new AppError(
+      'This departmental grade is already published. Unpublish it before recalculating.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  const [weights, activeRubric, finalizedDefenseEvals] = await Promise.all([
+    getActiveGradingWeights(placement.academicYear),
+    prisma.defenseRubricCriterion.findMany({
+      where: { isActive: true },
+      select: { maxScore: true },
+    }),
+    prisma.defenseEvaluation.findMany({
+      where: {
+        isFinalized: true,
+        schedule: { studentId: placement.studentId },
+      },
+      select: { totalScore: true },
+    }),
+  ]);
+
+  const supEval = placement.supervisorEvaluations[0] ?? null;
+  const mentorEval =
+    placement.mentorEvaluation?.status === 'SUBMITTED'
+      ? placement.mentorEvaluation
+      : null;
+  const rubricMax = activeRubric.reduce((sum, c) => sum + c.maxScore, 0);
+
+  const missing: string[] = [];
+  if (!supEval || supEval.totalMaxScore <= 0) {
+    missing.push('Submitted Supervisor Evaluation');
+  }
+  if (!mentorEval || mentorEval.maxScore <= 0) {
+    missing.push('Submitted Mentor Evaluation');
+  }
+  if (finalizedDefenseEvals.length === 0 || rubricMax <= 0) {
+    missing.push('Finalized Defense Evaluation');
+  }
+
+  if (missing.length > 0) {
+    throw new AppError(
+      `Cannot calculate final grade. Missing: ${missing.join(', ')}.`,
+      422,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const supervisorScore = round2(
+    (supEval!.totalAwardedScore / supEval!.totalMaxScore) *
+      weights.supervisorWeight
+  );
+  const mentorScore = round2(
+    (mentorEval!.awardedScore / mentorEval!.maxScore) * weights.mentorWeight
+  );
+  const defenseAvg =
+    finalizedDefenseEvals.reduce((sum, e) => sum + e.totalScore, 0) /
+    finalizedDefenseEvals.length;
+  const defenseScore = round2((defenseAvg / rubricMax) * weights.defenseWeight);
+
+  const totalScore = round2(supervisorScore + mentorScore + defenseScore);
+  const letterGrade = computeLetterGrade(totalScore);
+
+  const saved = await prisma.departmentalGrade.upsert({
+    where: { placementId },
+    create: {
+      placementId,
+      studentId: placement.studentId,
+      supervisorScore,
+      supervisorMaxScore: weights.supervisorWeight,
+      mentorScore,
+      mentorMaxScore: weights.mentorWeight,
+      defenseScore,
+      defenseMaxScore: weights.defenseWeight,
+      totalScore,
+      totalMaxScore: 100,
+      letterGrade,
+      remarks: dto.remarks ?? null,
+    },
+    update: {
+      supervisorScore,
+      supervisorMaxScore: weights.supervisorWeight,
+      mentorScore,
+      mentorMaxScore: weights.mentorWeight,
+      defenseScore,
+      defenseMaxScore: weights.defenseWeight,
+      totalScore,
+      totalMaxScore: 100,
+      letterGrade,
+      remarks: dto.remarks ?? placement.departmentalGrade?.remarks ?? null,
+    },
+  });
+
+  return {
+    id: saved.id,
+    placementId: saved.placementId,
+    supervisorScore: saved.supervisorScore,
+    supervisorMaxScore: saved.supervisorMaxScore,
+    mentorScore: saved.mentorScore,
+    mentorMaxScore: saved.mentorMaxScore,
+    defenseScore: saved.defenseScore,
+    defenseMaxScore: saved.defenseMaxScore,
+    totalScore: saved.totalScore,
+    totalMaxScore: saved.totalMaxScore,
+    letterGrade: saved.letterGrade,
+    remarks: saved.remarks,
+    isPublished: saved.isPublished,
+  };
+}
+
+export async function publishDepartmentalGrade(
+  gradeId: string,
+  publisherId: string
+) {
+  const existing = await prisma.departmentalGrade.findUnique({
+    where: { id: gradeId },
+    select: { id: true, studentId: true, totalScore: true, letterGrade: true },
+  });
+
+  if (!existing) {
+    throw new AppError('Departmental grade not found.', 404, 'NOT_FOUND');
+  }
+
+  const updated = await prisma.departmentalGrade.update({
+    where: { id: gradeId },
+    data: {
+      isPublished: true,
+      publishedAt: new Date(),
+      publishedById: publisherId,
+    },
+  });
+
+  await prisma.notification.create({
+    data: {
+      recipientId: existing.studentId,
+      title: 'Final Internship Grade Published',
+      message: `Your final departmental internship grade (${existing.totalScore}/100${
+        existing.letterGrade ? `, ${existing.letterGrade}` : ''
+      }) has been published.`,
+      type: 'SYSTEM',
+      entityType: 'DepartmentalGrade',
+      entityId: existing.id,
+    },
+  });
+
+  return {
+    id: updated.id,
+    isPublished: updated.isPublished,
+    publishedAt: updated.publishedAt ? updated.publishedAt.toISOString() : null,
+  };
+}
+
+export async function unpublishDepartmentalGrade(gradeId: string) {
+  const existing = await prisma.departmentalGrade.findUnique({
+    where: { id: gradeId },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    throw new AppError('Departmental grade not found.', 404, 'NOT_FOUND');
+  }
+
+  const updated = await prisma.departmentalGrade.update({
+    where: { id: gradeId },
+    data: {
+      isPublished: false,
+      publishedAt: null,
+      publishedById: null,
+    },
+  });
+
+  return {
+    id: updated.id,
+    isPublished: updated.isPublished,
   };
 }

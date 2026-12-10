@@ -7,12 +7,18 @@ import {
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
 import {
+  calculateDepartmentalGradeHandler,
   getGradingWeightsHandler,
+  listDepartmentalConsolidationHandler,
   listMentorEvaluationsHandler,
+  publishDepartmentalGradeHandler,
+  unpublishDepartmentalGradeHandler,
   updateGradingWeightsHandler,
   upsertMentorEvaluationHandler,
 } from './grading.controller';
 import {
+  calculateDepartmentalGradeSchema,
+  gradeParamsSchema,
   placementParamsSchema,
   updateGradingWeightsSchema,
   upsertMentorEvaluationSchema,
@@ -52,6 +58,36 @@ gradingRoutes.put(
   requireRole([ROLES.MENTOR]),
   validate({ params: placementParamsSchema, body: upsertMentorEvaluationSchema }),
   upsertMentorEvaluationHandler
+);
+
+gradingRoutes.get(
+  '/departmental',
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  listDepartmentalConsolidationHandler
+);
+
+gradingRoutes.post(
+  '/departmental/:placementId/calculate',
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({
+    params: placementParamsSchema,
+    body: calculateDepartmentalGradeSchema,
+  }),
+  calculateDepartmentalGradeHandler
+);
+
+gradingRoutes.patch(
+  '/departmental/:gradeId/publish',
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({ params: gradeParamsSchema }),
+  publishDepartmentalGradeHandler
+);
+
+gradingRoutes.patch(
+  '/departmental/:gradeId/unpublish',
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({ params: gradeParamsSchema }),
+  unpublishDepartmentalGradeHandler
 );
 
 export default gradingRoutes;

@@ -56,6 +56,21 @@ export const upsertMentorEvaluationSchema = z
     path: ['awardedScore'],
   });
 
+export const gradeParamsSchema = z.object({
+  gradeId: z.string().trim().min(1, 'Grade ID is required'),
+});
+
+export const calculateDepartmentalGradeSchema = z.object({
+  remarks: z
+    .string()
+    .trim()
+    .max(2000, 'Remarks cannot exceed 2000 characters')
+    .optional(),
+});
+
 export type WeightsQueryDTO = z.infer<typeof weightsQuerySchema>;
 export type UpdateGradingWeightsDTO = z.infer<typeof updateGradingWeightsSchema>;
 export type UpsertMentorEvaluationDTO = z.infer<typeof upsertMentorEvaluationSchema>;
+export type CalculateDepartmentalGradeDTO = z.infer<
+  typeof calculateDepartmentalGradeSchema
+>;

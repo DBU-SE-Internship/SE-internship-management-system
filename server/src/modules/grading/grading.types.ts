@@ -29,3 +29,47 @@ export interface MentorEvaluationPlacementDTO {
     submittedAt: string | null;
   } | null;
 }
+
+export interface DepartmentalConsolidationItemDTO {
+  placementId: string;
+  academicYear: string;
+  student: {
+    id: string;
+    name: string;
+    email: string;
+    identifier: string;
+  };
+  companyName: string;
+  mentorName: string | null;
+  supervisorName: string | null;
+  readiness: {
+    supervisorReady: boolean;
+    mentorReady: boolean;
+    defenseReady: boolean;
+    allReady: boolean;
+  };
+  rawScores: {
+    supervisorAwarded: number | null;
+    supervisorMax: number | null;
+    mentorAwarded: number | null;
+    mentorMax: number | null;
+    defenseAverage: number | null;
+    defenseMax: number | null;
+    defenseEvaluatorsCount: number;
+  };
+  departmentalGrade: {
+    id: string;
+    supervisorScore: number | null;
+    supervisorMaxScore: number | null;
+    mentorScore: number | null;
+    mentorMaxScore: number | null;
+    defenseScore: number | null;
+    defenseMaxScore: number | null;
+    totalScore: number;
+    totalMaxScore: number;
+    letterGrade: string | null;
+    remarks: string | null;
+    isPublished: boolean;
+    publishedAt: string | null;
+  } | null;
+}
