@@ -18,10 +18,8 @@ import {
 import { formatDate, formatEnum } from '@/lib/utils';
 import { STUDENT_API_ORIGIN } from '../api/student.api';
 import { useStudentPlacement } from '../hooks/useStudentPlacement';
-import type {
-  ApplicationStatus,
-  PlacementStatus,
-} from '../types/student.types';
+import type { PlacementStatus } from '../types/student.types';
+import { SubmittedApplicationsTable } from './SubmittedApplicationsTable';
 
 type PlacementTabKey = 'application' | 'mentor' | 'supervisor';
 
@@ -30,13 +28,6 @@ const PLACEMENT_STATUS_VARIANTS: Record<PlacementStatus, BadgeVariant> = {
   ACTIVE: 'success',
   COMPLETED: 'secondary',
   TERMINATED: 'destructive',
-};
-
-const APPLICATION_STATUS_VARIANTS: Record<ApplicationStatus, BadgeVariant> = {
-  PENDING: 'warning',
-  APPROVED: 'success',
-  REJECTED: 'destructive',
-  WITHDRAWN: 'default',
 };
 
 interface DetailFieldProps {
@@ -222,8 +213,7 @@ export function StudentPlacementView() {
                   />
                 </CardContent>
 
-                <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 py-3 text-xs text-muted-foreground">
-                  <span>Placement Reference: {placement.id}</span>
+                <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/30 py-3 text-xs text-muted-foreground">
                   <span>Last Updated: {formatDate(placement.updatedAt)}</span>
                 </CardFooter>
               </Card>
@@ -242,77 +232,19 @@ export function StudentPlacementView() {
               </Card>
             )}
 
-            <Card>
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base">
-                      Submitted Placement Applications ({applications.length})
-                    </CardTitle>
-                    <CardDescription>
-                      Applications submitted into the Department Head matching pool.
-                    </CardDescription>
-                  </div>
+            <SubmittedApplicationsTable
+              id="submitted-applications"
+              applications={applications}
+              headerAction={
+                !placement ? (
                   <Link href="/student/companies">
                     <Button size="sm" variant="outline">
                       Browse Opportunities
                     </Button>
                   </Link>
-                </div>
-              </CardHeader>
-
-              <CardContent>
-                {applications.length === 0 ? (
-                  <p className="rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
-                    You have not submitted any company applications yet.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {applications.map((app) => (
-                      <div
-                        key={app.id}
-                        className="flex flex-col gap-3 rounded-md border border-border bg-background p-3.5 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="primary">Choice #{app.priority}</Badge>
-                            <Badge variant={APPLICATION_STATUS_VARIANTS[app.status]}>
-                              {formatEnum(app.status)}
-                            </Badge>
-                            <span className="text-xs text-muted-foreground">
-                              {app.academicYear}
-                            </span>
-                          </div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {app.opportunityTitle || app.companyName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {app.companyName} · {app.preferredPosition ?? 'Open Role'} ·{' '}
-                            {app.preferredLocation}
-                          </p>
-                          {app.reviewNote && (
-                            <p className="text-xs text-muted-foreground">
-                              Department Head note: {app.reviewNote}
-                            </p>
-                          )}
-                        </div>
-                        <div className="text-xs text-muted-foreground sm:text-right">
-                          <p>
-                            CGPA:{' '}
-                            <span className="font-medium text-foreground">
-                              {app.cgpaSnapshot !== null
-                                ? app.cgpaSnapshot.toFixed(2)
-                                : 'N/A'}
-                            </span>
-                          </p>
-                          <p>Submitted {formatDate(app.createdAt)}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                ) : undefined
+              }
+            />
           </div>
         )}
 
@@ -320,12 +252,7 @@ export function StudentPlacementView() {
           <Card>
             <CardHeader className="border-b border-border pb-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <CardTitle className="text-lg">Academic Mentor</CardTitle>
-                  <CardDescription>
-                    Faculty mentor assigned to you directly by the Department Head.
-                  </CardDescription>
-                </div>
+                <CardTitle className="text-lg">Academic Mentor</CardTitle>
                 <Badge variant={assignedMentor ? 'success' : 'warning'}>
                   {assignedMentor ? 'Assigned' : 'Pending Mentor Assignment'}
                 </Badge>
@@ -358,10 +285,7 @@ export function StudentPlacementView() {
                   />
                 </div>
               ) : (
-                <EmptyState
-                  title="Pending Mentor Assignment"
-                  description="The Department Head has not assigned an Academic Mentor to your account yet. Once assigned in the Department Head portal, your mentor contact details will appear here."
-                />
+                <EmptyState title="Pending Mentor Assignment" />
               )}
             </CardContent>
           </Card>
@@ -371,12 +295,7 @@ export function StudentPlacementView() {
           <Card>
             <CardHeader className="border-b border-border pb-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <CardTitle className="text-lg">Industry Supervisor</CardTitle>
-                  <CardDescription>
-                    Workplace supervisor assigned by your hosting partner company.
-                  </CardDescription>
-                </div>
+                <CardTitle className="text-lg">Industry Supervisor</CardTitle>
                 <Badge variant={assignedSupervisor ? 'success' : 'warning'}>
                   {assignedSupervisor
                     ? 'Assigned'
@@ -416,14 +335,7 @@ export function StudentPlacementView() {
                   />
                 </div>
               ) : (
-                <EmptyState
-                  title="Pending Supervisor Assignment"
-                  description={
-                    hostingCompany
-                      ? `${hostingCompany.name} has not assigned an Industry Supervisor to your placement yet.`
-                      : 'Once your company placement is approved by the Department Head and the partner company assigns a supervisor, their details will appear here.'
-                  }
-                />
+                <EmptyState title="Pending Supervisor Assignment" />
               )}
             </CardContent>
           </Card>
