@@ -16,6 +16,7 @@ import { useSupervisorNotifications } from '../hooks/useSupervisorNotifications'
 import type { SupervisorNotificationCategory } from '../types/supervisor.types';
 
 const CATEGORY_BADGE: Record<SupervisorNotificationCategory, BadgeVariant> = {
+  STUDENT: 'primary',
   TASK: 'primary',
   VISIT: 'warning',
   MESSAGE: 'secondary',
@@ -29,6 +30,7 @@ const CATEGORY_OPTIONS: Array<{
   label: string;
 }> = [
   { value: '', label: 'All Categories' },
+  { value: 'STUDENT', label: 'Student Assignments' },
   { value: 'TASK', label: 'Tasks & Submissions' },
   { value: 'VISIT', label: 'Supervision Visits' },
   { value: 'MESSAGE', label: 'Advisor Messages' },
@@ -115,8 +117,9 @@ export function SupervisorNotificationsView() {
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              Real-time updates for task submissions, supervision visits,
-              advisor messages, 5-day absence flags, and final submissions.
+              Real-time updates for assigned students, task submissions,
+              supervision visit requests, advisor messages, absence alerts, and
+              final submissions.
             </p>
           </div>
 

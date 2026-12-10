@@ -45,8 +45,52 @@ class PrismaSupervisorNotificationRepository
   async findDerivedNotificationSources(
     supervisorId: string
   ): Promise<RawNotificationEventInput[]> {
-    const [submissions, visits, incomingMessages, absentGroups, evaluations, reports] =
+    const [
+      assignedPlacements,
+      submissions,
+      visits,
+      incomingMessages,
+      absentGroups,
+      evaluations,
+      reports,
+    ] =
       await Promise.all([
+        prisma.placement.findMany({
+          where: {
+            supervisorId,
+            status: { in: ['ASSIGNED', 'ACTIVE'] },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 25,
+          select: {
+            id: true,
+            studentId: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            company: { select: { name: true } },
+            student: {
+              select: {
+                id: true,
+                name: true,
+                identifier: true,
+                email: true,
+                phoneNumber: true,
+                studentProfile: {
+                  select: {
+                    firstName: true,
+                    middleName: true,
+                    lastName: true,
+                    gender: true,
+                    department: true,
+                    batch: true,
+                    studentId: true,
+                  },
+                },
+              },
+            },
+          },
+        }),
         prisma.taskSubmission.findMany({
           where: {
             task: { supervisorId },
@@ -229,6 +273,24 @@ class PrismaSupervisorNotificationRepository
 
     const events: RawNotificationEventInput[] = [];
 
+    for (const placement of assignedPlacements) {
+      const studentName = formatStudentDisplayName(placement.student);
+      const studentIdentifier =
+        placement.student.studentProfile?.studentId ??
+        placement.student.identifier;
+      events.push({
+        id: `placement-assigned:${placement.id}`,
+        type: 'STUDENT_ASSIGNED',
+        category: 'STUDENT',
+        title: 'New Student Assigned',
+        message: `${studentName} (${studentIdentifier}) was assigned to your supervision at ${placement.company.name}.`,
+        actionUrl: `/supervisor/students/${encodeURIComponent(placement.studentId)}`,
+        entityId: placement.id,
+        studentId: placement.studentId,
+        createdAt: placement.updatedAt.toISOString(),
+      });
+    }
+
     for (const sub of submissions) {
       const studentName = formatStudentDisplayName(sub.task.student);
       const isResubmission = sub.version > 1;
@@ -240,7 +302,7 @@ class PrismaSupervisorNotificationRepository
           ? `Task Resubmitted (v${sub.version})`
           : 'New Task Submission',
         message: `${studentName} ${isResubmission ? 'resubmitted' : 'submitted'} "${sub.task.title}" for review.`,
-        actionUrl: `/supervisor/tasks/${encodeURIComponent(sub.taskId)}`,
+        actionUrl: `/supervisor/submissions/${encodeURIComponent(sub.taskId)}`,
         entityId: sub.taskId,
         studentId: sub.studentId,
         createdAt: sub.submittedAt.toISOString(),
@@ -267,7 +329,7 @@ class PrismaSupervisorNotificationRepository
       const title = isCancelled
         ? 'Supervision Visit Cancelled'
         : isScheduled
-          ? 'Supervision Visit Awaiting Confirmation'
+          ? 'Supervision Visit Request'
           : visit.status === 'CONFIRMED'
             ? 'Supervision Visit Confirmed'
             : visit.status === 'RESCHEDULE_REQUESTED'
@@ -284,7 +346,10 @@ class PrismaSupervisorNotificationRepository
         entityId: visit.id,
         studentId: visit.studentId,
         createdAt: visit.updatedAt.toISOString(),
-        forceRead: visit.status === 'COMPLETED',
+        forceRead:
+          visit.status === 'COMPLETED' ||
+          visit.status === 'CONFIRMED' ||
+          visit.status === 'RESCHEDULE_REQUESTED',
       });
     }
 
@@ -337,12 +402,17 @@ class PrismaSupervisorNotificationRepository
         const stu = studentMap.get(group.studentId);
         const studentName = stu ? formatStudentDisplayName(stu) : 'Student';
         const latestDate = group._max.date ?? new Date();
+        const exceededFailLimit = group._count.id > ABSENCE_WARNING_THRESHOLD;
         events.push({
           id: `absence:${group.placementId}:${group._count.id}`,
           type: 'ABSENCE_THRESHOLD_5',
           category: 'ATTENDANCE',
-          title: '5-Day Absence Alert',
-          message: `${studentName} has accumulated ${group._count.id} total ABSENT days and is flagged for Department Head review.`,
+          title: exceededFailLimit
+            ? 'Absence Limit Exceeded (> 5 Days — Department Head Review)'
+            : '5-Day Absence Final Warning',
+          message: exceededFailLimit
+            ? `${studentName} has accumulated ${group._count.id} total ABSENT days (> 5 limit; fail decision rests with the Department Head).`
+            : `${studentName} reached 5 ABSENT days (final warning only — must not be absent above 5 days).`,
           actionUrl: `/supervisor/attendance?studentId=${encodeURIComponent(group.studentId)}`,
           entityId: group.placementId,
           studentId: group.studentId,
