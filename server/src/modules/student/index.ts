@@ -60,6 +60,7 @@ export {
   resubmitStudentReport,
   saveUploadedReportFile,
   submitStudentReport,
+  updateStudentReport,
 } from './services/report.service';
 export {
   getStudentTaskById,
