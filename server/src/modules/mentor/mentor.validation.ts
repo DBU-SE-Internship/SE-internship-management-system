@@ -217,7 +217,7 @@ export const notificationIdParamSchema = z.object({
 
 export const notificationsQuerySchema = z.object({
   category: z
-    .enum(['ALL', 'REPORT', 'ATTENDANCE', 'VISIT', 'MESSAGE', 'ACTIVITY'])
+    .enum(['ALL', 'REPORT', 'ATTENDANCE', 'VISIT', 'MESSAGE', 'ACTIVITY', 'DEFENSE'])
     .optional(),
   unreadOnly: z
     .enum(['true', 'false'])

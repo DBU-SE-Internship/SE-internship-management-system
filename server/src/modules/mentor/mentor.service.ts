@@ -8,7 +8,7 @@ import {
 } from './mentor-progress.store';
 import {
   getPendingWeeklyReportsCountFromStore,
-  getWeeklyProgressReportsByStudent,
+  getWeeklyProgressReportsMapByMentor,
 } from './mentor-reports.service';
 import type {
   AssignedStudentCountDTO,
@@ -327,7 +327,7 @@ export async function getStudentProgressOverview(
       },
       orderBy: { createdAt: 'desc' },
     }),
-    getWeeklyProgressReportsByStudent(mentorId),
+    getWeeklyProgressReportsMapByMentor(mentorId),
   ]);
 
   const items = placements.map(
@@ -375,7 +375,7 @@ export async function getStudentProgressDetail(
         },
       },
     }),
-    getWeeklyProgressReportsByStudent(mentorId),
+    getWeeklyProgressReportsMapByMentor(mentorId),
   ]);
 
   if (!placement) {
