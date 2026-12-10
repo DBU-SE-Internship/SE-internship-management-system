@@ -254,7 +254,6 @@ enum DefensePanelRole {
 
 enum ReportType {
   WEEKLY
-  INTERIM
   FINAL
 }
 
