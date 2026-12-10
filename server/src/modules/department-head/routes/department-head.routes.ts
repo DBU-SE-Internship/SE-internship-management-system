@@ -30,6 +30,13 @@ import {
   listDepartmentHeadAttendanceHandler,
 } from '../controllers/attendance-management.controller';
 import {
+  getDepartmentHeadAppealByIdHandler,
+  getDepartmentHeadAppealEvidenceHandler,
+  getDepartmentHeadAppealsOverviewHandler,
+  listDepartmentHeadAppealsHandler,
+  reviewDepartmentHeadAppealHandler,
+} from '../controllers/appeals.controller';
+import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
   getMentorAssignedStudentsHandler,
@@ -88,12 +95,45 @@ import {
   attendanceStudentIdParamsSchema,
   studentAttendanceSummaryQuerySchema,
 } from '../validations/attendance-management.validation';
+import {
+  appealIdParamSchema,
+  departmentHeadAppealListQuerySchema,
+  updateAppealReviewSchema,
+} from '../validations/appeals.validation';
 
 const departmentHeadRoutes = Router();
 
 departmentHeadRoutes.use(
   authenticateSession,
   requireRole([ROLES.DEPARTMENT_HEAD])
+);
+
+departmentHeadRoutes.get(
+  '/appeals/overview',
+  getDepartmentHeadAppealsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/appeals',
+  validate({ query: departmentHeadAppealListQuerySchema }),
+  listDepartmentHeadAppealsHandler
+);
+departmentHeadRoutes.get(
+  '/appeals/:appealId/evidence',
+  validate({ params: appealIdParamSchema }),
+  getDepartmentHeadAppealEvidenceHandler
+);
+departmentHeadRoutes.patch(
+  '/appeals/:appealId/review',
+  validate({
+    params: appealIdParamSchema,
+    body: updateAppealReviewSchema,
+  }),
+  reviewDepartmentHeadAppealHandler
+);
+departmentHeadRoutes.get(
+  '/appeals/:appealId',
+  validate({ params: appealIdParamSchema }),
+  getDepartmentHeadAppealByIdHandler
 );
 
 departmentHeadRoutes.get(
