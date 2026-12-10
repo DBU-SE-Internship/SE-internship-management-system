@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -188,10 +187,6 @@ export function ReportSubmissionForm({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="text-lg">Submit Internship Report</CardTitle>
-            <CardDescription>
-              Submit your Weekly, Interim, or Final internship report in PDF, PNG,
-              or JPG/JPEG format (max 10 MB).
-            </CardDescription>
           </div>
           <div className="flex flex-col items-end gap-1.5">
             <Badge variant={canSubmit ? 'success' : 'warning'}>
@@ -234,12 +229,6 @@ export function ReportSubmissionForm({
                   <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
                     Weekly Internship Report Template
                   </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Debre Birhan University · Department of{' '}
-                    {context?.department === 'SE'
-                      ? 'Software Engineering'
-                      : context?.department ?? 'Software Engineering'}
-                  </p>
                 </div>
                 <Button
                   type="button"

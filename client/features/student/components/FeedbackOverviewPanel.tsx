@@ -86,9 +86,6 @@ export function FeedbackOverviewPanel({ summary }: FeedbackOverviewPanelProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Academic Mentor</CardTitle>
-            <CardDescription className="text-xs">
-              Reviews weekly &amp; final reports, visits, and academic progress.
-            </CardDescription>
           </CardHeader>
           <CardContent className="text-sm">
             <p className="font-semibold text-foreground">
@@ -105,9 +102,6 @@ export function FeedbackOverviewPanel({ summary }: FeedbackOverviewPanelProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Industry Supervisor</CardTitle>
-            <CardDescription className="text-xs">
-              Provides task reviews, workplace performance ratings, and notes.
-            </CardDescription>
           </CardHeader>
           <CardContent className="text-sm">
             <p className="font-semibold text-foreground">
@@ -176,10 +170,7 @@ export function FeedbackOverviewPanel({ summary }: FeedbackOverviewPanelProps) {
       {filteredItems.length === 0 ? (
         <Card>
           <CardContent className="p-6">
-            <EmptyState
-              title="No Feedback Recorded Yet"
-              description="Comments from your Academic Mentor and Industry Supervisor on reports, assigned tasks, visits, workplace evaluations, and messages will appear here chronologically."
-            />
+            <EmptyState title="No Feedback Recorded Yet" />
           </CardContent>
         </Card>
       ) : (

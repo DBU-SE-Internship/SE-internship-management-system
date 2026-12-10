@@ -392,6 +392,7 @@ model User {
   departmentalGrades            DepartmentalGrade[]     @relation("StudentDepartmentalGrades")
   publishedDepartmentalGrades   DepartmentalGrade[]     @relation("DepartmentalGradePublisher")
   notifications                 Notification[]          @relation("RecipientNotifications")
+  dismissedNotifications        StudentDismissedNotification[] @relation("StudentDismissedNotifications")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -1475,4 +1476,18 @@ model Notification {
   @@index([recipientId, createdAt])
   @@index([recipientId, entityType, entityId])
   @@map("notifications")
+}
+
+model StudentDismissedNotification {
+  id          String   @id @default(cuid())
+  recipientId String
+  entityType  String
+  entityId    String
+  dismissedAt DateTime @default(now())
+
+  recipient User @relation("StudentDismissedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientId, entityType, entityId])
+  @@index([recipientId])
+  @@map("student_dismissed_notifications")
 }

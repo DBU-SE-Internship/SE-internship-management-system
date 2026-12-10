@@ -43,6 +43,8 @@ export {
   listStudentFinalizedDefenseEvaluations,
 } from './services/grades.service';
 export {
+  clearAllStudentNotifications,
+  clearStudentNotification,
   getUnreadNotificationCount,
   listStudentNotifications,
   markAllStudentNotificationsAsRead,

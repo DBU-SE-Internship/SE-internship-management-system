@@ -112,6 +112,9 @@ async function cleanupTestData(): Promise<void> {
   const userIds = users.map((u) => u.id);
 
   if (userIds.length > 0) {
+    await prisma.studentDismissedNotification.deleteMany({
+      where: { recipientId: { in: userIds } },
+    });
     await prisma.notification.deleteMany({
       where: { recipientId: { in: userIds } },
     });
@@ -566,5 +569,79 @@ describe('Student System Notifications (#278-#287)', () => {
     assert.ok(
       afterBody.data.items.every((item) => item.isRead && item.readAt !== null)
     );
+  });
+
+  it('clears individual and all notifications from page and notifications table without resurrecting on reload', async () => {
+    // Cross-student delete rejected with 403
+    const crossDeleteRes = await fetch(
+      `${baseUrl}/api/student/notifications/${IDS.firstNotifId}`,
+      {
+        method: 'DELETE',
+        headers: { Cookie: COOKIES.studentB },
+      }
+    );
+    assert.equal(crossDeleteRes.status, 403);
+
+    // Clear a single notification
+    const clearOneRes = await fetch(
+      `${baseUrl}/api/student/notifications/${IDS.firstNotifId}`,
+      {
+        method: 'DELETE',
+        headers: { Cookie: COOKIES.studentA },
+      }
+    );
+    assert.equal(clearOneRes.status, 200);
+    const clearOneBody = (await clearOneRes.json()) as {
+      data: { deletedId: string; unreadCount: number; totalCount: number };
+    };
+    assert.equal(clearOneBody.data.deletedId, IDS.firstNotifId);
+
+    const deletedRow = await prisma.notification.findUnique({
+      where: { id: IDS.firstNotifId },
+    });
+    assert.equal(deletedRow, null);
+
+    // Reload feed: cleared notification does not come back
+    const afterOneRes = await fetch(`${baseUrl}/api/student/notifications`, {
+      headers: { Cookie: COOKIES.studentA },
+    });
+    assert.equal(afterOneRes.status, 200);
+    const afterOneBody = (await afterOneRes.json()) as {
+      data: StudentNotificationsFeedDTO;
+    };
+    assert.ok(
+      afterOneBody.data.items.every((item) => item.id !== IDS.firstNotifId)
+    );
+    assert.equal(afterOneBody.data.totalCount, clearOneBody.data.totalCount);
+
+    // Clear all remaining notifications
+    const clearAllRes = await fetch(`${baseUrl}/api/student/notifications`, {
+      method: 'DELETE',
+      headers: { Cookie: COOKIES.studentA },
+    });
+    assert.equal(clearAllRes.status, 200);
+    const clearAllBody = (await clearAllRes.json()) as {
+      data: { deletedCount: number; unreadCount: number; totalCount: number };
+    };
+    assert.equal(clearAllBody.data.totalCount, 0);
+    assert.equal(clearAllBody.data.unreadCount, 0);
+    assert.ok(clearAllBody.data.deletedCount > 0);
+
+    const remainingDbCount = await prisma.notification.count({
+      where: { recipientId: IDS.studentA },
+    });
+    assert.equal(remainingDbCount, 0);
+
+    // Reload feed after clearing all: remains empty
+    const finalRes = await fetch(`${baseUrl}/api/student/notifications`, {
+      headers: { Cookie: COOKIES.studentA },
+    });
+    assert.equal(finalRes.status, 200);
+    const finalBody = (await finalRes.json()) as {
+      data: StudentNotificationsFeedDTO;
+    };
+    assert.equal(finalBody.data.items.length, 0);
+    assert.equal(finalBody.data.totalCount, 0);
+    assert.equal(finalBody.data.unreadCount, 0);
   });
 });

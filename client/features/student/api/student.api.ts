@@ -458,3 +458,33 @@ export async function markAllStudentNotificationsRead(): Promise<{
   });
   return response.data;
 }
+
+export async function clearStudentNotification(notificationId: string): Promise<{
+  deletedId: string;
+  unreadCount: number;
+  totalCount: number;
+}> {
+  const response = await apiClient<{
+    deletedId: string;
+    unreadCount: number;
+    totalCount: number;
+  }>(`/student/notifications/${encodeURIComponent(notificationId)}`, {
+    method: 'DELETE',
+  });
+  return response.data;
+}
+
+export async function clearAllStudentNotifications(): Promise<{
+  deletedCount: number;
+  unreadCount: number;
+  totalCount: number;
+}> {
+  const response = await apiClient<{
+    deletedCount: number;
+    unreadCount: number;
+    totalCount: number;
+  }>('/student/notifications', {
+    method: 'DELETE',
+  });
+  return response.data;
+}
