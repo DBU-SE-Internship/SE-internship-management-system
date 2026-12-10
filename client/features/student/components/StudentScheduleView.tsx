@@ -24,7 +24,7 @@ import type {
   StudentDefenseScheduleStatus,
 } from '../types/student.types';
 
-type ScheduleTab = 'SCHEDULE' | 'ROOMS' | 'TIMELINE' | 'SCORES';
+type ScheduleTab = 'SCHEDULE' | 'ROOMS' | 'TIMELINE';
 
 const SCHEDULE_STATUS_VARIANTS: Record<
   StudentDefenseScheduleStatus,
@@ -112,9 +112,6 @@ export function StudentScheduleView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Academic &amp; Defense Schedule
             </h1>
-            <p className="text-sm text-muted-foreground">
-              View your defense schedule, assigned room and panel, academic internship deadlines, and defense evaluation status.
-            </p>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={refresh}>
             Refresh Schedule
@@ -127,7 +124,6 @@ export function StudentScheduleView() {
               { id: 'SCHEDULE', label: 'Defense Schedule' },
               { id: 'ROOMS', label: 'Rooms & Panels' },
               { id: 'TIMELINE', label: 'Academic Timeline' },
-              { id: 'SCORES', label: 'Status & Scores' },
             ] as const
           ).map((tab) => (
             <button
@@ -166,10 +162,7 @@ export function StudentScheduleView() {
             {schedules.length === 0 ? (
               <Card>
                 <CardContent className="p-8">
-                  <EmptyState
-                    title="No Defense Schedule Assigned Yet"
-                    description="Your internship defense room, date, and time slot have not been scheduled yet. Once the Department Head publishes your schedule, it will appear here."
-                  />
+                  <EmptyState title="No Defense Schedule Assigned" />
                 </CardContent>
               </Card>
             ) : (
@@ -261,10 +254,7 @@ export function StudentScheduleView() {
             {schedules.length === 0 ? (
               <Card>
                 <CardContent className="p-8">
-                  <EmptyState
-                    title="No Defense Room or Panel Assigned Yet"
-                    description="Once your defense room and committee panel are assigned by the Department Head, room details and evaluators will appear here."
-                  />
+                  <EmptyState title="No Defense Room or Panel Assigned" />
                 </CardContent>
               </Card>
             ) : (
@@ -363,9 +353,6 @@ export function StudentScheduleView() {
                   <CardTitle className="text-lg">
                     Academic Internship Timeline &amp; Deadlines
                   </CardTitle>
-                  <CardDescription>
-                    Track your internship start/end dates and interim and final report deadlines.
-                  </CardDescription>
                 </div>
                 {milestones.hasPlacement && milestones.academicYear && (
                   <Badge variant="primary">
@@ -378,8 +365,7 @@ export function StudentScheduleView() {
             <CardContent className="pt-5">
               {!milestones.hasPlacement ? (
                 <EmptyState
-                  title="Internship Timeline Pending"
-                  description="Your internship start date, end date, and report deadlines will appear once the Department Head finalizes your placement."
+                  title="No Timeline Available"
                   action={
                     <Link href="/student/placement">
                       <Button size="sm" variant="outline">
@@ -497,61 +483,6 @@ export function StudentScheduleView() {
               </CardFooter>
             )}
           </Card>
-        )}
-
-        {!isLoading && !errorMessage && activeTab === 'SCORES' && (
-          <div className="space-y-5">
-            {schedules.length === 0 ? (
-              <Card>
-                <CardContent className="p-8">
-                  <EmptyState
-                    title="No Defense Status or Scores Yet"
-                    description="Defense attendance status and finalized committee scores will appear here after your defense session is scheduled and evaluated."
-                  />
-                </CardContent>
-              </Card>
-            ) : (
-              schedules.map((schedule) => (
-                <Card key={schedule.id}>
-                  <CardHeader className="border-b border-border pb-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <CardTitle className="text-lg">
-                          {schedule.projectTitle}
-                        </CardTitle>
-                        <CardDescription>
-                          Defense attendance status and finalized panel evaluation summary.
-                        </CardDescription>
-                      </div>
-                      <Badge variant={SCHEDULE_STATUS_VARIANTS[schedule.status]}>
-                        {schedule.statusLabel || formatEnum(schedule.status)}
-                      </Badge>
-                    </div>
-                  </CardHeader>
-
-                  <CardContent className="grid grid-cols-1 gap-4 pt-5 sm:grid-cols-3">
-                    <ReadOnlyField
-                      label="Current Defense Status"
-                      value={schedule.statusLabel || formatEnum(schedule.status)}
-                    />
-                    <ReadOnlyField
-                      label="Panel Evaluations"
-                      value={`${schedule.evaluationSummary.finalizedCount} finalized (${schedule.evaluationSummary.submittedCount} submitted)`}
-                    />
-                    <ReadOnlyField
-                      label="Finalized Average Score"
-                      value={
-                        schedule.evaluationSummary.finalizedCount > 0 &&
-                        schedule.evaluationSummary.averageScore !== null
-                          ? `${schedule.evaluationSummary.averageScore.toFixed(1)}%`
-                          : 'Pending Evaluation'
-                      }
-                    />
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </div>
         )}
       </div>
     </RoleGuard>
