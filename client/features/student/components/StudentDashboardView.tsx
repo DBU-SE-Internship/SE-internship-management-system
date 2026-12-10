@@ -352,7 +352,7 @@ export function StudentDashboardView() {
               </Card>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2">
                   <CardDescription>Internship Applications</CardDescription>
@@ -453,12 +453,35 @@ export function StudentDashboardView() {
                 <CardContent className="space-y-3 text-xs text-muted-foreground">
                   <p>
                     {dashboard.gradesSummary.isDepartmentalResultPublished
-                      ? 'Official departmental marks published.'
-                      : 'Consolidated marks appear once published.'}
+                      ? 'Official departmental marks available.'
+                      : 'Results not available yet.'}
                   </p>
                   <Link href="/student/grades">
                     <Button size="sm" variant="outline">
                       View Grades
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Unread Notifications</CardDescription>
+                  <CardTitle className="text-2xl text-primary">
+                    {dashboard.unreadNotificationsCount}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    {dashboard.unreadNotificationsCount > 0
+                      ? `${dashboard.unreadNotificationsCount} unread alert${
+                          dashboard.unreadNotificationsCount === 1 ? '' : 's'
+                        }`
+                      : 'All notifications read'}
+                  </p>
+                  <Link href="/student/notifications">
+                    <Button size="sm" variant="outline">
+                      Open Notifications
                     </Button>
                   </Link>
                 </CardContent>
