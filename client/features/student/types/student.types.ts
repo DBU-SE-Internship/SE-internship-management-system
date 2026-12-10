@@ -579,6 +579,7 @@ export interface StudentDashboardSummary {
     totalMaxScore: number | null;
     letterGrade: string | null;
   };
+  unreadNotificationsCount: number;
   defenseSchedules: StudentDefenseScheduleItem[];
 }
 
@@ -692,4 +693,32 @@ export interface StudentGradesOverview {
   departmentalGrade: StudentDepartmentalGrade | null;
   isDepartmentalResultPublished: boolean;
   hasFinalizedEvaluations: boolean;
+}
+
+export type NotificationCategoryType =
+  | 'PLACEMENT'
+  | 'REPORT'
+  | 'TASK'
+  | 'DEFENSE'
+  | 'APPEAL'
+  | 'SYSTEM';
+
+export interface StudentNotificationItem {
+  id: string;
+  recipientId: string;
+  title: string;
+  message: string;
+  type: NotificationCategoryType;
+  entityType: string | null;
+  entityId: string | null;
+  actionHref: string;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface StudentNotificationsFeed {
+  items: StudentNotificationItem[];
+  unreadCount: number;
+  totalCount: number;
 }

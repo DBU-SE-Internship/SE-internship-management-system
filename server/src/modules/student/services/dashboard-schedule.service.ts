@@ -14,6 +14,7 @@ import {
   getStudentPublishedDepartmentalGrade,
   listStudentFinalizedDefenseEvaluations,
 } from './grades.service';
+import { getUnreadNotificationCount } from './notification.service';
 import {
   getMyPlacement,
   getStudentAssignedMentorDetails,
@@ -336,6 +337,7 @@ export async function getStudentDashboardSummary(
     appeals,
     finalizedEvaluations,
     publishedDepartmentalGrade,
+    unreadNotificationsCount,
     defenseSchedules,
   ] = await Promise.all([
     evaluateStudentEligibility(user),
@@ -367,6 +369,7 @@ export async function getStudentDashboardSummary(
     }),
     listStudentFinalizedDefenseEvaluations(user.id),
     getStudentPublishedDepartmentalGrade(user.id),
+    getUnreadNotificationCount(user.id),
     getStudentDefenseSchedules(user.id),
   ]);
 
@@ -440,6 +443,7 @@ export async function getStudentDashboardSummary(
     reportsSummary,
     appealsSummary,
     gradesSummary,
+    unreadNotificationsCount,
     defenseSchedules,
   };
 }

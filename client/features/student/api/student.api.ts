@@ -4,6 +4,7 @@ import type {
   AppealCategoryType,
   AppealStatusType,
   ApplicationStatus,
+  NotificationCategoryType,
   AvailableCompanyCapacityItem,
   CompanyFilterOptions,
   CompanyListResult,
@@ -24,6 +25,8 @@ import type {
   StudentEligibility,
   StudentFeedbackSummary,
   StudentGradesOverview,
+  StudentNotificationItem,
+  StudentNotificationsFeed,
   StudentPlacementDetails,
   StudentPlacementRunSummary,
   StudentPlacementTaskItem,
@@ -404,5 +407,54 @@ export async function fetchStudentPublishedDepartmentalGrade(): Promise<StudentD
   const response = await apiClient<StudentDepartmentalGrade | null>(
     '/student/grades/departmental'
   );
+  return response.data;
+}
+
+export async function fetchStudentNotifications(filters?: {
+  type?: NotificationCategoryType;
+  unreadOnly?: boolean;
+  limit?: number;
+}): Promise<StudentNotificationsFeed> {
+  const params = new URLSearchParams();
+  if (filters?.type) params.set('type', filters.type);
+  if (filters?.unreadOnly) params.set('unreadOnly', 'true');
+  if (filters?.limit) params.set('limit', String(filters.limit));
+  const query = params.toString();
+  const response = await apiClient<StudentNotificationsFeed>(
+    `/student/notifications${query ? `?${query}` : ''}`
+  );
+  return response.data;
+}
+
+export async function fetchStudentUnreadNotificationCount(): Promise<number> {
+  const response = await apiClient<{ unreadCount: number }>(
+    '/student/notifications/unread-count'
+  );
+  return response.data.unreadCount;
+}
+
+export async function markStudentNotificationRead(notificationId: string): Promise<{
+  notification: StudentNotificationItem;
+  unreadCount: number;
+}> {
+  const response = await apiClient<{
+    notification: StudentNotificationItem;
+    unreadCount: number;
+  }>(`/student/notifications/${encodeURIComponent(notificationId)}/read`, {
+    method: 'PATCH',
+  });
+  return response.data;
+}
+
+export async function markAllStudentNotificationsRead(): Promise<{
+  updatedCount: number;
+  unreadCount: number;
+}> {
+  const response = await apiClient<{
+    updatedCount: number;
+    unreadCount: number;
+  }>('/student/notifications/read-all', {
+    method: 'PATCH',
+  });
   return response.data;
 }
