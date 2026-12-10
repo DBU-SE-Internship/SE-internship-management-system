@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { AppError } from '../../../shared/utils/AppError';
-import { recordFinalizedCompanyPlacements } from '../../companies';
+import { publishNotification } from '../../../shared/utils/notifications';
 import type {
   PaginatedResult,
   PlacementRunDTO,
@@ -490,7 +490,7 @@ async function approveAndAllocatePlacementRun(
   const createdPlacementIds: string[] = [];
   let finalizedRunResult: PlacementRunDTO;
   try {
-    finalizedRunResult = await prisma.$transaction(
+    const { finalizedRunDto, notificationTargets } = await prisma.$transaction(
       async (transaction) => {
         const run = await getRunOrThrow(transaction, runId);
         if (!canReviewPlacementRun(run.status, run.reviewStatus)) {
@@ -750,6 +750,12 @@ async function approveAndAllocatePlacementRun(
 
         const placementEndDate = addCalendarMonths(approvedAt, 4);
         const placementIdByApplicationId = new Map<string, string>();
+        const notificationTargets: Array<{
+          studentId: string;
+          placementId: string;
+          companyName: string;
+          academicYear: string;
+        }> = [];
         for (const application of allocatedApplications) {
           const capacityId = application.opportunity?.capacityId;
           const opportunity = capacityId
@@ -782,7 +788,49 @@ async function approveAndAllocatePlacementRun(
             application.applicationId,
             placement.id
           );
-          createdPlacementIds.push(placement.id);
+          notificationTargets.push({
+            studentId: application.student.userId,
+            placementId: placement.id,
+            companyName: opportunity.companyName,
+            academicYear: run.academicYear,
+          });
+        }
+
+        const allocatedApplicationIds = allocatedApplications.map(
+          (application) => application.applicationId
+        );
+        if (allocatedApplicationIds.length > 0) {
+          await transaction.internshipApplication.updateMany({
+            where: {
+              id: { in: allocatedApplicationIds },
+              status: 'PENDING',
+            },
+            data: {
+              status: 'APPROVED',
+              reviewedById: approvedById,
+              reviewedAt: approvedAt,
+              reviewNote: reviewNote ?? null,
+            },
+          });
+
+          await transaction.internshipApplication.updateMany({
+            where: {
+              id: { notIn: allocatedApplicationIds },
+              studentId: { in: [...allocatedStudentIds] },
+              status: 'PENDING',
+              capacity: {
+                academicYear: run.academicYear,
+              },
+            },
+            data: {
+              status: 'REJECTED',
+              reviewedById: approvedById,
+              reviewedAt: approvedAt,
+              reviewNote:
+                reviewNote ??
+                'Superseded by approved placement allocation for this academic year.',
+            },
+          });
         }
 
         const finalizedResults = toInputJsonObject({
@@ -840,10 +888,30 @@ async function approveAndAllocatePlacementRun(
         if (!finalizedRun) {
           throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
         }
-        return mapPlacementRun(finalizedRun);
+        return {
+          finalizedRunDto: mapPlacementRun(finalizedRun),
+          notificationTargets,
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
+
+    if (notificationTargets.length > 0) {
+      await Promise.allSettled(
+        notificationTargets.map((target) =>
+          publishNotification({
+            recipientId: target.studentId,
+            title: 'Official Placement Assigned',
+            message: `You have been assigned to ${target.companyName} for ${target.academicYear}.`,
+            type: 'PLACEMENT',
+            entityType: 'PLACEMENT_ASSIGNED',
+            entityId: target.placementId,
+          })
+        )
+      );
+    }
+
+    return finalizedRunDto;
   } catch (error) {
     if (isConcurrencyConflict(error)) {
       throw new AppError(

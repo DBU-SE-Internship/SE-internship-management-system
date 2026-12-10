@@ -337,7 +337,7 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     assert.equal(crossDownloadRes.status, 403);
   });
 
-  it('requires active placement and supports weekly (with template fields), interim, and final reports (#244, #246, #247)', async () => {
+  it('requires active placement and supports weekly (with template fields) and final reports while rejecting interim (#244, #246, #247)', async () => {
     // Student B has no active placement
     const ctxBRes = await fetch(`${baseUrl}/api/student/reports/context`, {
       headers: { Cookie: COOKIES.studentB },
@@ -402,7 +402,7 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     };
 
     const weeklyFile = await uploadDoc('week1.pdf', 'application/pdf');
-    const interimFile = await uploadDoc('interim-scan.png', 'image/png');
+    const finalScanFile = await uploadDoc('final-scan.png', 'image/png');
     const finalFile = await uploadDoc('final.pdf', 'application/pdf');
 
     // Weekly report without weekNumber is rejected (422)
@@ -483,7 +483,7 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     assert.equal(pdfExportRes.status, 200);
     assert.equal(pdfExportRes.headers.get('content-type'), 'application/pdf');
 
-    // Submit INTERIM and FINAL reports
+    // Removed INTERIM report type is rejected (422), while FINAL report succeeds
     const interimRes = await fetch(`${baseUrl}/api/student/reports`, {
       method: 'POST',
       headers: {
@@ -494,11 +494,11 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
         reportType: 'INTERIM',
         title: 'Mid-Internship Progress Report',
         summary: 'Completed Sprint 1 deliverables and workplace integration.',
-        fileUrl: interimFile.fileUrl,
-        fileName: interimFile.originalName,
+        fileUrl: finalScanFile.fileUrl,
+        fileName: finalScanFile.originalName,
       }),
     });
-    assert.equal(interimRes.status, 201);
+    assert.equal(interimRes.status, 422);
 
     const finalRes = await fetch(`${baseUrl}/api/student/reports`, {
       method: 'POST',
@@ -684,5 +684,162 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
       }
     );
     assert.equal(editApprovedRes.status, 403);
+  });
+
+  it('requires both mentor and supervisor to submit and allows editing SUBMITTED reports only until the week deadline passes', async () => {
+    // 1. Placed student WITHOUT supervisor/mentor cannot submit (403)
+    const placedNoTeam = await prisma.placement.create({
+      data: {
+        studentId: IDS.studentB,
+        companyId: IDS.company,
+        mentorId: IDS.mentor,
+        supervisorId: null,
+        academicYear: '2026/27',
+        startDate: new Date('2026-11-01T00:00:00.000Z'),
+        endDate: new Date('2027-02-28T00:00:00.000Z'),
+        status: 'ASSIGNED',
+        assignedById: IDS.deptHead,
+      },
+    });
+
+    try {
+      const ctxMissingSupRes = await fetch(`${baseUrl}/api/student/reports/context`, {
+        headers: { Cookie: COOKIES.studentB },
+      });
+      assert.equal(ctxMissingSupRes.status, 200);
+      const ctxMissingSup = (await ctxMissingSupRes.json()) as {
+        data: StudentReportContextDTO;
+      };
+      assert.equal(ctxMissingSup.data.canSubmitReport, false);
+
+      const uploadBRes = await fetch(`${baseUrl}/api/student/report-files`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/pdf',
+          'X-File-Name': 'draft-no-sup.pdf',
+          Cookie: COOKIES.studentB,
+        },
+        body: Buffer.from('%PDF-1.4 draft'),
+      });
+      assert.equal(uploadBRes.status, 201);
+      const fileB = (await uploadBRes.json()) as { data: UploadedReportFileDTO };
+
+      const blockedRes = await fetch(`${baseUrl}/api/student/reports`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: COOKIES.studentB,
+        },
+        body: JSON.stringify({
+          reportType: 'WEEKLY',
+          weekNumber: 1,
+          title: 'Missing Supervisor Report',
+          summary: 'Should be rejected until supervisor and mentor are assigned.',
+          fileUrl: fileB.data.fileUrl,
+        }),
+      });
+      assert.equal(blockedRes.status, 403);
+    } finally {
+      await prisma.placement.delete({ where: { id: placedNoTeam.id } });
+    }
+
+    // 2. Submitted weekly report before weekEndDate can be edited (fields + replacement file)
+    const futureFileRes = await fetch(`${baseUrl}/api/student/report-files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'week2-initial.pdf',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from('%PDF-1.4 week2 initial'),
+    });
+    assert.equal(futureFileRes.status, 201);
+    const futureFile = (await futureFileRes.json()) as { data: UploadedReportFileDTO };
+
+    const createFutureRes = await fetch(`${baseUrl}/api/student/reports`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: COOKIES.studentA,
+      },
+      body: JSON.stringify({
+        reportType: 'WEEKLY',
+        weekNumber: 2,
+        title: 'Week 2 Initial Title',
+        summary: 'Initial Week 2 abstract before period deadline passes.',
+        fileUrl: futureFile.data.fileUrl,
+        fileName: futureFile.data.originalName,
+        weekStartDate: '2099-01-01',
+        weekEndDate: '2099-01-07',
+        mondayActivity: 'Initial Monday work',
+      }),
+    });
+    assert.equal(createFutureRes.status, 201);
+    const createdFuture = (await createFutureRes.json()) as {
+      data: StudentReportDTO & { canEdit: boolean };
+    };
+    assert.equal(createdFuture.data.canEdit, true);
+
+    const replacementRes = await fetch(`${baseUrl}/api/student/report-files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'week2-updated.pdf',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from('%PDF-1.4 week2 updated'),
+    });
+    assert.equal(replacementRes.status, 201);
+    const replacementFile = (await replacementRes.json()) as {
+      data: UploadedReportFileDTO;
+    };
+
+    const editOpenRes = await fetch(
+      `${baseUrl}/api/student/reports/${createdFuture.data.id}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: COOKIES.studentA,
+        },
+        body: JSON.stringify({
+          weekNumber: 2,
+          title: 'Week 2 Updated Title',
+          summary: 'Updated Week 2 abstract and replacement file before day closes.',
+          fileUrl: replacementFile.data.fileUrl,
+          fileName: replacementFile.data.originalName,
+          weekStartDate: '2099-01-01',
+          weekEndDate: '2099-01-07',
+          mondayActivity: 'Updated Monday engineering task',
+        }),
+      }
+    );
+    assert.equal(editOpenRes.status, 200);
+    const editedBody = (await editOpenRes.json()) as { data: StudentReportDTO };
+    assert.equal(editedBody.data.title, 'Week 2 Updated Title');
+    assert.equal(editedBody.data.fileName, 'week2-updated.pdf');
+    assert.equal(editedBody.data.mondayActivity, 'Updated Monday engineering task');
+
+    // 3. Past-due weekEndDate locks editing (canEdit = false, PATCH returns 403)
+    await prisma.report.update({
+      where: { id: createdFuture.data.id },
+      data: { weekEndDate: new Date('2020-01-07T00:00:00.000Z') },
+    });
+
+    const editExpiredRes = await fetch(
+      `${baseUrl}/api/student/reports/${createdFuture.data.id}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: COOKIES.studentA,
+        },
+        body: JSON.stringify({
+          title: 'Attempted Expired Edit',
+          summary: 'Should be rejected because weekEndDate has passed.',
+        }),
+      }
+    );
+    assert.equal(editExpiredRes.status, 403);
   });
 });

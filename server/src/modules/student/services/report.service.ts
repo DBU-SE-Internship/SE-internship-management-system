@@ -21,6 +21,7 @@ import type {
   ReportFilterQueryDTO,
   ResubmitReportDTO,
   SubmitReportDTO,
+  UpdateReportDTO,
   WeeklyTemplatePdfDTO,
 } from '../validations/report.validation';
 import { getOrCreateStudentProfile } from './student-store';
@@ -150,7 +151,7 @@ async function resolveOwnedReportFile(userId: string, fileUrl: string) {
 }
 
 async function findActiveStudentPlacement(studentUserId: string) {
-  return prisma.placement.findFirst({
+  const placement = await prisma.placement.findFirst({
     where: {
       studentId: studentUserId,
       status: { in: ['ACTIVE', 'ASSIGNED'] },
@@ -176,17 +177,77 @@ async function findActiveStudentPlacement(studentUserId: string) {
       supervisor: { select: { id: true, name: true, email: true } },
     },
   });
+
+  if (!placement) {
+    return null;
+  }
+
+  let effectiveMentor = placement.mentor;
+  if (!effectiveMentor) {
+    const activeAssignment = await prisma.studentMentorAssignment.findFirst({
+      where: {
+        studentId: studentUserId,
+        status: 'ACTIVE',
+      },
+      orderBy: [{ assignedAt: 'desc' }],
+      select: {
+        mentor: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            mentorProfile: {
+              select: {
+                title: true,
+                firstName: true,
+                middleName: true,
+                lastName: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    effectiveMentor = activeAssignment?.mentor ?? null;
+  }
+
+  return {
+    ...placement,
+    effectiveMentor,
+  };
 }
 
+const REPORT_INCLUDE = {
+  placement: { select: { endDate: true } },
+  versions: { orderBy: { versionNumber: 'asc' as const } },
+  comments: {
+    orderBy: { createdAt: 'asc' as const },
+    include: { author: { select: { id: true, name: true, role: true } } },
+  },
+} satisfies Prisma.ReportInclude;
+
 type ReportWithRelations = Prisma.ReportGetPayload<{
-  include: {
-    versions: { orderBy: { versionNumber: 'asc' } };
-    comments: {
-      orderBy: { createdAt: 'asc' };
-      include: { author: { select: { id: true; name: true; role: true } } };
-    };
-  };
+  include: typeof REPORT_INCLUDE;
 }>;
+
+function toEndOfUtcDay(date: Date): Date {
+  const normalized = new Date(date);
+  normalized.setUTCHours(23, 59, 59, 999);
+  return normalized;
+}
+
+function resolveReportEditEligibility(
+  status: ReportWithRelations['status'],
+  weekEndDate: Date | null,
+  placementEndDate: Date | null
+): { canEdit: boolean; editDeadline: Date | null } {
+  const rawDeadline = weekEndDate ?? placementEndDate ?? null;
+  const editDeadline = rawDeadline ? toEndOfUtcDay(rawDeadline) : null;
+  const canEdit =
+    status === 'SUBMITTED' &&
+    (editDeadline === null || Date.now() <= editDeadline.getTime());
+  return { canEdit, editDeadline };
+}
 
 function mapReportVersionToDTO(
   version: ReportWithRelations['versions'][number]
@@ -234,6 +295,12 @@ function mapReportCommentToDTO(
 }
 
 function mapReportToDTO(report: ReportWithRelations): StudentReportDTO {
+  const { canEdit, editDeadline } = resolveReportEditEligibility(
+    report.status,
+    report.weekEndDate,
+    report.placement?.endDate ?? null
+  );
+
   return {
     id: report.id,
     placementId: report.placementId,
@@ -265,6 +332,8 @@ function mapReportToDTO(report: ReportWithRelations): StudentReportDTO {
     departmentComments: report.departmentComments,
     status: report.status,
     currentVersion: report.currentVersion,
+    canEdit,
+    editDeadline: editDeadline ? editDeadline.toISOString() : null,
     submittedAt: report.submittedAt.toISOString(),
     updatedAt: report.updatedAt.toISOString(),
     versions: report.versions.map(mapReportVersionToDTO),
@@ -284,6 +353,13 @@ export async function getStudentReportContext(
     .filter(Boolean)
     .join(' ');
 
+  const mentorName = formatMentorDisplayName(
+    activePlacement?.effectiveMentor ?? null
+  );
+  const supervisorName = activePlacement?.supervisor?.name ?? null;
+  const hasAssignedMentor = Boolean(activePlacement?.effectiveMentor);
+  const hasAssignedSupervisor = Boolean(activePlacement?.supervisor);
+
   return {
     studentName,
     studentIdentifier: profile.studentId,
@@ -291,9 +367,13 @@ export async function getStudentReportContext(
     placementId: activePlacement?.id ?? null,
     placementStatus: activePlacement?.status ?? null,
     companyName: activePlacement?.company.name ?? null,
-    mentorName: formatMentorDisplayName(activePlacement?.mentor ?? null),
-    supervisorName: activePlacement?.supervisor?.name ?? null,
-    canSubmitReport: Boolean(activePlacement),
+    mentorName,
+    supervisorName,
+    hasAssignedMentor,
+    hasAssignedSupervisor,
+    canSubmitReport: Boolean(
+      activePlacement && hasAssignedMentor && hasAssignedSupervisor
+    ),
   };
 }
 
@@ -305,6 +385,14 @@ export async function submitStudentReport(
   if (!activePlacement) {
     throw new AppError(
       'An active internship placement is required before submitting reports.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  if (!activePlacement.effectiveMentor || !activePlacement.supervisor) {
+    throw new AppError(
+      'Both an Academic Mentor and an Industry Supervisor must be assigned before submitting reports.',
       403,
       'FORBIDDEN'
     );
@@ -389,13 +477,7 @@ export async function submitStudentReport(
 
     return tx.report.findUniqueOrThrow({
       where: { id: report.id },
-      include: {
-        versions: { orderBy: { versionNumber: 'asc' } },
-        comments: {
-          orderBy: { createdAt: 'asc' },
-          include: { author: { select: { id: true, name: true, role: true } } },
-        },
-      },
+      include: REPORT_INCLUDE,
     });
   });
 
@@ -413,13 +495,7 @@ export async function listStudentReports(
       ...(filters.status ? { status: filters.status } : {}),
     },
     orderBy: [{ submittedAt: 'desc' }],
-    include: {
-      versions: { orderBy: { versionNumber: 'asc' } },
-      comments: {
-        orderBy: { createdAt: 'asc' },
-        include: { author: { select: { id: true, name: true, role: true } } },
-      },
-    },
+    include: REPORT_INCLUDE,
   });
 
   return reports.map(mapReportToDTO);
@@ -431,13 +507,7 @@ export async function getStudentReportById(
 ): Promise<StudentReportDTO> {
   const report = await prisma.report.findUnique({
     where: { id: reportId },
-    include: {
-      versions: { orderBy: { versionNumber: 'asc' } },
-      comments: {
-        orderBy: { createdAt: 'asc' },
-        include: { author: { select: { id: true, name: true, role: true } } },
-      },
-    },
+    include: REPORT_INCLUDE,
   });
 
   if (!report) {
@@ -453,6 +523,172 @@ export async function getStudentReportById(
   }
 
   return mapReportToDTO(report);
+}
+
+export async function updateStudentReport(
+  user: AuthenticatedUser,
+  reportId: string,
+  payload: UpdateReportDTO
+): Promise<StudentReportDTO> {
+  const existing = await prisma.report.findUnique({
+    where: { id: reportId },
+    include: { placement: { select: { endDate: true } } },
+  });
+
+  if (!existing) {
+    throw new AppError('Internship report not found.', 404, 'NOT_FOUND');
+  }
+
+  if (existing.studentId !== user.id) {
+    throw new AppError(
+      'You are not authorized to modify another student report.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  if (existing.status === 'APPROVED') {
+    throw new AppError(
+      'Approved reports cannot be modified.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  if (existing.status !== 'SUBMITTED') {
+    throw new AppError(
+      'Only reports in SUBMITTED status can be edited directly. Use resubmit for revision requests.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  const { canEdit } = resolveReportEditEligibility(
+    existing.status,
+    existing.weekEndDate,
+    existing.placement?.endDate ?? null
+  );
+  if (!canEdit) {
+    throw new AppError(
+      'The submission period for this report has ended; it can no longer be edited.',
+      403,
+      'FORBIDDEN'
+    );
+  }
+
+  const nextWeekNumber =
+    existing.reportType === 'WEEKLY'
+      ? payload.weekNumber ?? existing.weekNumber
+      : null;
+
+  if (
+    existing.reportType === 'WEEKLY' &&
+    nextWeekNumber !== null &&
+    nextWeekNumber !== existing.weekNumber
+  ) {
+    const duplicateWeek = await prisma.report.findFirst({
+      where: {
+        placementId: existing.placementId,
+        reportType: 'WEEKLY',
+        weekNumber: nextWeekNumber,
+        id: { not: existing.id },
+      },
+      select: { id: true },
+    });
+
+    if (duplicateWeek) {
+      throw new AppError(
+        `A weekly report for Week ${nextWeekNumber} has already been submitted.`,
+        409,
+        'CONFLICT'
+      );
+    }
+  }
+
+  const ownedFile = payload.fileUrl
+    ? await resolveOwnedReportFile(user.id, payload.fileUrl)
+    : null;
+  const nextFileUrl = payload.fileUrl ?? existing.fileUrl;
+  const nextFileName = ownedFile
+    ? payload.fileName ?? ownedFile.originalName
+    : existing.fileName;
+  const nextMimeType = ownedFile ? ownedFile.mimeType : existing.mimeType;
+  const nextSizeBytes = ownedFile ? ownedFile.sizeBytes : existing.sizeBytes;
+  const nextWeekStartDate = payload.weekStartDate
+    ? new Date(payload.weekStartDate)
+    : existing.weekStartDate;
+  const nextWeekEndDate = payload.weekEndDate
+    ? new Date(payload.weekEndDate)
+    : existing.weekEndDate;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.reportVersion.updateMany({
+      where: {
+        reportId: existing.id,
+        versionNumber: existing.currentVersion,
+      },
+      data: {
+        title: payload.title,
+        summary: payload.summary,
+        fileUrl: nextFileUrl,
+        fileName: nextFileName,
+        mimeType: nextMimeType,
+        sizeBytes: nextSizeBytes,
+        weekStartDate: nextWeekStartDate,
+        weekEndDate: nextWeekEndDate,
+        mondayActivity:
+          payload.mondayActivity ?? existing.mondayActivity ?? null,
+        tuesdayActivity:
+          payload.tuesdayActivity ?? existing.tuesdayActivity ?? null,
+        wednesdayActivity:
+          payload.wednesdayActivity ?? existing.wednesdayActivity ?? null,
+        thursdayActivity:
+          payload.thursdayActivity ?? existing.thursdayActivity ?? null,
+        fridayActivity:
+          payload.fridayActivity ?? existing.fridayActivity ?? null,
+        saturdayActivity:
+          payload.saturdayActivity ?? existing.saturdayActivity ?? null,
+        sundayActivity:
+          payload.sundayActivity ?? existing.sundayActivity ?? null,
+      },
+    });
+
+    await tx.report.update({
+      where: { id: existing.id },
+      data: {
+        weekNumber: nextWeekNumber,
+        title: payload.title,
+        summary: payload.summary,
+        fileUrl: nextFileUrl,
+        fileName: nextFileName,
+        mimeType: nextMimeType,
+        sizeBytes: nextSizeBytes,
+        weekStartDate: nextWeekStartDate,
+        weekEndDate: nextWeekEndDate,
+        mondayActivity:
+          payload.mondayActivity ?? existing.mondayActivity ?? null,
+        tuesdayActivity:
+          payload.tuesdayActivity ?? existing.tuesdayActivity ?? null,
+        wednesdayActivity:
+          payload.wednesdayActivity ?? existing.wednesdayActivity ?? null,
+        thursdayActivity:
+          payload.thursdayActivity ?? existing.thursdayActivity ?? null,
+        fridayActivity:
+          payload.fridayActivity ?? existing.fridayActivity ?? null,
+        saturdayActivity:
+          payload.saturdayActivity ?? existing.saturdayActivity ?? null,
+        sundayActivity:
+          payload.sundayActivity ?? existing.sundayActivity ?? null,
+      },
+    });
+
+    return tx.report.findUniqueOrThrow({
+      where: { id: existing.id },
+      include: REPORT_INCLUDE,
+    });
+  });
+
+  return mapReportToDTO(updated);
 }
 
 export async function resubmitStudentReport(
@@ -565,13 +801,7 @@ export async function resubmitStudentReport(
 
     return tx.report.findUniqueOrThrow({
       where: { id: existing.id },
-      include: {
-        versions: { orderBy: { versionNumber: 'asc' } },
-        comments: {
-          orderBy: { createdAt: 'asc' },
-          include: { author: { select: { id: true, name: true, role: true } } },
-        },
-      },
+      include: REPORT_INCLUDE,
     });
   });
 

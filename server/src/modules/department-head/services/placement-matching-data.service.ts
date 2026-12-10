@@ -76,7 +76,7 @@ const matchingCapacityInclude = {
 type PlacementMatchingClient = PrismaClient | Prisma.TransactionClient;
 
 export function assertPlacementApplicationPersistenceEnabled(): void {
-  if (process.env.PLACEMENT_APPLICATIONS_PERSISTED !== 'true') {
+  if (process.env.PLACEMENT_APPLICATIONS_PERSISTED === 'false') {
     throw new AppError(
       'Automated matching is disabled until student application persistence is integrated and the shared migration is coordinated and applied.',
       503,

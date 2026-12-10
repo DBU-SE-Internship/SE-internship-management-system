@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../../shared/utils/apiResponse';
 import {
+  clearAllStudentNotifications,
+  clearStudentNotification,
   getUnreadNotificationCount,
   listStudentNotifications,
   markAllStudentNotificationsAsRead,
@@ -68,6 +70,35 @@ export async function markAllNotificationsReadHandler(
     const user = requireAuthenticatedUser(req);
     const result = await markAllStudentNotificationsAsRead(user.id);
     ApiResponse.success(res, result, 'All notifications marked as read.');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function clearNotificationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const { notificationId } = req.params as unknown as NotificationIdParamDTO;
+    const result = await clearStudentNotification(user.id, notificationId);
+    ApiResponse.success(res, result, 'Notification cleared.');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function clearAllNotificationsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const result = await clearAllStudentNotifications(user.id);
+    ApiResponse.success(res, result, 'All notifications cleared.');
   } catch (error) {
     next(error);
   }

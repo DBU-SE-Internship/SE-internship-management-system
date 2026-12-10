@@ -89,6 +89,16 @@ export function useStudentPlacement() {
     };
   }, [refreshCounter]);
 
+  useEffect(() => {
+    const handleFocus = () => {
+      setRefreshCounter((prev) => prev + 1);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, []);
+
   const refresh = useCallback(() => {
     setIsLoading(true);
     setErrorMessage(null);
