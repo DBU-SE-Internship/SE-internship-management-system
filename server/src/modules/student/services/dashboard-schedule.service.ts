@@ -204,7 +204,7 @@ export async function getStudentAcademicMilestones(
     prisma.report.findMany({
       where: {
         studentId: user.id,
-        reportType: { in: ['INTERIM', 'FINAL'] },
+        reportType: 'FINAL',
       },
       orderBy: { updatedAt: 'desc' },
       select: {
@@ -215,8 +215,6 @@ export async function getStudentAcademicMilestones(
     getStudentDefenseSchedules(user.id),
   ]);
 
-  const latestInterim =
-    reports.find((item) => item.reportType === 'INTERIM') ?? null;
   const latestFinal =
     reports.find((item) => item.reportType === 'FINAL') ?? null;
 
@@ -230,7 +228,7 @@ export async function getStudentAcademicMilestones(
       internshipEndDate: null,
       interimReportDeadline: null,
       finalReportDeadline: null,
-      interimReportStatus: latestInterim?.status ?? null,
+      interimReportStatus: null,
       finalReportStatus: latestFinal?.status ?? null,
       milestones: [],
     };
@@ -259,7 +257,7 @@ export async function getStudentAcademicMilestones(
       date: interimDeadline.toISOString(),
       status: resolveDeadlineMilestoneStatus(
         interimDeadline,
-        latestInterim?.status ?? null,
+        null,
         nowMs
       ),
     },
@@ -316,7 +314,7 @@ export async function getStudentAcademicMilestones(
     internshipEndDate: endDate.toISOString(),
     interimReportDeadline: interimDeadline.toISOString(),
     finalReportDeadline: finalDeadline.toISOString(),
-    interimReportStatus: latestInterim?.status ?? null,
+    interimReportStatus: null,
     finalReportStatus: latestFinal?.status ?? null,
     milestones,
   };
