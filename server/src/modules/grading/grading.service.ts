@@ -290,15 +290,27 @@ export async function listDepartmentalConsolidation(): Promise<
       select: {
         totalScore: true,
         schedule: { select: { studentId: true } },
+        scores: {
+          select: {
+            criterion: { select: { maxScore: true } },
+          },
+        },
       },
     }),
   ]);
 
-  const rubricMax = activeRubric.reduce((sum, c) => sum + c.maxScore, 0);
-  const defenseByStudent = new Map<string, number[]>();
+  const activeRubricMax = activeRubric.reduce((sum, c) => sum + c.maxScore, 0);
+  const defenseByStudent = new Map<
+    string,
+    Array<{ totalScore: number; maxScore: number }>
+  >();
   for (const ev of finalizedDefenseEvals) {
+    const evalMax =
+      ev.scores.length > 0
+        ? ev.scores.reduce((sum, s) => sum + s.criterion.maxScore, 0)
+        : activeRubricMax;
     const list = defenseByStudent.get(ev.schedule.studentId) ?? [];
-    list.push(ev.totalScore);
+    list.push({ totalScore: ev.totalScore, maxScore: evalMax });
     defenseByStudent.set(ev.schedule.studentId, list);
   }
 
@@ -306,15 +318,27 @@ export async function listDepartmentalConsolidation(): Promise<
     const supEval = p.supervisorEvaluations[0] ?? null;
     const mentorEval =
       p.mentorEvaluation?.status === 'SUBMITTED' ? p.mentorEvaluation : null;
-    const defScores = defenseByStudent.get(p.studentId) ?? [];
+    const defEntries = defenseByStudent.get(p.studentId) ?? [];
     const defenseAvg =
-      defScores.length > 0
-        ? round2(defScores.reduce((s, v) => s + v, 0) / defScores.length)
+      defEntries.length > 0
+        ? round2(
+            defEntries.reduce((s, v) => s + v.totalScore, 0) / defEntries.length
+          )
         : null;
+    const defenseMax =
+      defEntries.length > 0
+        ? round2(
+            defEntries.reduce((s, v) => s + v.maxScore, 0) / defEntries.length
+          )
+        : activeRubricMax > 0
+          ? activeRubricMax
+          : null;
 
     const supervisorReady = Boolean(supEval && supEval.totalMaxScore > 0);
     const mentorReady = Boolean(mentorEval && mentorEval.maxScore > 0);
-    const defenseReady = Boolean(defScores.length > 0 && rubricMax > 0);
+    const defenseReady = Boolean(
+      defEntries.length > 0 && defenseMax !== null && defenseMax > 0
+    );
 
     return {
       placementId: p.id,
@@ -335,8 +359,8 @@ export async function listDepartmentalConsolidation(): Promise<
         mentorAwarded: mentorEval?.awardedScore ?? null,
         mentorMax: mentorEval?.maxScore ?? null,
         defenseAverage: defenseAvg,
-        defenseMax: rubricMax > 0 ? rubricMax : null,
-        defenseEvaluatorsCount: defScores.length,
+        defenseMax,
+        defenseEvaluatorsCount: defEntries.length,
       },
       departmentalGrade: p.departmentalGrade
         ? {
@@ -401,7 +425,14 @@ export async function calculateAndUpsertDepartmentalGrade(
         isFinalized: true,
         schedule: { studentId: placement.studentId },
       },
-      select: { totalScore: true },
+      select: {
+        totalScore: true,
+        scores: {
+          select: {
+            criterion: { select: { maxScore: true } },
+          },
+        },
+      },
     }),
   ]);
 
@@ -410,7 +441,17 @@ export async function calculateAndUpsertDepartmentalGrade(
     placement.mentorEvaluation?.status === 'SUBMITTED'
       ? placement.mentorEvaluation
       : null;
-  const rubricMax = activeRubric.reduce((sum, c) => sum + c.maxScore, 0);
+  const activeRubricMax = activeRubric.reduce((sum, c) => sum + c.maxScore, 0);
+
+  const normalizedDefenseRatios = finalizedDefenseEvals
+    .map((ev) => {
+      const evalMax =
+        ev.scores.length > 0
+          ? ev.scores.reduce((sum, s) => sum + s.criterion.maxScore, 0)
+          : activeRubricMax;
+      return evalMax > 0 ? ev.totalScore / evalMax : null;
+    })
+    .filter((r): r is number => r !== null);
 
   const missing: string[] = [];
   if (!supEval || supEval.totalMaxScore <= 0) {
@@ -419,7 +460,7 @@ export async function calculateAndUpsertDepartmentalGrade(
   if (!mentorEval || mentorEval.maxScore <= 0) {
     missing.push('Submitted Mentor Evaluation');
   }
-  if (finalizedDefenseEvals.length === 0 || rubricMax <= 0) {
+  if (normalizedDefenseRatios.length === 0) {
     missing.push('Finalized Defense Evaluation');
   }
 
@@ -438,10 +479,10 @@ export async function calculateAndUpsertDepartmentalGrade(
   const mentorScore = round2(
     (mentorEval!.awardedScore / mentorEval!.maxScore) * weights.mentorWeight
   );
-  const defenseAvg =
-    finalizedDefenseEvals.reduce((sum, e) => sum + e.totalScore, 0) /
-    finalizedDefenseEvals.length;
-  const defenseScore = round2((defenseAvg / rubricMax) * weights.defenseWeight);
+  const avgDefenseRatio =
+    normalizedDefenseRatios.reduce((sum, r) => sum + r, 0) /
+    normalizedDefenseRatios.length;
+  const defenseScore = round2(avgDefenseRatio * weights.defenseWeight);
 
   const totalScore = round2(supervisorScore + mentorScore + defenseScore);
   const letterGrade = computeLetterGrade(totalScore);
