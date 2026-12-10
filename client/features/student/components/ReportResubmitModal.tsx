@@ -65,7 +65,7 @@ export function ReportResubmitModal({
     }
     if (!uploadedFile) {
       setErrorMessage(
-        'Please upload the revised PDF or DOCX file before resubmitting.'
+        'Please upload a revised PDF, PNG, or JPG/JPEG file before resubmitting.'
       );
       return;
     }
@@ -188,6 +188,7 @@ export function ReportResubmitModal({
           <ReportFileUploadField
             id="reviseFileUpload"
             label="Upload Revised Document"
+            maxSizeMb={10}
             uploadedFile={uploadedFile}
             disabled={isSubmitting}
             onUploaded={setUploadedFile}
