@@ -4,13 +4,44 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { UploadedReportFileResult } from '../types/student.types';
 
-const MAX_REPORT_BYTES = 5 * 1024 * 1024;
+const BYTES_PER_MB = 1024 * 1024;
+
+type FilePolicyPreset = 'report' | 'appealEvidence';
+
+const FILE_POLICY_PRESETS: Record<
+  FilePolicyPreset,
+  {
+    extensions: string[];
+    accept: string;
+    formatLabel: string;
+    errorMessage: string;
+  }
+> = {
+  report: {
+    extensions: ['.pdf', '.docx'],
+    accept:
+      '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    formatLabel: 'PDF or DOCX only',
+    errorMessage:
+      'INVALID_FILE_TYPE: Only PDF (.pdf) and Word (.docx) files are accepted.',
+  },
+  appealEvidence: {
+    extensions: ['.pdf', '.png', '.jpg', '.jpeg'],
+    accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg',
+    formatLabel: 'PDF, PNG, or JPG/JPEG only',
+    errorMessage:
+      'INVALID_FILE_TYPE: Only PDF (.pdf), PNG (.png), and JPEG (.jpg, .jpeg) files are accepted.',
+  },
+};
 
 interface ReportFileUploadFieldProps {
   id: string;
   label: string;
   uploadedFile: UploadedReportFileResult | null;
   disabled?: boolean;
+  required?: boolean;
+  maxSizeMb?: number;
+  preset?: FilePolicyPreset;
   onUploaded: (result: UploadedReportFileResult | null) => void;
   onUploadFile: (file: File) => Promise<UploadedReportFileResult>;
   onValidationError?: (message: string | null) => void;
@@ -21,10 +52,15 @@ export function ReportFileUploadField({
   label,
   uploadedFile,
   disabled = false,
+  required = true,
+  maxSizeMb = 5,
+  preset = 'report',
   onUploaded,
   onUploadFile,
   onValidationError,
 }: ReportFileUploadFieldProps) {
+  const maxReportBytes = maxSizeMb * BYTES_PER_MB;
+  const policy = FILE_POLICY_PRESETS[preset];
   const [isUploading, setIsUploading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -42,10 +78,9 @@ export function ReportFileUploadField({
     reportError(null);
 
     const lower = file.name.toLowerCase();
-    if (!lower.endsWith('.pdf') && !lower.endsWith('.docx')) {
-      reportError(
-        'INVALID_FILE_TYPE: Only PDF (.pdf) and Word (.docx) files are accepted.'
-      );
+    const hasAllowedExt = policy.extensions.some((ext) => lower.endsWith(ext));
+    if (!hasAllowedExt) {
+      reportError(policy.errorMessage);
       event.target.value = '';
       return;
     }
@@ -56,8 +91,10 @@ export function ReportFileUploadField({
       return;
     }
 
-    if (file.size > MAX_REPORT_BYTES) {
-      reportError('FILE_TOO_LARGE: File size must not exceed 5 MB.');
+    if (file.size > maxReportBytes) {
+      reportError(
+        `FILE_TOO_LARGE: File size must not exceed ${maxSizeMb} MB.`
+      );
       event.target.value = '';
       return;
     }
@@ -79,9 +116,16 @@ export function ReportFileUploadField({
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-sm font-medium text-foreground">
-        {label} <span className="text-destructive">*</span>{' '}
+        {label}{' '}
+        {required ? (
+          <span className="text-destructive">*</span>
+        ) : (
+          <span className="text-xs font-normal text-muted-foreground">
+            (Optional)
+          </span>
+        )}{' '}
         <span className="text-xs font-normal text-muted-foreground">
-          (PDF or DOCX only, max 5 MB)
+          ({policy.formatLabel}, max {maxSizeMb} MB)
         </span>
       </label>
 
@@ -109,7 +153,7 @@ export function ReportFileUploadField({
         <input
           id={id}
           type="file"
-          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept={policy.accept}
           disabled={disabled || isUploading}
           onChange={(e) => void handleFileChange(e)}
           className="block w-full cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground file:mr-3 file:rounded file:border-0 file:bg-primary-light file:px-3 file:py-1 file:text-xs file:font-medium file:text-primary"

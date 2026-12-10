@@ -5,7 +5,9 @@ import {
   requireActiveAccount,
 } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
+import appealRoutes from './routes/appeal.routes';
 import companyApplicationRoutes from './routes/company-application.routes';
+import dashboardScheduleRoutes from './routes/dashboard-schedule.routes';
 import placementRoutes from './routes/placement.routes';
 import reportRoutes from './routes/report.routes';
 import studentTaskRoutes from './routes/task.routes';
@@ -21,9 +23,11 @@ studentRoutes.use(
   requireRole([ROLES.STUDENT])
 );
 
+studentRoutes.use(dashboardScheduleRoutes);
 studentRoutes.use(companyApplicationRoutes);
 studentRoutes.use(placementRoutes);
 studentRoutes.use(reportRoutes);
 studentRoutes.use(studentTaskRoutes);
+studentRoutes.use(appealRoutes);
 
 export default studentRoutes;

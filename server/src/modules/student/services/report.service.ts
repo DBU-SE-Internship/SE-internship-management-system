@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import type { AuthenticatedUser } from '../../../shared/types/express';
@@ -13,6 +12,11 @@ import type {
   UploadedReportFileDTO,
 } from '../types';
 import { buildSinglePagePdf } from '../utils/pdf-builder';
+import {
+  MAX_STUDENT_DOCUMENT_BYTES,
+  PDF_MIME,
+  resolveValidatedDocumentMetadata,
+} from '../utils/file-upload';
 import type {
   ReportFilterQueryDTO,
   ResubmitReportDTO,
@@ -21,11 +25,7 @@ import type {
 } from '../validations/report.validation';
 import { getOrCreateStudentProfile } from './student-store';
 
-export const MAX_REPORT_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-
-const PDF_MIME = 'application/pdf';
-const DOCX_MIME =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const MAX_REPORT_FILE_BYTES = MAX_STUDENT_DOCUMENT_BYTES;
 
 function formatMentorDisplayName(mentor: {
   name: string;
@@ -50,89 +50,17 @@ function formatMentorDisplayName(mentor: {
   return mentor.name;
 }
 
-function resolveValidatedFileMetadata(
-  rawFileName: string,
-  contentTypeHeader: string,
-  contentLength: number
-): {
-  originalName: string;
-  mimeType: string;
-} {
-  const sanitizedName = path
-    .basename(rawFileName || '')
-    .replace(/[\r\n"\\]/g, '_')
-    .trim();
-
-  if (!sanitizedName) {
-    throw new AppError(
-      'A valid PDF or DOCX filename is required.',
-      400,
-      'INVALID_FILE_TYPE'
-    );
-  }
-
-  const ext = path.extname(sanitizedName).toLowerCase();
-  const normalizedMime = contentTypeHeader.split(';')[0].trim().toLowerCase();
-
-  let resolvedMime: string | null = null;
-  if (ext === '.pdf') {
-    if (
-      normalizedMime === '' ||
-      normalizedMime === 'application/octet-stream' ||
-      normalizedMime === PDF_MIME
-    ) {
-      resolvedMime = PDF_MIME;
-    }
-  } else if (ext === '.docx') {
-    if (
-      normalizedMime === '' ||
-      normalizedMime === 'application/octet-stream' ||
-      normalizedMime === DOCX_MIME
-    ) {
-      resolvedMime = DOCX_MIME;
-    }
-  }
-
-  if (!resolvedMime) {
-    throw new AppError(
-      'Unsupported file type. Only PDF (.pdf) and Word (.docx) report files are accepted.',
-      415,
-      'INVALID_FILE_TYPE'
-    );
-  }
-
-  if (contentLength <= 0) {
-    throw new AppError(
-      'Uploaded report file cannot be empty.',
-      400,
-      'VALIDATION_ERROR'
-    );
-  }
-
-  if (contentLength > MAX_REPORT_FILE_BYTES) {
-    throw new AppError(
-      'Report file size exceeds the 5 MB maximum limit.',
-      413,
-      'FILE_TOO_LARGE'
-    );
-  }
-
-  return {
-    originalName: sanitizedName,
-    mimeType: resolvedMime,
-  };
-}
-
 export async function saveUploadedReportFile(
   userId: string,
   rawFileName: string,
   contentTypeHeader: string,
   fileBuffer: Buffer
 ): Promise<UploadedReportFileDTO> {
-  const { originalName, mimeType } = resolveValidatedFileMetadata(
+  const { originalName, mimeType } = resolveValidatedDocumentMetadata(
     rawFileName,
     contentTypeHeader,
-    fileBuffer.byteLength
+    fileBuffer.byteLength,
+    'report'
   );
 
   const created = await prisma.reportFile.create({

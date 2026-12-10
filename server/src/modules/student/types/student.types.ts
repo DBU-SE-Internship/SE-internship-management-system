@@ -429,3 +429,178 @@ export interface StudentAssignedTaskDTO {
   createdAt: string;
   updatedAt: string;
 }
+
+export type StudentDefenseScheduleStatus =
+  | 'SCHEDULED'
+  | 'IN_PROGRESS'
+  | 'EVALUATED'
+  | 'ABSENT'
+  | 'RESCHEDULED';
+
+export type DefensePanelRoleType = 'CHAIR' | 'MEMBER' | 'SECRETARY';
+
+export interface StudentDefensePanelMemberDTO {
+  userId: string;
+  fullName: string;
+  email: string;
+  panelRole: DefensePanelRoleType;
+}
+
+export interface StudentDefenseScheduleDTO {
+  id: string;
+  projectTitle: string;
+  status: StudentDefenseScheduleStatus;
+  statusLabel: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  meetingLink: string | null;
+  room: {
+    id: string;
+    name: string;
+    buildingLocation: string;
+    date: string;
+    sessionWindow: string;
+  };
+  panelMembers: StudentDefensePanelMemberDTO[];
+  evaluationSummary: {
+    submittedCount: number;
+    finalizedCount: number;
+    averageScore: number | null;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentAcademicMilestoneItemDTO {
+  key:
+    | 'INTERNSHIP_START'
+    | 'INTERIM_REPORT_DEADLINE'
+    | 'FINAL_REPORT_DEADLINE'
+    | 'INTERNSHIP_END'
+    | 'DEFENSE_SESSION';
+  title: string;
+  description: string;
+  date: string;
+  status: 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE' | 'RESCHEDULED';
+}
+
+export interface StudentAcademicMilestonesDTO {
+  hasPlacement: boolean;
+  placementId: string | null;
+  companyName: string | null;
+  academicYear: string | null;
+  internshipStartDate: string | null;
+  internshipEndDate: string | null;
+  interimReportDeadline: string | null;
+  finalReportDeadline: string | null;
+  interimReportStatus: ReportStatus | null;
+  finalReportStatus: ReportStatus | null;
+  milestones: StudentAcademicMilestoneItemDTO[];
+}
+
+export type PlacementRunStatusType =
+  | 'PENDING'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'FINALIZED';
+
+export type PlacementRunReviewStatusType = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface StudentPlacementRunSummaryDTO {
+  id: string;
+  academicYear: string;
+  status: PlacementRunStatusType;
+  reviewStatus: PlacementRunReviewStatusType;
+  completedAt: string | null;
+  finalizedAt: string | null;
+  updatedAt: string;
+}
+
+export interface StudentAssignedMentorDetailsDTO {
+  mentor: AssignedMentorDTO | null;
+  assignedAt: string | null;
+  source: 'MENTOR_ASSIGNMENT' | 'PLACEMENT' | null;
+}
+
+export interface StudentAssignedSupervisorDetailsDTO {
+  supervisor: AssignedSupervisorDTO | null;
+  company: PlacementCompanySummaryDTO | null;
+  placementId: string | null;
+  placementStatus: PlacementStatus | null;
+}
+
+export interface StudentDashboardSummaryDTO {
+  eligibility: StudentEligibilityDTO;
+  placement: StudentPlacementDTO | null;
+  assignedMentor: StudentAssignedMentorDetailsDTO;
+  latestPlacementRun: StudentPlacementRunSummaryDTO | null;
+  applicationsSummary: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+    withdrawn: number;
+  };
+  tasksSummary: {
+    total: number;
+    pending: number;
+    inProgress: number;
+    submitted: number;
+    completed: number;
+  };
+  reportsSummary: {
+    total: number;
+    submitted: number;
+    revisionRequested: number;
+    approved: number;
+  };
+  appealsSummary: {
+    total: number;
+    open: number;
+    underReview: number;
+    resolved: number;
+    dismissed: number;
+  };
+  defenseSchedules: StudentDefenseScheduleDTO[];
+}
+
+export type AppealCategoryType =
+  | 'PLACEMENT'
+  | 'EVALUATION'
+  | 'ATTENDANCE'
+  | 'OTHER';
+
+export type AppealStatusType =
+  | 'OPEN'
+  | 'UNDER_REVIEW'
+  | 'RESOLVED'
+  | 'DISMISSED';
+
+export interface UploadedAppealEvidenceDTO {
+  fileId: string;
+  fileUrl: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface StudentAppealDTO {
+  id: string;
+  studentId: string;
+  category: AppealCategoryType;
+  subject: string;
+  description: string;
+  evidenceUrl: string | null;
+  evidenceFileName: string | null;
+  evidenceMimeType: string | null;
+  evidenceSizeBytes: number | null;
+  status: AppealStatusType;
+  resolutionNote: string | null;
+  reviewedById: string | null;
+  reviewerName: string | null;
+  resolvedAt: string | null;
+  canModify: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
