@@ -22,10 +22,10 @@ import {
 
 const reportRoutes = Router();
 
-// Allow payloads slightly over 5 MB through raw parser so service returns structured 413 FILE_TOO_LARGE
+// Allow payloads slightly over 10 MB through raw parser so service returns structured 413 FILE_TOO_LARGE
 const rawReportFileParser = express.raw({
   type: '*/*',
-  limit: '10mb',
+  limit: '12mb',
 });
 
 reportRoutes.get('/reports/context', getStudentReportContextHandler);
