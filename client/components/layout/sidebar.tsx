@@ -150,6 +150,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Attendance',           href: '/department-head/attendance', icon: Icons.calendar },
     { label: 'Appeals',              href: '/department-head/appeals',    icon: Icons.alert },
     { label: 'Reports',              href: '/department-head/reports',    icon: Icons.chart },
+    { label: 'Notifications',            href: '/department-head/notifications',            icon: Icons.bell },
   ],
  STUDENT: [
     { label: 'Dashboard',     href: '/student',               icon: Icons.home },

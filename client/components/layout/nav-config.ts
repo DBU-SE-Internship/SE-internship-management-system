@@ -17,6 +17,7 @@ export const ROLE_DASHBOARD_HOME: Record<Role, string> = {
 export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   DEPARTMENT_HEAD: [
     { label: 'Overview', href: '/department-head' },
+    { label: 'Notifications', href: '/department-head/notifications' },
     { label: 'Users & Stakeholders', href: '/department-head/users' },
     { label: 'Students', href: '/department-head/students' },
     { label: 'Companies & Partnerships', href: '/department-head/companies' },

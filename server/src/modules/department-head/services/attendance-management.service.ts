@@ -11,9 +11,13 @@ import type {
   DepartmentHeadAttendanceSummaryRecord,
   DepartmentHeadAttendanceStatus,
   DepartmentHeadAttendanceTotalsDTO,
+  DepartmentHeadMonthlyAttendanceRosterDTO,
   DepartmentHeadStudentAttendanceSummaryDTO,
 } from '../types/attendance-management.types';
-import type { StudentAttendanceSummaryQueryDTO } from '../validations/attendance-management.validation';
+import type {
+  AttendanceMonthlyRosterQueryDTO,
+  StudentAttendanceSummaryQueryDTO,
+} from '../validations/attendance-management.validation';
 
 const attendanceRecordSelect = {
   id: true,
@@ -406,5 +410,140 @@ export async function getDepartmentHeadAttendanceReportSummary(
       from: filters.date ?? filters.from ?? null,
       to: filters.date ?? filters.to ?? null,
     },
+  };
+}
+
+export async function getDepartmentHeadMonthlyAttendanceRoster(
+  query: AttendanceMonthlyRosterQueryDTO
+): Promise<DepartmentHeadMonthlyAttendanceRosterDTO> {
+  const [year, monthNumber] = query.month.split('-').map(Number);
+  const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1));
+  const nextMonthStart = new Date(Date.UTC(year, monthNumber, 1));
+  const monthEnd = new Date(nextMonthStart.getTime() - 24 * 60 * 60 * 1000);
+  const search = query.search?.trim();
+  const studentWhere: Prisma.UserWhereInput = {
+    role: ROLES.STUDENT,
+    portalType: PORTAL_TYPES.INSIDER,
+    ...(search
+      ? {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { identifier: { contains: search, mode: 'insensitive' } },
+            {
+              studentProfile: {
+                is: {
+                  OR: [
+                    {
+                      studentId: {
+                        contains: search,
+                        mode: 'insensitive',
+                      },
+                    },
+                    {
+                      firstName: {
+                        contains: search,
+                        mode: 'insensitive',
+                      },
+                    },
+                    {
+                      middleName: {
+                        contains: search,
+                        mode: 'insensitive',
+                      },
+                    },
+                    {
+                      lastName: {
+                        contains: search,
+                        mode: 'insensitive',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
+
+  const placements = await prisma.placement.findMany({
+    where: {
+      startDate: { lte: monthEnd },
+      endDate: { gte: monthStart },
+      student: { is: studentWhere },
+    },
+    select: {
+      id: true,
+      student: {
+        select: {
+          id: true,
+          name: true,
+          identifier: true,
+          studentProfile: {
+            select: {
+              studentId: true,
+              firstName: true,
+              middleName: true,
+              lastName: true,
+              department: true,
+              program: true,
+            },
+          },
+        },
+      },
+      company: { select: { id: true, name: true } },
+      supervisor: {
+        select: { id: true, name: true },
+      },
+      attendances: {
+        where: {
+          date: { gte: monthStart, lt: nextMonthStart },
+        },
+        select: {
+          id: true,
+          date: true,
+          status: true,
+          remark: true,
+        },
+        orderBy: { date: 'asc' },
+      },
+    },
+    orderBy: [{ student: { name: 'asc' } }, { id: 'asc' }],
+  });
+
+  const students = placements.map((placement) => {
+    const profile = placement.student.studentProfile;
+    return {
+      placementId: placement.id,
+      student: {
+        userId: placement.student.id,
+        studentId: profile?.studentId ?? placement.student.identifier,
+        fullName: profile
+          ? [profile.firstName, profile.middleName, profile.lastName]
+              .filter((name): name is string => Boolean(name))
+              .join(' ') || placement.student.name
+          : placement.student.name,
+        department: profile?.department ?? null,
+        program: profile?.program ?? null,
+      },
+      company: placement.company,
+      supervisor: placement.supervisor,
+      records: placement.attendances.map((record) => ({
+        id: record.id,
+        date: record.date.toISOString().slice(0, 10),
+        status: record.status,
+        remark: record.remark,
+      })),
+    };
+  });
+
+  return {
+    month: query.month,
+    monthLabel: new Intl.DateTimeFormat('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(monthStart),
+    students,
   };
 }

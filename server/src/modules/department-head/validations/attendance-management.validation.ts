@@ -75,6 +75,14 @@ export const studentAttendanceSummaryQuerySchema = z
     }
   });
 
+export const attendanceMonthlyRosterQuerySchema = z.object({
+  month: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be in YYYY-MM format.'),
+  search: z.string().trim().max(120).optional(),
+});
+
 export const attendanceIdParamsSchema = z.object({
   attendanceId: z.string().trim().min(1).max(64),
 });
@@ -91,4 +99,7 @@ export type AttendanceManagementFilterQueryDTO = z.infer<
 >;
 export type StudentAttendanceSummaryQueryDTO = z.infer<
   typeof studentAttendanceSummaryQuerySchema
+>;
+export type AttendanceMonthlyRosterQueryDTO = z.infer<
+  typeof attendanceMonthlyRosterQuerySchema
 >;
