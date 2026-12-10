@@ -152,7 +152,9 @@ export function ReportSubmissionForm({
     }
 
     if (!uploadedFile) {
-      setFormError('Please upload your report document in PDF or DOCX format.');
+      setFormError(
+        'Please upload your report document in PDF, PNG, or JPG/JPEG format.'
+      );
       return;
     }
 
@@ -187,37 +189,29 @@ export function ReportSubmissionForm({
           <div>
             <CardTitle className="text-lg">Submit Internship Report</CardTitle>
             <CardDescription>
-              Submit your Weekly, Interim, or Final internship report in PDF or
-              DOCX format (max 5 MB).
+              Submit your Weekly, Interim, or Final internship report in PDF, PNG,
+              or JPG/JPEG format (max 10 MB).
             </CardDescription>
           </div>
-          <Badge variant={canSubmit ? 'success' : 'warning'}>
-            {canSubmit ? 'Placement Active' : 'Active Placement Required'}
-          </Badge>
+          <div className="flex flex-col items-end gap-1.5">
+            <Badge variant={canSubmit ? 'success' : 'warning'}>
+              {canSubmit ? 'Placement Active' : 'Active Placement Required'}
+            </Badge>
+            {!canSubmit && (
+              <Link href="/student/placement">
+                <Badge
+                  variant="primary"
+                  className="cursor-pointer border border-primary/30 transition-colors hover:bg-primary hover:text-primary-foreground"
+                >
+                  Check My Placement
+                </Badge>
+              </Link>
+            )}
+          </div>
         </div>
       </CardHeader>
 
       <CardContent className="pt-5">
-        {!canSubmit && (
-          <div className="mb-5 flex flex-col gap-2 rounded-lg border border-secondary bg-secondary-light p-4 text-xs text-secondary-foreground sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <p className="font-semibold">
-                Active Internship Placement Required to Submit
-              </p>
-              <p>
-                Your account does not have an assigned or active placement yet,
-                so submitting to the department is disabled. You can still type
-                your Weekly Report draft below and export it as a PDF template.
-              </p>
-            </div>
-            <Link href="/student/placement" className="shrink-0">
-              <Button type="button" size="sm" variant="outline">
-                Check My Placement
-              </Button>
-            </Link>
-          </div>
-        )}
-
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
           <div className="flex flex-wrap gap-2">
             {REPORT_TYPES.map((item) => (
@@ -286,17 +280,6 @@ export function ReportSubmissionForm({
                       ? 'Software Engineering'
                       : context?.department ?? 'Software Engineering'}
                   </p>
-                </div>
-              </div>
-
-              <div className="rounded-md border border-dashed border-border bg-background/80 p-3 text-xs text-muted-foreground">
-                <p className="font-semibold text-foreground">
-                  To be filled out by the department (Read-Only):
-                </p>
-                <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
-                  <span>Submission date: Recorded automatically on submit</span>
-                  <span>Accepted by mentor: Pending Mentor Review</span>
-                  <span>Comments: Shown in report feedback after review</span>
                 </div>
               </div>
             </div>
@@ -388,6 +371,7 @@ export function ReportSubmissionForm({
           <ReportFileUploadField
             id="reportFileUpload"
             label="Upload Report Document"
+            maxSizeMb={10}
             uploadedFile={uploadedFile}
             disabled={!canSubmit || isSubmitting}
             onUploaded={setUploadedFile}

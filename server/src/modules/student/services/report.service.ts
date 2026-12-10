@@ -132,7 +132,7 @@ async function resolveOwnedReportFile(userId: string, fileUrl: string) {
 
   if (!fileRecord) {
     throw new AppError(
-      'Uploaded report file was not found. Please upload your PDF or DOCX again.',
+      'Uploaded report file was not found. Please upload your file again.',
       404,
       'NOT_FOUND'
     );

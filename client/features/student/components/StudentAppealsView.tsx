@@ -298,10 +298,6 @@ export function StudentAppealsView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Appeals &amp; Grievance Tracking
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Submit formal internship appeals with supporting evidence and track
-              review status and official resolution notes.
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -513,9 +509,6 @@ export function StudentAppealsView() {
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Filter Appeal History</CardTitle>
-                <CardDescription>
-                  Narrow your appeal history by status or category.
-                </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 <Select
@@ -549,7 +542,7 @@ export function StudentAppealsView() {
                 description={
                   statusFilter !== 'ALL' || categoryFilter !== 'ALL'
                     ? 'No appeals match the selected status or category filter.'
-                    : 'You have not submitted any appeals yet. If you need to contest a placement, evaluation, or attendance decision, submit an appeal.'
+                    : undefined
                 }
                 action={
                   statusFilter !== 'ALL' || categoryFilter !== 'ALL' ? (

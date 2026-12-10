@@ -20,7 +20,6 @@ import { StudentTaskCard } from './StudentTaskCard';
 import { TaskSubmissionModal } from './TaskSubmissionModal';
 
 type SectionTab = 'supervisor_projects' | 'placement_tasks';
-type ViewMode = 'grouped' | 'flat';
 
 const TYPE_FILTERS: Array<{
   label: string;
@@ -72,7 +71,6 @@ export function StudentTasksView() {
   } = useStudentTasks();
 
   const [activeTab, setActiveTab] = useState<SectionTab>('supervisor_projects');
-  const [viewMode, setViewMode] = useState<ViewMode>('grouped');
   const [selectedTask, setSelectedTask] =
     useState<StudentAssignedTaskItem | null>(null);
 
@@ -102,34 +100,9 @@ export function StudentTasksView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Assigned Projects &amp; Tasks
             </h1>
-            <p className="text-sm text-muted-foreground">
-              View Projects and Tasks/Subtasks assigned by your Industry
-              Supervisor, submit deliverables with repository or demo links, and
-              track scores and feedback.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {activeTab === 'supervisor_projects' && (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={viewMode === 'grouped' ? 'primary' : 'outline'}
-                  onClick={() => setViewMode('grouped')}
-                >
-                  Group by Project
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={viewMode === 'flat' ? 'primary' : 'outline'}
-                  onClick={() => setViewMode('flat')}
-                >
-                  All Items List
-                </Button>
-              </>
-            )}
             <Button type="button" variant="outline" size="sm" onClick={refresh}>
               Refresh
             </Button>
@@ -301,7 +274,7 @@ export function StudentTasksView() {
                 description={
                   hasFilters
                     ? 'No items match your active filters or search query.'
-                    : 'Your Industry Supervisor has not assigned any projects or workplace tasks yet.'
+                    : undefined
                 }
               />
             </CardContent>
@@ -311,8 +284,7 @@ export function StudentTasksView() {
         {!isLoading &&
           !errorMessage &&
           activeTab === 'supervisor_projects' &&
-          tasks.length > 0 &&
-          viewMode === 'grouped' && (
+          tasks.length > 0 && (
             <div className="space-y-6">
               {groupedByProject.projectGroups.map((group) => (
                 <section
@@ -381,24 +353,6 @@ export function StudentTasksView() {
                   ))}
                 </section>
               )}
-            </div>
-          )}
-
-        {!isLoading &&
-          !errorMessage &&
-          activeTab === 'supervisor_projects' &&
-          tasks.length > 0 &&
-          viewMode === 'flat' && (
-            <div className="space-y-4">
-              {tasks.map((task) => (
-                <StudentTaskCard
-                  key={task.id}
-                  task={task}
-                  supervisorName={supervisorName}
-                  referenceNowMs={referenceNowMs}
-                  onSelectForSubmit={setSelectedTask}
-                />
-              ))}
             </div>
           )}
 

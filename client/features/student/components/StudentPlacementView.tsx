@@ -90,9 +90,6 @@ export function StudentPlacementView() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               My Internship Placement
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Track your Department Head placement run &amp; hosting company, assigned academic mentor, and company supervisor.
-            </p>
           </div>
 
           <Button type="button" variant="outline" size="sm" onClick={refresh}>
@@ -235,7 +232,6 @@ export function StudentPlacementView() {
                 <CardContent className="p-6">
                   <EmptyState
                     title="Final Placement Assignment Pending"
-                    description="Your hosting company placement has not been finalized by the Department Head yet. Once the Department Head runs matching and approves the placement run, your assigned company and assignment letter will appear here."
                     action={
                       <Link href="/student/companies">
                         <Button size="sm">Manage Applications</Button>

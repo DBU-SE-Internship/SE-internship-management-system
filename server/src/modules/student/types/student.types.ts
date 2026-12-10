@@ -562,6 +562,13 @@ export interface StudentDashboardSummaryDTO {
     resolved: number;
     dismissed: number;
   };
+  gradesSummary: {
+    finalizedEvaluationCount: number;
+    isDepartmentalResultPublished: boolean;
+    totalScore: number | null;
+    totalMaxScore: number | null;
+    letterGrade: string | null;
+  };
   defenseSchedules: StudentDefenseScheduleDTO[];
 }
 
@@ -603,4 +610,62 @@ export interface StudentAppealDTO {
   canModify: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface StudentDefenseEvaluationCriterionScoreDTO {
+  criterionId: string;
+  criterionName: string;
+  description: string;
+  score: number;
+  maxScore: number;
+}
+
+export interface StudentDefenseEvaluationDTO {
+  id: string;
+  scheduleId: string;
+  projectTitle: string;
+  defenseStatus: StudentDefenseScheduleStatus;
+  defenseDate: string;
+  roomName: string;
+  evaluatorId: string;
+  evaluatorName: string;
+  evaluatorRoleLabel: string;
+  totalScore: number;
+  totalMaxScore: number;
+  remarks: string | null;
+  isFinalized: boolean;
+  submittedAt: string | null;
+  criterionScores: StudentDefenseEvaluationCriterionScoreDTO[];
+}
+
+export type DepartmentalMarkComponentKey = 'SUPERVISOR' | 'MENTOR' | 'DEFENSE';
+
+export interface DepartmentalMarkComponentDTO {
+  key: DepartmentalMarkComponentKey;
+  label: string;
+  score: number | null;
+  maxScore: number | null;
+}
+
+export interface StudentDepartmentalGradeDTO {
+  id: string;
+  placementId: string;
+  academicYear: string;
+  companyName: string;
+  totalScore: number;
+  totalMaxScore: number;
+  percentage: number;
+  letterGrade: string | null;
+  remarks: string | null;
+  isPublished: boolean;
+  publishedAt: string | null;
+  publisherName: string | null;
+  components: DepartmentalMarkComponentDTO[];
+}
+
+export interface StudentGradesOverviewDTO {
+  finalizedEvaluations: StudentDefenseEvaluationDTO[];
+  departmentalGrade: StudentDepartmentalGradeDTO | null;
+  isDepartmentalResultPublished: boolean;
+  hasFinalizedEvaluations: boolean;
 }

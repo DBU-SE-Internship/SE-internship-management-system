@@ -18,9 +18,12 @@ import type {
   StudentAssignedSupervisorDetails,
   StudentAssignedTaskItem,
   StudentDashboardSummary,
+  StudentDefenseEvaluationItem,
   StudentDefenseScheduleItem,
+  StudentDepartmentalGrade,
   StudentEligibility,
   StudentFeedbackSummary,
+  StudentGradesOverview,
   StudentPlacementDetails,
   StudentPlacementRunSummary,
   StudentPlacementTaskItem,
@@ -379,6 +382,27 @@ export async function fetchStudentAssignedSupervisor(): Promise<StudentAssignedS
 export async function fetchStudentPlacementRunStatus(): Promise<StudentPlacementRunSummary | null> {
   const response = await apiClient<StudentPlacementRunSummary | null>(
     '/student/placement/run-status'
+  );
+  return response.data;
+}
+
+export async function fetchStudentGradesOverview(): Promise<StudentGradesOverview> {
+  const response = await apiClient<StudentGradesOverview>('/student/grades');
+  return response.data;
+}
+
+export async function fetchStudentFinalizedEvaluations(): Promise<
+  StudentDefenseEvaluationItem[]
+> {
+  const response = await apiClient<StudentDefenseEvaluationItem[]>(
+    '/student/grades/evaluations'
+  );
+  return response.data;
+}
+
+export async function fetchStudentPublishedDepartmentalGrade(): Promise<StudentDepartmentalGrade | null> {
+  const response = await apiClient<StudentDepartmentalGrade | null>(
+    '/student/grades/departmental'
   );
   return response.data;
 }

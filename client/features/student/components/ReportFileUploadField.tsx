@@ -8,30 +8,20 @@ const BYTES_PER_MB = 1024 * 1024;
 
 type FilePolicyPreset = 'report' | 'appealEvidence';
 
+const SHARED_PDF_IMAGE_POLICY = {
+  extensions: ['.pdf', '.png', '.jpg', '.jpeg'],
+  accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg',
+  formatLabel: 'PDF, PNG, or JPG/JPEG only',
+  errorMessage:
+    'INVALID_FILE_TYPE: Only PDF (.pdf), PNG (.png), and JPEG (.jpg, .jpeg) files are accepted.',
+};
+
 const FILE_POLICY_PRESETS: Record<
   FilePolicyPreset,
-  {
-    extensions: string[];
-    accept: string;
-    formatLabel: string;
-    errorMessage: string;
-  }
+  typeof SHARED_PDF_IMAGE_POLICY
 > = {
-  report: {
-    extensions: ['.pdf', '.docx'],
-    accept:
-      '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    formatLabel: 'PDF or DOCX only',
-    errorMessage:
-      'INVALID_FILE_TYPE: Only PDF (.pdf) and Word (.docx) files are accepted.',
-  },
-  appealEvidence: {
-    extensions: ['.pdf', '.png', '.jpg', '.jpeg'],
-    accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg',
-    formatLabel: 'PDF, PNG, or JPG/JPEG only',
-    errorMessage:
-      'INVALID_FILE_TYPE: Only PDF (.pdf), PNG (.png), and JPEG (.jpg, .jpeg) files are accepted.',
-  },
+  report: SHARED_PDF_IMAGE_POLICY,
+  appealEvidence: SHARED_PDF_IMAGE_POLICY,
 };
 
 interface ReportFileUploadFieldProps {
@@ -53,7 +43,7 @@ export function ReportFileUploadField({
   uploadedFile,
   disabled = false,
   required = true,
-  maxSizeMb = 5,
+  maxSizeMb = 10,
   preset = 'report',
   onUploaded,
   onUploadFile,

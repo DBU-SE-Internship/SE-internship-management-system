@@ -380,6 +380,8 @@ model User {
   submittedAppeals              Appeal[]                @relation("AppealStudent")
   reviewedAppeals               Appeal[]                @relation("AppealReviewer")
   appealEvidenceFiles           AppealEvidenceFile[]    @relation("StudentAppealEvidenceFiles")
+  departmentalGrades            DepartmentalGrade[]     @relation("StudentDepartmentalGrades")
+  publishedDepartmentalGrades   DepartmentalGrade[]     @relation("DepartmentalGradePublisher")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -785,6 +787,7 @@ model Placement {
   conversations         Conversation[]
   reports               Report[]
   tasks                 Task[]
+  departmentalGrade     DepartmentalGrade?
   applicationId         String?                 @unique
   application           InternshipApplication?  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
 
@@ -1405,4 +1408,37 @@ model AppealEvidenceFile {
 
   @@index([studentId])
   @@map("appeal_evidence_files")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT EVALUATION & CONSOLIDATED DEPARTMENTAL GRADES (#261)
+// -----------------------------------------------------------------------------
+
+model DepartmentalGrade {
+  id                 String    @id @default(cuid())
+  placementId        String    @unique
+  studentId          String
+  supervisorScore    Float?
+  supervisorMaxScore Float?
+  mentorScore        Float?
+  mentorMaxScore     Float?
+  defenseScore       Float?
+  defenseMaxScore    Float?
+  totalScore         Float
+  totalMaxScore      Float     @default(100)
+  letterGrade        String?
+  remarks            String?   @db.Text
+  isPublished        Boolean   @default(false)
+  publishedAt        DateTime?
+  publishedById      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student     User      @relation("StudentDepartmentalGrades", fields: [studentId], references: [id], onDelete: Cascade)
+  publishedBy User?     @relation("DepartmentalGradePublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId, isPublished])
+  @@index([publishedById])
+  @@map("departmental_grades")
 }

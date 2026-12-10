@@ -435,6 +435,34 @@ export function StudentDashboardView() {
                   </Link>
                 </CardContent>
               </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Evaluations &amp; Grades</CardDescription>
+                  <CardTitle className="text-2xl">
+                    {dashboard.gradesSummary.isDepartmentalResultPublished &&
+                    dashboard.gradesSummary.totalScore !== null
+                      ? `${dashboard.gradesSummary.totalScore}/${dashboard.gradesSummary.totalMaxScore ?? 100}${
+                          dashboard.gradesSummary.letterGrade
+                            ? ` (${dashboard.gradesSummary.letterGrade})`
+                            : ''
+                        }`
+                      : `${dashboard.gradesSummary.finalizedEvaluationCount} Finalized`}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    {dashboard.gradesSummary.isDepartmentalResultPublished
+                      ? 'Official departmental marks published.'
+                      : 'Consolidated marks appear once published.'}
+                  </p>
+                  <Link href="/student/grades">
+                    <Button size="sm" variant="outline">
+                      View Grades
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
             </div>
           </>
         )}
