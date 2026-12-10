@@ -256,8 +256,8 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     });
   });
 
-  it('enforces file type (INVALID_FILE_TYPE) and 5 MB limit (FILE_TOO_LARGE) on upload (#245)', async () => {
-    // 1. Unsupported extension & MIME
+  it('enforces file type (INVALID_FILE_TYPE) and 10 MB limit (FILE_TOO_LARGE) on upload (#245)', async () => {
+    // 1. Unsupported extension & MIME (.txt and .docx rejected)
     const badTypeRes = await fetch(`${baseUrl}/api/student/report-files`, {
       method: 'POST',
       headers: {
@@ -275,8 +275,20 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     assert.equal(badTypeBody.success, false);
     assert.equal(badTypeBody.error.code, 'INVALID_FILE_TYPE');
 
-    // 2. Oversized > 5 MB file
-    const oversizedBuffer = Buffer.alloc(5 * 1024 * 1024 + 128, 0x25);
+    const badDocxRes = await fetch(`${baseUrl}/api/student/report-files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'X-File-Name': 'notes.docx',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from('PK\x03\x04MockDocx'),
+    });
+    assert.equal(badDocxRes.status, 415);
+
+    // 2. Oversized > 10 MB file
+    const oversizedBuffer = Buffer.alloc(10 * 1024 * 1024 + 128, 0x25);
     const oversizedRes = await fetch(`${baseUrl}/api/student/report-files`, {
       method: 'POST',
       headers: {
@@ -293,7 +305,7 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     };
     assert.equal(oversizedBody.error.code, 'FILE_TOO_LARGE');
 
-    // 3. Valid PDF & DOCX upload succeed and enforce cross-student ownership
+    // 3. Valid PDF, PNG, & JPG upload succeed (including > 5 MB) and enforce cross-student ownership
     const pdfRes = await fetch(`${baseUrl}/api/student/report-files`, {
       method: 'POST',
       headers: {
@@ -306,6 +318,17 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     assert.equal(pdfRes.status, 201);
     const pdfBody = (await pdfRes.json()) as { data: UploadedReportFileDTO };
     assert.equal(pdfBody.data.originalName, 'week1-report.pdf');
+
+    const jpgRes = await fetch(`${baseUrl}/api/student/report-files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'X-File-Name': 'week1-scan.jpg',
+        Cookie: COOKIES.studentA,
+      },
+      body: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    });
+    assert.equal(jpgRes.status, 201);
 
     // Student B cannot download Student A's uploaded file
     const crossDownloadRes = await fetch(`${baseUrl}${pdfBody.data.fileUrl}`, {
@@ -379,10 +402,7 @@ describe('Student Internship Report Submission & Feedback (#243-#253)', () => {
     };
 
     const weeklyFile = await uploadDoc('week1.pdf', 'application/pdf');
-    const interimFile = await uploadDoc(
-      'interim.docx',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-    );
+    const interimFile = await uploadDoc('interim-scan.png', 'image/png');
     const finalFile = await uploadDoc('final.pdf', 'application/pdf');
 
     // Weekly report without weekNumber is rejected (422)
