@@ -8,16 +8,16 @@ import {
   fetchStudentReports,
   resubmitStudentReportRequest,
   submitStudentReportRequest,
+  updateStudentReportRequest,
   uploadStudentReportFile,
 } from '../api/student.api';
 import type {
-  ReportStatus,
-  ReportType,
   ResubmitReportPayload,
   StudentFeedbackSummary,
   StudentReportContext,
   StudentReportItem,
   SubmitReportPayload,
+  UpdateReportPayload,
   UploadedReportFileResult,
   WeeklyLogFieldsPayload,
 } from '../types/student.types';
@@ -27,10 +27,6 @@ export function useStudentReports() {
   const [reports, setReports] = useState<StudentReportItem[]>([]);
   const [feedbackSummary, setFeedbackSummary] =
     useState<StudentFeedbackSummary | null>(null);
-  const [typeFilter, setTypeFilter] = useState<ReportType | undefined>(undefined);
-  const [statusFilter, setStatusFilter] = useState<ReportStatus | undefined>(
-    undefined
-  );
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -43,10 +39,7 @@ export function useStudentReports() {
       try {
         const [ctx, list, feedback] = await Promise.all([
           fetchStudentReportContext(),
-          fetchStudentReports({
-            reportType: typeFilter,
-            status: statusFilter,
-          }),
+          fetchStudentReports(),
           fetchStudentFeedbackOverview(),
         ]);
 
@@ -73,7 +66,7 @@ export function useStudentReports() {
     return () => {
       active = false;
     };
-  }, [typeFilter, statusFilter, refreshCounter]);
+  }, [refreshCounter]);
 
   const refresh = useCallback(() => {
     setIsLoading(true);
@@ -118,6 +111,23 @@ export function useStudentReports() {
     []
   );
 
+  const updateReport = useCallback(
+    async (
+      reportId: string,
+      payload: UpdateReportPayload
+    ): Promise<StudentReportItem> => {
+      setIsSubmitting(true);
+      try {
+        const updated = await updateStudentReportRequest(reportId, payload);
+        setRefreshCounter((prev) => prev + 1);
+        return updated;
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    []
+  );
+
   const exportWeeklyTemplatePdf = useCallback(
     async (
       payload: WeeklyLogFieldsPayload & {
@@ -145,15 +155,12 @@ export function useStudentReports() {
     context,
     reports,
     feedbackSummary,
-    typeFilter,
-    statusFilter,
     isLoading,
     isSubmitting,
     errorMessage,
-    setTypeFilter,
-    setStatusFilter,
     uploadReportFile,
     submitReport,
+    updateReport,
     resubmitReport,
     exportWeeklyTemplatePdf,
     refresh,
