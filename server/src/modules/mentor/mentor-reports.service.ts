@@ -55,7 +55,7 @@ function mapPrismaReportToDTO(row: {
   id: string;
   placementId: string;
   studentId: string;
-  reportType: 'WEEKLY' | 'INTERIM' | 'FINAL';
+  reportType: 'WEEKLY' | 'FINAL';
   weekNumber: number | null;
   title: string;
   summary: string;
@@ -101,7 +101,7 @@ function mapPrismaReportToDTO(row: {
     studentName: row.student.name,
     studentIdentifier: row.student.identifier,
     companyName: row.placement.company.name,
-    category: row.reportType === 'INTERIM' ? 'MIDTERM' : row.reportType,
+    category: row.reportType,
     weekNumber: row.weekNumber,
     dateFrom: row.weekStartDate ? row.weekStartDate.toISOString().slice(0, 10) : null,
     dateTo: row.weekEndDate ? row.weekEndDate.toISOString().slice(0, 10) : null,
@@ -156,12 +156,12 @@ export async function listMentorReports(
   mentorId: string,
   query: ReportsListQueryDTO = {}
 ): Promise<MentorReportDTO[]> {
+  if (query.category === 'MIDTERM') {
+    return [];
+  }
+
   const reportTypeFilter =
-    query.category && query.category !== 'ALL'
-      ? query.category === 'MIDTERM'
-        ? 'INTERIM'
-        : query.category
-      : undefined;
+    query.category && query.category !== 'ALL' ? query.category : undefined;
 
   const statusFilter =
     query.status && query.status !== 'ALL'

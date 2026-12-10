@@ -250,11 +250,11 @@ describe('Student Academic Milestones & Defense Schedule (#254-#260)', () => {
       data: {
         studentId: IDS.studentA,
         placementId: placement.id,
-        reportType: 'INTERIM',
-        title: 'Interim Internship Report',
+        reportType: 'FINAL',
+        title: 'Final Internship Report',
         summary: 'Completed API and database integration deliverables.',
-        fileUrl: '/uploads/interim-test.pdf',
-        fileName: 'interim-test.pdf',
+        fileUrl: '/uploads/final-test.pdf',
+        fileName: 'final-test.pdf',
         mimeType: 'application/pdf',
         sizeBytes: 1024,
         status: 'APPROVED',
@@ -322,8 +322,8 @@ describe('Student Academic Milestones & Defense Schedule (#254-#260)', () => {
     );
     assert.ok(milestonesBody.data.interimReportDeadline);
     assert.ok(milestonesBody.data.finalReportDeadline);
-    assert.equal(milestonesBody.data.interimReportStatus, 'APPROVED');
-    assert.equal(milestonesBody.data.finalReportStatus, null);
+    assert.equal(milestonesBody.data.interimReportStatus, null);
+    assert.equal(milestonesBody.data.finalReportStatus, 'APPROVED');
     assert.equal(milestonesBody.data.milestones.length, 5);
 
     // 2. Defense schedule retrieval returns room, physical location, time, status, and panel

@@ -40,6 +40,7 @@ import type {
   SubmitTaskWorkPayload,
   SupervisorTaskStatus,
   UpdateAppealPayload,
+  UpdateReportPayload,
   UpdateStudentTaskProgressPayload,
   UploadedAppealEvidenceResult,
   UploadedReportFileResult,
@@ -196,6 +197,20 @@ export async function resubmitStudentReportRequest(
 ): Promise<StudentReportItem> {
   const response = await apiClient<StudentReportItem>(
     `/student/reports/${encodeURIComponent(reportId)}/resubmit`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function updateStudentReportRequest(
+  reportId: string,
+  payload: UpdateReportPayload
+): Promise<StudentReportItem> {
+  const response = await apiClient<StudentReportItem>(
+    `/student/reports/${encodeURIComponent(reportId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
