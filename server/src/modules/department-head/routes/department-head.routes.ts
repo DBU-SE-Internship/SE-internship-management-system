@@ -108,6 +108,14 @@ import {
   updateAppealReviewSchema,
 } from '../validations/appeals.validation';
 import { departmentHeadNotificationIdParamSchema } from '../validations/notifications.validation';
+import {
+  getDepartmentHeadReportHandler,
+  getDepartmentHeadReportsOverviewHandler,
+} from '../controllers/reports.controller';
+import {
+  departmentHeadReportQuerySchema,
+  departmentHeadReportsOverviewQuerySchema,
+} from '../validations/reports.validation';
 
 const departmentHeadRoutes = Router();
 
@@ -116,6 +124,16 @@ departmentHeadRoutes.use(
   requireRole([ROLES.DEPARTMENT_HEAD])
 );
 
+departmentHeadRoutes.get(
+  '/reports/overview',
+  validate({ query: departmentHeadReportsOverviewQuerySchema }),
+  getDepartmentHeadReportsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/reports',
+  validate({ query: departmentHeadReportQuerySchema }),
+  getDepartmentHeadReportHandler
+);
 departmentHeadRoutes.get(
   '/notifications',
   listDepartmentHeadNotificationsHandler
