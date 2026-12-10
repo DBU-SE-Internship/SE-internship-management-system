@@ -36,6 +36,13 @@ export {
   updateStudentAppeal,
 } from './services/appeal.service';
 export {
+  getStudentFinalizedEvaluationById,
+  getStudentGradesOverview,
+  getStudentPublishedDepartmentalGrade,
+  getStudentPublishedDepartmentalGradeById,
+  listStudentFinalizedDefenseEvaluations,
+} from './services/grades.service';
+export {
   generateWeeklyReportTemplatePdf,
   getReportFileForStudent,
   getStudentFeedbackOverview,
@@ -63,6 +70,8 @@ export type {
   AvailableCompanyCapacityDTO,
   CompanyFilterOptionsDTO,
   DefensePanelRoleType,
+  DepartmentalMarkComponentDTO,
+  DepartmentalMarkComponentKey,
   FeedbackSourceType,
   PlacementCompanySummaryDTO,
   PlacementRunReviewStatusType,
@@ -83,9 +92,13 @@ export type {
   StudentDefensePanelMemberDTO,
   StudentDefenseScheduleDTO,
   StudentDefenseScheduleStatus,
+  StudentDefenseEvaluationCriterionScoreDTO,
+  StudentDefenseEvaluationDTO,
+  StudentDepartmentalGradeDTO,
   StudentEligibilityDTO,
   StudentFeedbackItemDTO,
   StudentFeedbackSummaryDTO,
+  StudentGradesOverviewDTO,
   StudentPlacementDTO,
   StudentPlacementRunSummaryDTO,
   StudentReportContextDTO,
