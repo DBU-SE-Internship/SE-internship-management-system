@@ -569,6 +569,7 @@ export interface StudentDashboardSummaryDTO {
     totalMaxScore: number | null;
     letterGrade: string | null;
   };
+  unreadNotificationsCount: number;
   defenseSchedules: StudentDefenseScheduleDTO[];
 }
 
@@ -668,4 +669,32 @@ export interface StudentGradesOverviewDTO {
   departmentalGrade: StudentDepartmentalGradeDTO | null;
   isDepartmentalResultPublished: boolean;
   hasFinalizedEvaluations: boolean;
+}
+
+export type NotificationCategoryType =
+  | 'PLACEMENT'
+  | 'REPORT'
+  | 'TASK'
+  | 'DEFENSE'
+  | 'APPEAL'
+  | 'SYSTEM';
+
+export interface StudentNotificationDTO {
+  id: string;
+  recipientId: string;
+  title: string;
+  message: string;
+  type: NotificationCategoryType;
+  entityType: string | null;
+  entityId: string | null;
+  actionHref: string;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface StudentNotificationsFeedDTO {
+  items: StudentNotificationDTO[];
+  unreadCount: number;
+  totalCount: number;
 }
