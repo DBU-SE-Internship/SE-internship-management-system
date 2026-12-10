@@ -1,4 +1,5 @@
 import { MentorManagementOverview } from '@/features/department-head/components/MentorManagementOverview';
+import { AppealsOverviewCard } from '@/features/department-head/components/AppealsOverviewCard';
 
 export default function DepartmentHeadDashboardPage() {
   return (
@@ -14,6 +15,7 @@ export default function DepartmentHeadDashboardPage() {
       </div>
 
       <MentorManagementOverview />
+      <AppealsOverviewCard />
     </div>
   );
 }
