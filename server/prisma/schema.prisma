@@ -391,6 +391,9 @@ model User {
   appealEvidenceFiles           AppealEvidenceFile[]    @relation("StudentAppealEvidenceFiles")
   departmentalGrades            DepartmentalGrade[]     @relation("StudentDepartmentalGrades")
   publishedDepartmentalGrades   DepartmentalGrade[]     @relation("DepartmentalGradePublisher")
+  updatedGradingWeights         GradingWeightConfig[]   @relation("GradingWeightUpdater")
+  mentorFinalEvaluations        MentorEvaluation[]      @relation("MentorFinalEvaluations")
+  studentFinalMentorEvaluations MentorEvaluation[]      @relation("StudentFinalMentorEvaluations")
   notifications                 Notification[]          @relation("RecipientNotifications")
 
   // Better Auth Core Relations
@@ -798,6 +801,7 @@ model Placement {
   reports               Report[]
   tasks                 Task[]
   departmentalGrade     DepartmentalGrade?
+  mentorEvaluation      MentorEvaluation?
   applicationId         String?                 @unique
   application           InternshipApplication?  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
 
@@ -1451,6 +1455,44 @@ model DepartmentalGrade {
   @@index([studentId, isPublished])
   @@index([publishedById])
   @@map("departmental_grades")
+}
+
+model GradingWeightConfig {
+  id               String   @id @default(cuid())
+  academicYear     String?  @unique
+  mentorWeight     Float    @default(25)
+  defenseWeight    Float    @default(25)
+  supervisorWeight Float    @default(50)
+  isActive         Boolean  @default(true)
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  updatedBy User? @relation("GradingWeightUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("grading_weight_configs")
+}
+
+model MentorEvaluation {
+  id           String           @id @default(cuid())
+  placementId  String           @unique
+  mentorId     String
+  studentId    String
+  awardedScore Float
+  maxScore     Float            @default(100)
+  comment      String?          @db.Text
+  status       EvaluationStatus @default(DRAFT)
+  submittedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  mentor    User      @relation("MentorFinalEvaluations", fields: [mentorId], references: [id], onDelete: Restrict)
+  student   User      @relation("StudentFinalMentorEvaluations", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([mentorId, status])
+  @@index([studentId])
+  @@map("mentor_evaluations")
 }
 
 // -----------------------------------------------------------------------------
