@@ -4,7 +4,10 @@ import { requireAuthenticatedUser } from '../utils/request-user';
 import {
   getAssignmentLetterForStudent,
   getMyPlacement,
+  getStudentAssignedMentorDetails,
+  getStudentAssignedSupervisorDetails,
   getStudentPlacementById,
+  getStudentPlacementRunStatus,
 } from '../services/placement.service';
 import type { PlacementIdParamDTO } from '../validations/placement.validation';
 
@@ -78,4 +81,58 @@ export async function downloadPlacementAssignmentLetterHandler(
 ): Promise<void> {
   const { placementId } = req.params as unknown as PlacementIdParamDTO;
   await sendAssignmentLetterResponse(req, res, next, placementId);
+}
+
+export async function getMyAssignedMentorHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const mentorDetails = await getStudentAssignedMentorDetails(user);
+    ApiResponse.success(
+      res,
+      mentorDetails,
+      'Assigned academic mentor retrieved successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMyAssignedSupervisorHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const supervisorDetails = await getStudentAssignedSupervisorDetails(user);
+    ApiResponse.success(
+      res,
+      supervisorDetails,
+      'Assigned industry supervisor retrieved successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMyPlacementRunStatusHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const runStatus = await getStudentPlacementRunStatus(user);
+    ApiResponse.success(
+      res,
+      runStatus,
+      'Placement run status retrieved successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
 }

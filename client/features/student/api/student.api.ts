@@ -1,6 +1,8 @@
 import { apiClient } from '@/lib/api-client';
 import type { PaginatedResponse } from '@/types/api.types';
 import type {
+  AppealCategoryType,
+  AppealStatusType,
   ApplicationStatus,
   AvailableCompanyCapacityItem,
   CompanyFilterOptions,
@@ -9,21 +11,31 @@ import type {
   ReportStatus,
   ReportType,
   ResubmitReportPayload,
+  StudentAcademicMilestones,
+  StudentAppealItem,
   StudentApplicationItem,
+  StudentAssignedMentorDetails,
+  StudentAssignedSupervisorDetails,
   StudentAssignedTaskItem,
+  StudentDashboardSummary,
+  StudentDefenseScheduleItem,
   StudentEligibility,
   StudentFeedbackSummary,
   StudentPlacementDetails,
+  StudentPlacementRunSummary,
   StudentPlacementTaskItem,
   StudentReportContext,
   StudentReportItem,
   StudentTaskStatus,
   StudentTaskType,
+  SubmitAppealPayload,
   SubmitApplicationPayload,
   SubmitReportPayload,
   SubmitTaskWorkPayload,
   SupervisorTaskStatus,
+  UpdateAppealPayload,
   UpdateStudentTaskProgressPayload,
+  UploadedAppealEvidenceResult,
   UploadedReportFileResult,
   UploadedTaskAttachmentResult,
   WeeklyLogFieldsPayload,
@@ -86,7 +98,10 @@ export async function fetchStudentApplications(
 }
 
 async function uploadStudentAttachment<TResult>(
-  endpoint: '/student/report-files' | '/supervisor/student/tasks/attachments',
+  endpoint:
+    | '/student/report-files'
+    | '/student/appeals/evidence'
+    | '/supervisor/student/tasks/attachments',
   file: File
 ): Promise<TResult> {
   const response = await apiClient<TResult>(endpoint, {
@@ -269,6 +284,101 @@ export async function updateStudentPlacementTaskProgress(
       method: 'PATCH',
       body: JSON.stringify(payload),
     }
+  );
+  return response.data;
+}
+
+export async function fetchStudentDashboard(): Promise<StudentDashboardSummary> {
+  const response = await apiClient<StudentDashboardSummary>('/student/dashboard');
+  return response.data;
+}
+
+export async function fetchStudentDefenseSchedules(): Promise<
+  StudentDefenseScheduleItem[]
+> {
+  const response = await apiClient<StudentDefenseScheduleItem[]>(
+    '/student/schedule'
+  );
+  return response.data;
+}
+
+export async function fetchStudentAcademicMilestones(): Promise<StudentAcademicMilestones> {
+  const response = await apiClient<StudentAcademicMilestones>(
+    '/student/schedule/milestones'
+  );
+  return response.data;
+}
+
+export async function uploadAppealEvidence(
+  file: File
+): Promise<UploadedAppealEvidenceResult> {
+  return uploadStudentAttachment<UploadedAppealEvidenceResult>(
+    '/student/appeals/evidence',
+    file
+  );
+}
+
+export async function fetchStudentAppeals(filters?: {
+  status?: AppealStatusType;
+  category?: AppealCategoryType;
+}): Promise<StudentAppealItem[]> {
+  const params = new URLSearchParams();
+  if (filters?.status) params.set('status', filters.status);
+  if (filters?.category) params.set('category', filters.category);
+  const query = params.toString();
+  const response = await apiClient<StudentAppealItem[]>(
+    `/student/appeals${query ? `?${query}` : ''}`
+  );
+  return response.data;
+}
+
+export async function submitStudentAppeal(
+  payload: SubmitAppealPayload
+): Promise<StudentAppealItem> {
+  const response = await apiClient<StudentAppealItem>('/student/appeals', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return response.data;
+}
+
+export async function updateStudentAppeal(
+  appealId: string,
+  payload: UpdateAppealPayload
+): Promise<StudentAppealItem> {
+  const response = await apiClient<StudentAppealItem>(
+    `/student/appeals/${encodeURIComponent(appealId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function deleteStudentAppeal(appealId: string): Promise<void> {
+  await apiClient<null>(`/student/appeals/${encodeURIComponent(appealId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function fetchStudentAssignedMentor(): Promise<StudentAssignedMentorDetails> {
+  const response = await apiClient<StudentAssignedMentorDetails>(
+    '/student/placement/mentor'
+  );
+  return response.data;
+}
+
+export async function fetchStudentAssignedSupervisor(): Promise<StudentAssignedSupervisorDetails> {
+  const response = await apiClient<StudentAssignedSupervisorDetails>(
+    '/student/placement/supervisor'
+  );
+  return response.data;
+}
+
+export async function fetchStudentPlacementRunStatus(): Promise<StudentPlacementRunSummary | null> {
+  const response = await apiClient<StudentPlacementRunSummary | null>(
+    '/student/placement/run-status'
   );
   return response.data;
 }
