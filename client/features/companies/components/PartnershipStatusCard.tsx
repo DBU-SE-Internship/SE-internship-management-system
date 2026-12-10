@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert } from '@/components/feedback/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { formatDate, formatEnum } from '@/lib/utils';
 import type { CompanyVerificationStatusDetail } from '../types/companies.types';
 
@@ -20,6 +21,11 @@ function getPartnershipVariant(
 }
 
 export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const visibleAuditLogs = showAllHistory
+    ? status.recentAuditLogs
+    : status.recentAuditLogs.slice(0, 5);
+
   return (
     <section
       aria-labelledby="partnership-status-heading"
@@ -126,9 +132,22 @@ export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
       {/* Recent Audit Logs — matching Department Head table styling */}
       {status.recentAuditLogs.length > 0 && (
         <div className="space-y-3 border-t border-border pt-5">
-          <h3 className="text-sm font-semibold text-foreground">
-            Recent profile &amp; partnership history
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-foreground">
+              Recent profile &amp; partnership history
+            </h3>
+            {status.recentAuditLogs.length > 5 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-expanded={showAllHistory}
+                onClick={() => setShowAllHistory((current) => !current)}
+              >
+                {showAllHistory ? 'Show recent history' : 'View full history'}
+              </Button>
+            )}
+          </div>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <table className="w-full min-w-[540px] text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-muted-foreground">
@@ -145,10 +164,13 @@ export function PartnershipStatusCard({ status }: PartnershipStatusCardProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {status.recentAuditLogs.slice(0, 5).map((log) => (
+                {visibleAuditLogs.map((log) => (
                   <tr key={log.id} className="align-middle">
                     <td className="px-4 py-3 font-medium text-foreground">
-                      {formatEnum(log.action)}
+                      {log.action === 'PROFILE_UPDATED' &&
+                      log.changedFields.includes('industrySupervisors')
+                        ? 'Supervisor Registered'
+                        : formatEnum(log.action)}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {log.note || 'Not provided'}

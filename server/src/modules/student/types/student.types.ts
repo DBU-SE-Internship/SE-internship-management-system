@@ -161,6 +161,8 @@ export interface AssignedSupervisorDTO {
   fullName: string;
   email: string;
   phoneNumber: string | null;
+  technicalPosition?: string | null;
+  department?: string | null;
 }
 
 export interface AssignedMentorDTO {

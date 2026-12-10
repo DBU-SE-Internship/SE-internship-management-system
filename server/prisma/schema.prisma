@@ -213,6 +213,21 @@ enum SubmissionReviewStatus {
   RETURNED
 }
 
+enum SupervisorServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum StudentSupervisorAssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+enum SupervisorAssignmentNotificationEvent {
+  STUDENT_ASSIGNED_TO_SUPERVISOR
+  STUDENT_REASSIGNED_TO_SUPERVISOR
+}
+
 enum EvaluationStatus {
   DRAFT
   SUBMITTED
@@ -333,6 +348,7 @@ model User {
   studentProfile                StudentProfile?
   mentorProfile                 MentorProfile?
   companyRepProfile             CompanyRepProfile?
+  industrySupervisorProfile     IndustrySupervisorProfile?
   registeredCompanies           Company[]                        @relation("CompanyRegistrar")
   verifiedCompanies             Company[]                        @relation("CompanyVerifier")
   companyAuditLogs              CompanyAuditLog[]                @relation("CompanyAuditActor")
@@ -343,10 +359,18 @@ model User {
   capacityHistoryActions        CompanyCapacityHistory[]         @relation("CapacityHistoryActor")
   authorizedCriteriaAllocations CompanyCapacityCriteria[]        @relation("CriteriaAllocationAuthorizer")
   criteriaHistoryActions        CompanyCapacityCriteriaHistory[] @relation("CriteriaHistoryActor")
-  studentPlacements             Placement[]                      @relation("PlacementStudent")
-  mentorPlacements              Placement[]                      @relation("PlacementMentor")
-  supervisedPlacements     Placement[]               @relation("PlacementSupervisor")
-  assignedPlacements       Placement[]               @relation("PlacementAssigner")
+  studentPlacements               Placement[]                      @relation("PlacementStudent")
+  mentorPlacements                Placement[]                      @relation("PlacementMentor")
+  supervisedPlacements            Placement[]                      @relation("PlacementSupervisor")
+  assignedPlacements              Placement[]                      @relation("PlacementAssigner")
+  placementHistoryActions         PlacementHistory[]               @relation("PlacementHistoryActor")
+  studentPlacementNotifications   CompanyPlacementNotification[]   @relation("PlacementNotificationStudent")
+  readPlacementNotifications      CompanyPlacementNotification[]   @relation("PlacementNotificationReader")
+  studentSupervisorAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentStudent")
+  supervisorStudentAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentSupervisor")
+  createdSupervisorAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentAssigner")
+  supervisorNotificationsReceived SupervisorAssignmentNotification[] @relation("SupervisorAssignmentNotifRecipient")
+  supervisorNotificationsStudent  SupervisorAssignmentNotification[] @relation("SupervisorAssignmentNotifStudent")
   studentMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentStudent")
   mentorStudentAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentMentor")
   createdMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentAssigner")
@@ -567,8 +591,13 @@ model Company {
   registeredBy   User?             @relation("CompanyRegistrar", fields: [registeredById], references: [id])
   members        User[]            @relation("CompanyMembers")
   auditLogs      CompanyAuditLog[]
-  capacities     CompanyCapacity[]
-  placements     Placement[]
+  capacities             CompanyCapacity[]
+  placements             Placement[]
+  placementHistories     PlacementHistory[]
+  placementNotifications CompanyPlacementNotification[]
+  industrySupervisors    IndustrySupervisorProfile[]
+  supervisorAssignments  StudentSupervisorAssignment[]
+  supervisorNotifications SupervisorAssignmentNotification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -798,8 +827,12 @@ model Placement {
   reports               Report[]
   tasks                 Task[]
   departmentalGrade     DepartmentalGrade?
-  applicationId         String?                 @unique
-  application           InternshipApplication?  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  applicationId         String?                         @unique
+  application           InternshipApplication?          @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  histories             PlacementHistory[]
+  companyNotification   CompanyPlacementNotification?
+  supervisorAssignments StudentSupervisorAssignment[]
+  supervisorNotifications SupervisorAssignmentNotification[]
 
   @@index([studentId])
   @@index([companyId])
@@ -1233,6 +1266,143 @@ model DefenseEvaluationScore {
 }
 
 // -----------------------------------------------------------------------------
+// COMPANY PLACEMENT HISTORY & ASSIGNMENT NOTIFICATIONS (FR-04)
+// -----------------------------------------------------------------------------
+
+model PlacementHistory {
+  id                      String           @id @default(cuid())
+  placementId             String
+  placement               Placement        @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId               String
+  company                 Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId                 String?
+  actor                   User?            @relation("PlacementHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  eventType               String
+  previousStatus          PlacementStatus?
+  newStatus               PlacementStatus
+  assignedTechnicalArea String?
+  note                    String?
+  createdAt               DateTime         @default(now())
+
+  @@index([placementId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("placement_histories")
+}
+
+model CompanyPlacementNotification {
+  id                    String    @id @default(cuid())
+  companyId             String
+  company               Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  placementId           String    @unique
+  placement             Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  studentId             String
+  student               User      @relation("PlacementNotificationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  title                 String
+  message               String
+  academicYear          String
+  assignedTechnicalArea String?
+  isRead                Boolean   @default(false)
+  readAt                DateTime?
+  readById              String?
+  readBy                User?     @relation("PlacementNotificationReader", fields: [readById], references: [id], onDelete: SetNull)
+  createdAt             DateTime  @default(now())
+
+  @@index([companyId, isRead, createdAt])
+  @@index([studentId])
+  @@map("company_placement_notifications")
+}
+
+// -----------------------------------------------------------------------------
+// INDUSTRY SUPERVISOR PROFILES (FR-05)
+// -----------------------------------------------------------------------------
+
+model IndustrySupervisorProfile {
+  id                String                  @id @default(cuid())
+  userId            String                  @unique
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId         String
+  company           Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fullName          String
+  corporateEmail    String
+  technicalPosition String
+  department        String
+  serviceStatus     SupervisorServiceStatus @default(ACTIVE)
+  deactivatedAt     DateTime?
+  reactivatedAt     DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  assignments       StudentSupervisorAssignment[]
+
+  @@index([companyId, serviceStatus])
+  @@index([corporateEmail])
+  @@map("industry_supervisor_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT-SUPERVISOR ASSIGNMENTS & NOTIFICATIONS (FR-06)
+// -----------------------------------------------------------------------------
+
+model StudentSupervisorAssignment {
+  id                  String                            @id @default(cuid())
+  placementId         String
+  placement           Placement                         @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  studentId           String
+  student             User                              @relation("SupervisorAssignmentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  supervisorId        String
+  supervisor          User                              @relation("SupervisorAssignmentSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+  supervisorProfileId String?
+  supervisorProfile   IndustrySupervisorProfile?        @relation(fields: [supervisorProfileId], references: [id], onDelete: SetNull)
+  companyId           String
+  company             Company                           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignedById        String
+  assignedBy          User                              @relation("SupervisorAssignmentAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  academicYear        String
+  technicalArea       String?
+  groupBatchKey       String?
+  status              StudentSupervisorAssignmentStatus @default(ACTIVE)
+  reassignmentReason  String?
+  assignedAt          DateTime                          @default(now())
+  endedAt             DateTime?
+  createdAt           DateTime                          @default(now())
+  updatedAt           DateTime                          @updatedAt
+
+  notifications SupervisorAssignmentNotification[]
+
+  @@index([placementId, status])
+  @@index([companyId, status])
+  @@index([studentId, status])
+  @@index([supervisorId, status])
+  @@index([assignedById])
+  @@index([groupBatchKey])
+  @@map("student_supervisor_assignments")
+}
+
+model SupervisorAssignmentNotification {
+  id           String                                @id @default(cuid())
+  assignmentId String
+  assignment   StudentSupervisorAssignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  placementId  String
+  placement    Placement                             @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId    String
+  company      Company                               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supervisorId String
+  supervisor   User                                  @relation("SupervisorAssignmentNotifRecipient", fields: [supervisorId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User                                  @relation("SupervisorAssignmentNotifStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  eventType    SupervisorAssignmentNotificationEvent
+  title        String
+  message      String
+  isRead       Boolean                               @default(false)
+  readAt       DateTime?
+  createdAt    DateTime                              @default(now())
+
+  @@unique([assignmentId, supervisorId, eventType])
+  @@index([supervisorId, isRead, createdAt])
+  @@index([companyId, createdAt])
+  @@map("supervisor_assignment_notifications")
+}
+
 // STUDENT INTERNSHIP REPORTS, VERSIONS & FEEDBACK MODELS
 // -----------------------------------------------------------------------------
 

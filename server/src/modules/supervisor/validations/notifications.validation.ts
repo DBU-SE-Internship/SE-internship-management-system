@@ -11,6 +11,7 @@ export const notificationIdParamsSchema = z.object({
 export const listNotificationsQuerySchema = z.object({
   category: z
     .enum([
+      'ASSIGNMENT',
       'STUDENT',
       'TASK',
       'ATTENDANCE',
