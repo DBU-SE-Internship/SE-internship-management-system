@@ -2,6 +2,7 @@ import { prisma } from '../../config/prisma';
 import { AppError } from '../../shared/utils/AppError';
 import type {
   MentorReportDTO,
+  ReportReviewStatus,
   StudentProgressReportDTO,
 } from './mentor.types';
 import type {
@@ -11,257 +12,280 @@ import type {
   ReviewReportDTO,
 } from './mentor.validation';
 
-/**
- * In-memory Report store keyed by mentorId until Student `Report` Prisma model is added.
- */
-const REPORTS_BY_MENTOR = new Map<string, MentorReportDTO[]>();
-
-function seedReportsForPlacements(
-  placements: Array<{
-    id: string;
-    student: { id: string; name: string; identifier: string };
-    company: { name: string };
-  }>
-): MentorReportDTO[] {
-  const reports: MentorReportDTO[] = [];
-  const now = Date.now();
-
-  placements.forEach((p, idx) => {
-    if (!p.student || !p.company) return;
-    const first = p.student.id;
-    const daysAgo = (d: number) => new Date(now - d * 24 * 60 * 60 * 1000).toISOString();
-
-    reports.push({
-      id: `rep-wk4-${first}`,
-      placementId: p.id,
-      studentId: p.student.id,
-      studentName: p.student.name,
-      studentIdentifier: p.student.identifier,
-      companyName: p.company.name,
-      category: 'WEEKLY',
-      weekNumber: 4,
-      dateFrom: daysAgo(9).slice(0, 10),
-      dateTo: daysAgo(2).slice(0, 10),
-      title: `Week 4 Progress Report`,
-      abstract:
-        idx === 0
-          ? 'Completed billing reconciliation REST endpoints, OpenAPI schema docs, and integration test suite.'
-          : idx === 1
-            ? 'Implemented initial dashboard wireframes and reviewed API authentication flow with team.'
-            : 'Completed environment onboarding and began reviewing backend service architecture.',
-      activitiesSummary:
-        '1. Built and tested API endpoints with Zod validation.\n2. Participated in daily standups and code reviews.',
-      challenges: 'Resolved staging database migration lock with supervisor guidance.',
-      attachmentName: null,
-      attachmentUrl: null,
-      status: idx === 2 ? 'REVISION_REQUESTED' : 'SUBMITTED',
-      submittedAt: daysAgo(2 + idx),
-      reviewedAt: idx === 2 ? daysAgo(1) : null,
-      comments:
-        idx === 2
-          ? [
-              {
-                id: `cmt-init-${first}`,
-                authorName: 'Academic Advisor',
-                comment: 'Please add specific task deliverables completed this week.',
-                action: 'REVISION_REQUESTED',
-                createdAt: daysAgo(1),
-              },
-            ]
-          : [],
-      digitalSignature: null,
-      submittedToDepartmentAt: null,
-    });
-
-    if (idx === 0) {
-      reports.push({
-        id: `rep-wk3-${first}`,
-        placementId: p.id,
-        studentId: p.student.id,
-        studentName: p.student.name,
-        studentIdentifier: p.student.identifier,
-        companyName: p.company.name,
-        category: 'WEEKLY',
-        weekNumber: 3,
-        dateFrom: daysAgo(16).slice(0, 10),
-        dateTo: daysAgo(10).slice(0, 10),
-        title: 'Week 3 Progress Report',
-        abstract: 'Designed database indexes and implemented customer lookup queries.',
-        activitiesSummary: 'Created PostgreSQL composite indexes and benchmarked latency.',
-        challenges: 'None.',
-        attachmentName: null,
-        attachmentUrl: null,
-        status: 'APPROVED',
-        submittedAt: daysAgo(10),
-        reviewedAt: daysAgo(8),
-        comments: [
-          {
-            id: `cmt-wk3-${first}`,
-            authorName: 'Academic Advisor',
-            comment: 'Clear summary and strong technical progress.',
-            action: 'APPROVED',
-            createdAt: daysAgo(8),
-          },
-        ],
-        digitalSignature: null,
-        submittedToDepartmentAt: null,
-      });
-
-      reports.push({
-        id: `rep-final-${first}`,
-        placementId: p.id,
-        studentId: p.student.id,
-        studentName: p.student.name,
-        studentIdentifier: p.student.identifier,
-        companyName: p.company.name,
-        category: 'FINAL',
-        weekNumber: null,
-        dateFrom: null,
-        dateTo: null,
-        title: 'Final Internship Report (DBU SE Format)',
-        abstract:
-          'Complete internship report documenting organizational background, problem statement, system design, implementation, and recommendations.',
-        activitiesSummary: null,
-        challenges: null,
-        attachmentName: `${p.student.name.replace(/\s+/g, '_')}_Final_Internship_Report.pdf`,
-        attachmentUrl: `/api/mentor/reports/rep-final-${first}/pdf`,
-        status: 'SUBMITTED',
-        submittedAt: daysAgo(1),
-        reviewedAt: null,
-        comments: [],
-        digitalSignature: null,
-        submittedToDepartmentAt: null,
-      });
-    } else if (idx === 1 || idx === 2) {
-      reports.push({
-        id: `rep-final-${first}`,
-        placementId: p.id,
-        studentId: p.student.id,
-        studentName: p.student.name,
-        studentIdentifier: p.student.identifier,
-        companyName: p.company.name,
-        category: 'FINAL',
-        weekNumber: null,
-        dateFrom: null,
-        dateTo: null,
-        title: `Final Internship Report — ${p.student.name}`,
-        abstract:
-          'Final internship technical report covering architecture, implementation deliverables, testing, and lessons learned.',
-        activitiesSummary: null,
-        challenges: null,
-        attachmentName: `${p.student.name.replace(/\s+/g, '_')}_Final_Internship_Report.pdf`,
-        attachmentUrl: `/api/mentor/reports/rep-final-${first}/pdf`,
-        status: 'SUBMITTED',
-        submittedAt: daysAgo(idx),
-        reviewedAt: null,
-        comments: [],
-        digitalSignature: null,
-        submittedToDepartmentAt: null,
-      });
-    }
-  });
-
-  return reports;
+function buildActivitiesSummary(row: {
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+}): string {
+  const days: Array<[string, string | null]> = [
+    ['Monday', row.mondayActivity],
+    ['Tuesday', row.tuesdayActivity],
+    ['Wednesday', row.wednesdayActivity],
+    ['Thursday', row.thursdayActivity],
+    ['Friday', row.fridayActivity],
+    ['Saturday', row.saturdayActivity],
+    ['Sunday', row.sundayActivity],
+  ];
+  const lines = days
+    .filter(([, val]) => val && val.trim().length > 0)
+    .map(([day, val]) => `${day}: ${val!.trim()}`);
+  return lines.length > 0
+    ? lines.join('\n')
+    : 'See attached report document for activity details.';
 }
 
-async function ensureMentorReports(mentorId: string): Promise<MentorReportDTO[]> {
-  const existing = REPORTS_BY_MENTOR.get(mentorId);
-  if (existing) return existing;
+function mapReportStatus(row: {
+  status: 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
+  departmentComments: string | null;
+}): ReportReviewStatus {
+  if (
+    row.status === 'APPROVED' &&
+    row.departmentComments?.startsWith('SUBMITTED_TO_DEPARTMENT:')
+  ) {
+    return 'SUBMITTED_TO_DEPARTMENT';
+  }
+  return row.status;
+}
 
-  const placements = await prisma.placement.findMany({
-    where: { mentorId },
-    include: {
-      student: { select: { id: true, name: true, identifier: true } },
+function mapPrismaReportToDTO(row: {
+  id: string;
+  placementId: string;
+  studentId: string;
+  reportType: 'WEEKLY' | 'INTERIM' | 'FINAL';
+  weekNumber: number | null;
+  title: string;
+  summary: string;
+  fileUrl: string;
+  fileName: string | null;
+  weekStartDate: Date | null;
+  weekEndDate: Date | null;
+  mondayActivity: string | null;
+  tuesdayActivity: string | null;
+  wednesdayActivity: string | null;
+  thursdayActivity: string | null;
+  fridayActivity: string | null;
+  saturdayActivity: string | null;
+  sundayActivity: string | null;
+  acceptedByMentorName: string | null;
+  acceptedByMentorAt: Date | null;
+  mentorSignature: string | null;
+  departmentComments: string | null;
+  status: 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
+  submittedAt: Date;
+  updatedAt: Date;
+  student: { id: string; name: string; identifier: string };
+  placement: { id: string; company: { name: string } };
+  comments: Array<{
+    id: string;
+    authorId: string;
+    comment: string;
+    createdAt: Date;
+    author: { id: string; name: string; role: string };
+  }>;
+}): MentorReportDTO {
+  const mappedStatus = mapReportStatus(row);
+  const submittedToDeptAt =
+    mappedStatus === 'SUBMITTED_TO_DEPARTMENT' && row.departmentComments
+      ? row.departmentComments.replace('SUBMITTED_TO_DEPARTMENT:', '').trim() ||
+        row.updatedAt.toISOString()
+      : null;
+
+  return {
+    id: row.id,
+    placementId: row.placementId,
+    studentId: row.studentId,
+    studentName: row.student.name,
+    studentIdentifier: row.student.identifier,
+    companyName: row.placement.company.name,
+    category: row.reportType === 'INTERIM' ? 'MIDTERM' : row.reportType,
+    weekNumber: row.weekNumber,
+    dateFrom: row.weekStartDate ? row.weekStartDate.toISOString().slice(0, 10) : null,
+    dateTo: row.weekEndDate ? row.weekEndDate.toISOString().slice(0, 10) : null,
+    title: row.title,
+    abstract: row.summary,
+    activitiesSummary: buildActivitiesSummary(row),
+    challenges: '',
+    attachmentName: row.fileName,
+    attachmentUrl: row.fileUrl || null,
+    status: mappedStatus,
+    submittedAt: row.submittedAt.toISOString(),
+    reviewedAt: row.acceptedByMentorAt ? row.acceptedByMentorAt.toISOString() : null,
+    comments: row.comments.map((c) => ({
+      id: c.id,
+      authorId: c.authorId,
+      authorName: c.author.name,
+      authorRole: c.author.role === 'MENTOR' ? 'MENTOR' : 'STUDENT',
+      action: 'COMMENT' as const,
+      comment: c.comment,
+      createdAt: c.createdAt.toISOString(),
+    })),
+    digitalSignature:
+      row.mentorSignature && row.acceptedByMentorName && row.acceptedByMentorAt
+        ? {
+            signedByName: row.acceptedByMentorName,
+            signedByIdentifier: row.mentorSignature,
+            signedAt: row.acceptedByMentorAt.toISOString(),
+          }
+        : null,
+    submittedToDepartmentAt: submittedToDeptAt,
+  };
+}
+
+const REPORT_INCLUDE = {
+  student: { select: { id: true, name: true, identifier: true } },
+  placement: {
+    select: {
+      id: true,
+      mentorId: true,
       company: { select: { name: true } },
     },
-    orderBy: { createdAt: 'desc' },
-  });
-
-  const seeded = seedReportsForPlacements(placements);
-  REPORTS_BY_MENTOR.set(mentorId, seeded);
-  return seeded;
-}
-
-export async function getPendingWeeklyReportsCountFromStore(
-  mentorId: string
-): Promise<number> {
-  const reports = await ensureMentorReports(mentorId);
-  return reports.filter(
-    (r) =>
-      r.category === 'WEEKLY' &&
-      (r.status === 'SUBMITTED' || r.status === 'REVISION_REQUESTED')
-  ).length;
-}
-
-export async function getWeeklyProgressReportsByStudent(
-  mentorId: string
-): Promise<Map<string, StudentProgressReportDTO[]>> {
-  const reports = await ensureMentorReports(mentorId);
-  const byStudent = new Map<string, StudentProgressReportDTO[]>();
-
-  for (const r of reports) {
-    if (r.category !== 'WEEKLY') continue;
-    const list = byStudent.get(r.studentId) ?? [];
-    list.push({
-      id: r.id,
-      weekNumber: r.weekNumber ?? 1,
-      dateFrom: r.dateFrom ?? r.submittedAt.slice(0, 10),
-      dateTo: r.dateTo ?? r.submittedAt.slice(0, 10),
-      title: r.title,
-      summary: r.abstract,
-      submittedAt: r.submittedAt,
-      status:
-        r.status === 'APPROVED' || r.status === 'REVISION_REQUESTED'
-          ? r.status
-          : 'SUBMITTED',
-    });
-    byStudent.set(r.studentId, list);
-  }
-
-  return byStudent;
-}
+  },
+  comments: {
+    orderBy: { createdAt: 'asc' as const },
+    include: {
+      author: { select: { id: true, name: true, role: true } },
+    },
+  },
+};
 
 export async function listMentorReports(
   mentorId: string,
   query: ReportsListQueryDTO = {}
 ): Promise<MentorReportDTO[]> {
-  const reports = await ensureMentorReports(mentorId);
+  const reportTypeFilter =
+    query.category && query.category !== 'ALL'
+      ? query.category === 'MIDTERM'
+        ? 'INTERIM'
+        : query.category
+      : undefined;
 
-  return reports
-    .filter((r) => {
-      const matchesCat =
-        !query.category || query.category === 'ALL' || r.category === query.category;
-      const matchesStatus =
-        !query.status || query.status === 'ALL' || r.status === query.status;
-      const matchesStudent = !query.studentId || r.studentId === query.studentId;
-      return matchesCat && matchesStatus && matchesStudent;
-    })
-    .sort(
-      (a, b) =>
-        new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
-    );
+  const statusFilter =
+    query.status && query.status !== 'ALL'
+      ? query.status === 'SUBMITTED_TO_DEPARTMENT'
+        ? 'APPROVED'
+        : query.status
+      : undefined;
+
+  const rows = await prisma.report.findMany({
+    where: {
+      placement: { mentorId },
+      ...(reportTypeFilter ? { reportType: reportTypeFilter } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+      ...(query.studentId ? { studentId: query.studentId } : {}),
+    },
+    include: REPORT_INCLUDE,
+    orderBy: { submittedAt: 'desc' },
+  });
+
+  const mapped = rows.map(mapPrismaReportToDTO);
+  if (query.status === 'SUBMITTED_TO_DEPARTMENT') {
+    return mapped.filter((r) => r.status === 'SUBMITTED_TO_DEPARTMENT');
+  }
+  return mapped;
+}
+
+export async function getPendingWeeklyReportsCountFromStore(
+  mentorId: string
+): Promise<number> {
+  return prisma.report.count({
+    where: {
+      placement: { mentorId },
+      reportType: 'WEEKLY',
+      status: 'SUBMITTED',
+    },
+  });
+}
+
+export async function getWeeklyProgressReportsByStudent(
+  mentorId: string,
+  studentId: string
+): Promise<StudentProgressReportDTO[]> {
+  const rows = await prisma.report.findMany({
+    where: {
+      placement: { mentorId },
+      studentId,
+      reportType: 'WEEKLY',
+    },
+    orderBy: [{ weekNumber: 'asc' }, { submittedAt: 'desc' }],
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    weekNumber: r.weekNumber ?? 1,
+    dateFrom: r.weekStartDate ? r.weekStartDate.toISOString().slice(0, 10) : '',
+    dateTo: r.weekEndDate ? r.weekEndDate.toISOString().slice(0, 10) : '',
+    title: r.title,
+    summary: r.summary,
+    submittedAt: r.submittedAt.toISOString(),
+    status: r.status,
+  }));
+}
+
+export async function getWeeklyProgressReportsMapByMentor(
+  mentorId: string
+): Promise<Map<string, StudentProgressReportDTO[]>> {
+  const rows = await prisma.report.findMany({
+    where: {
+      placement: { mentorId },
+      reportType: 'WEEKLY',
+    },
+    orderBy: [{ weekNumber: 'asc' }, { submittedAt: 'desc' }],
+  });
+
+  const map = new Map<string, StudentProgressReportDTO[]>();
+  for (const r of rows) {
+    const list = map.get(r.studentId) ?? [];
+    list.push({
+      id: r.id,
+      weekNumber: r.weekNumber ?? 1,
+      dateFrom: r.weekStartDate ? r.weekStartDate.toISOString().slice(0, 10) : '',
+      dateTo: r.weekEndDate ? r.weekEndDate.toISOString().slice(0, 10) : '',
+      title: r.title,
+      summary: r.summary,
+      submittedAt: r.submittedAt.toISOString(),
+      status: r.status,
+    });
+    map.set(r.studentId, list);
+  }
+  return map;
+}
+
+async function getOwnedReportOrThrow(mentorId: string, reportId: string) {
+  const report = await prisma.report.findFirst({
+    where: {
+      id: reportId,
+      placement: { mentorId },
+    },
+    include: REPORT_INCLUDE,
+  });
+  if (!report) {
+    throw new AppError('Report not found.', 404, 'NOT_FOUND');
+  }
+  return report;
 }
 
 export async function addReportComment(
   mentorId: string,
-  mentorName: string,
+  _mentorName: string,
   reportId: string,
   dto: AddReportCommentDTO
 ): Promise<MentorReportDTO> {
-  const reports = await ensureMentorReports(mentorId);
-  const report = reports.find((r) => r.id === reportId);
-  if (!report) {
-    throw new AppError('Report not found.', 404, 'NOT_FOUND');
-  }
+  await getOwnedReportOrThrow(mentorId, reportId);
 
-  report.comments.unshift({
-    id: `cmt-${Date.now()}`,
-    authorName: mentorName,
-    comment: dto.comment,
-    action: 'COMMENT',
-    createdAt: new Date().toISOString(),
+  await prisma.reportComment.create({
+    data: {
+      reportId,
+      authorId: mentorId,
+      comment: dto.comment.trim(),
+    },
   });
-  return report;
+
+  const updated = await getOwnedReportOrThrow(mentorId, reportId);
+  return mapPrismaReportToDTO(updated);
 }
 
 export async function reviewMentorReport(
@@ -270,64 +294,50 @@ export async function reviewMentorReport(
   reportId: string,
   dto: ReviewReportDTO
 ): Promise<MentorReportDTO> {
-  const reports = await ensureMentorReports(mentorId);
-  const report = reports.find((r) => r.id === reportId);
-  if (!report) {
-    throw new AppError('Report not found.', 404, 'NOT_FOUND');
-  }
+  const report = await getOwnedReportOrThrow(mentorId, reportId);
 
-  if (report.status === 'SUBMITTED_TO_DEPARTMENT') {
+  if (
+    report.departmentComments?.startsWith('SUBMITTED_TO_DEPARTMENT:') &&
+    dto.action === 'REOPEN'
+  ) {
     throw new AppError(
-      'Reports already submitted to the department cannot be modified.',
+      'Cannot reopen a report that has already been submitted to the Department Head.',
       400,
       'INVALID_STATE'
     );
   }
 
-  const now = new Date().toISOString();
+  const nextStatus =
+    dto.action === 'APPROVE'
+      ? 'APPROVED'
+      : dto.action === 'REQUEST_REVISION'
+        ? 'REVISION_REQUESTED'
+        : 'SUBMITTED';
 
-  if (dto.action === 'APPROVE') {
-    report.status = 'APPROVED';
-    report.reviewedAt = now;
-    if (dto.comment?.trim()) {
-      report.comments.unshift({
-        id: `cmt-${Date.now()}`,
-        authorName: mentorName,
-        comment: dto.comment.trim(),
-        action: 'APPROVED',
-        createdAt: now,
+  await prisma.$transaction(async (tx) => {
+    await tx.report.update({
+      where: { id: reportId },
+      data: {
+        status: nextStatus,
+        ...(dto.action === 'APPROVE'
+          ? { acceptedByMentorName: mentorName, acceptedByMentorAt: new Date() }
+          : {}),
+      },
+    });
+
+    if (dto.comment && dto.comment.trim().length > 0) {
+      await tx.reportComment.create({
+        data: {
+          reportId,
+          authorId: mentorId,
+          comment: dto.comment.trim(),
+        },
       });
     }
-  } else if (dto.action === 'REQUEST_REVISION') {
-    report.status = 'REVISION_REQUESTED';
-    report.reviewedAt = now;
-    report.comments.unshift({
-      id: `cmt-${Date.now()}`,
-      authorName: mentorName,
-      comment: dto.comment!.trim(),
-      action: 'REVISION_REQUESTED',
-      createdAt: now,
-    });
-  } else if (dto.action === 'REOPEN') {
-    if (report.status !== 'APPROVED') {
-      throw new AppError(
-        'Only approved reports can be reopened.',
-        400,
-        'INVALID_STATE'
-      );
-    }
-    report.status = 'SUBMITTED';
-    report.reviewedAt = now;
-    report.comments.unshift({
-      id: `cmt-${Date.now()}`,
-      authorName: mentorName,
-      comment: dto.comment?.trim() || 'Reopened report for further review.',
-      action: 'REOPENED',
-      createdAt: now,
-    });
-  }
+  });
 
-  return report;
+  const updated = await getOwnedReportOrThrow(mentorId, reportId);
+  return mapPrismaReportToDTO(updated);
 }
 
 export async function signOrSubmitFinalReport(
@@ -337,112 +347,136 @@ export async function signOrSubmitFinalReport(
   reportId: string,
   dto: FinalReportActionDTO
 ): Promise<MentorReportDTO> {
-  const reports = await ensureMentorReports(mentorId);
-  const report = reports.find((r) => r.id === reportId);
-  if (!report) {
-    throw new AppError('Report not found.', 404, 'NOT_FOUND');
-  }
-  if (report.category !== 'FINAL') {
+  const report = await getOwnedReportOrThrow(mentorId, reportId);
+
+  if (report.reportType !== 'FINAL') {
     throw new AppError(
-      'Digital signature and department submission apply only to Final Internship Reports.',
+      'Digital sign-off and Department submission apply only to Final Internship Reports.',
       400,
-      'INVALID_STATE'
+      'VALIDATION_ERROR'
     );
   }
-
-  const now = new Date().toISOString();
 
   if (dto.action === 'SIGN') {
-    if (report.status === 'SUBMITTED_TO_DEPARTMENT') {
-      throw new AppError('Final report is already submitted to the department.', 400, 'INVALID_STATE');
-    }
-    report.status = 'APPROVED';
-    report.reviewedAt = now;
-    report.digitalSignature = {
-      signedByName: dto.signatureName!.trim(),
-      signedByIdentifier: mentorIdentifier,
-      signedAt: now,
-    };
-    report.comments.unshift({
-      id: `cmt-${Date.now()}`,
-      authorName: mentorName,
-      comment: `Approved and digitally signed by ${dto.signatureName!.trim()}.`,
-      action: 'SIGNED',
-      createdAt: now,
+    const signer = (dto.signatureName ?? mentorName).trim();
+    const signatureHash = `${mentorIdentifier}-${Date.now()}`;
+    await prisma.$transaction(async (tx) => {
+      await tx.report.update({
+        where: { id: reportId },
+        data: {
+          status: 'APPROVED',
+          acceptedByMentorName: signer,
+          acceptedByMentorAt: new Date(),
+          mentorSignature: signatureHash,
+        },
+      });
+      await tx.reportComment.create({
+        data: {
+          reportId,
+          authorId: mentorId,
+          comment: `Approved and digitally signed by ${signer}.`,
+        },
+      });
     });
-    return report;
+
+    const updated = await getOwnedReportOrThrow(mentorId, reportId);
+    return mapPrismaReportToDTO(updated);
   }
 
-  if (!report.digitalSignature || report.status !== 'APPROVED') {
+  if (!report.mentorSignature) {
     throw new AppError(
-      'Final report must be approved and digitally signed before submitting to the department.',
+      'You must digitally sign the final report before submitting it to the Department Head.',
       400,
-      'INVALID_STATE'
+      'SIGNATURE_REQUIRED'
     );
   }
 
-  report.status = 'SUBMITTED_TO_DEPARTMENT';
-  report.submittedToDepartmentAt = now;
-  report.comments.unshift({
-    id: `cmt-${Date.now()}`,
-    authorName: mentorName,
-    comment: 'Submitted signed final internship report to the Department Head.',
-    action: 'SUBMITTED_TO_DEPARTMENT',
-    createdAt: now,
+  const submittedAtIso = new Date().toISOString();
+  await prisma.$transaction(async (tx) => {
+    await tx.report.update({
+      where: { id: reportId },
+      data: {
+        status: 'APPROVED',
+        departmentComments: `SUBMITTED_TO_DEPARTMENT:${submittedAtIso}`,
+      },
+    });
+    await tx.reportComment.create({
+      data: {
+        reportId,
+        authorId: mentorId,
+        comment: 'Submitted signed final internship report to the Department Head.',
+      },
+    });
   });
 
-  return report;
+  const updated = await getOwnedReportOrThrow(mentorId, reportId);
+  return mapPrismaReportToDTO(updated);
 }
 
 export async function buildReportPdfPreview(
   mentorId: string,
   reportId: string
-): Promise<{ fileName: string; buffer: Buffer }> {
-  const reports = await ensureMentorReports(mentorId);
-  const report = reports.find((r) => r.id === reportId);
-  if (!report) {
-    throw new AppError('Report not found.', 404, 'NOT_FOUND');
+): Promise<{ fileName: string; mimeType: string; buffer: Buffer }> {
+  const report = await getOwnedReportOrThrow(mentorId, reportId);
+
+  // Parse <fileId> from "/api/student/report-files/<fileId>"
+  const match = report.fileUrl.match(/\/api\/student\/report-files\/([^/?#]+)/);
+  if (match?.[1]) {
+    const file = await prisma.reportFile.findUnique({
+      where: { id: match[1] },
+    });
+    if (file) {
+      return {
+        fileName: file.originalName,
+        mimeType: file.mimeType,
+        buffer: Buffer.from(file.content),
+      };
+    }
   }
 
-  const escapePdf = (s: string) => s.replace(/[()\\]/g, '\\$&');
+  // Fallback: generate a clean minimal PDF summary if no ReportFile binary exists
   const lines = [
-    `DBU Software Engineering - ${report.title}`,
-    `Student: ${report.studentName} (${report.studentIdentifier})`,
-    `Company: ${report.companyName}`,
+    `DBU Software Engineering - ${report.reportType} Internship Report`,
+    `Student: ${report.student.name} (${report.student.identifier})`,
+    `Company: ${report.placement.company.name}`,
+    `Title: ${report.title}`,
     `Status: ${report.status}`,
-    `Abstract: ${report.abstract.slice(0, 90)}`,
-    report.digitalSignature
-      ? `Digitally Signed By: ${report.digitalSignature.signedByName} (${report.digitalSignature.signedByIdentifier})`
-      : 'Signature: Pending Mentor Sign-Off',
-  ];
+    `Abstract: ${report.summary.slice(0, 120)}`,
+    `Signature: ${
+      report.mentorSignature
+        ? `${report.acceptedByMentorName} (${report.mentorSignature})`
+        : 'Pending Mentor Sign-Off'
+    }`,
+  ].map((line) => line.replace(/[()\\]/g, ''));
 
   const textOps = lines
-    .map((line, i) => `BT /F1 11 Tf 50 ${740 - i * 24} Td (${escapePdf(line)}) Tj ET`)
+    .map((line, idx) => `BT /F1 11 Tf 50 ${750 - idx * 22} Td (${line}) Tj ET`)
     .join('\n');
 
-  const objects = [
-    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
-    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
-    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
-    `4 0 obj << /Length ${Buffer.byteLength(textOps, 'utf8')} >> stream\n${textOps}\nendstream endobj`,
-    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
-  ];
-
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(Buffer.byteLength(pdf, 'utf8'));
-    pdf += `${obj}\n`;
-  }
-  const xrefStart = Buffer.byteLength(pdf, 'utf8');
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i++) {
-    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
-  }
-  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  const pdfBody = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(textOps, 'utf8')} >> stream
+${textOps}
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000${(295 + Buffer.byteLength(textOps, 'utf8')).toString().padStart(3, '0')} 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+${365 + Buffer.byteLength(textOps, 'utf8')}
+%%EOF`;
 
   return {
-    fileName: report.attachmentName ?? `${report.id}.pdf`,
-    buffer: Buffer.from(pdf, 'utf8'),
+    fileName: report.fileName || `${report.student.name.replace(/\s+/g, '_')}_Report.pdf`,
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(pdfBody, 'utf8'),
   };
 }

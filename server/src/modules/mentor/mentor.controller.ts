@@ -16,6 +16,7 @@ import {
   updateSupervisionVisit,
 } from './mentor.service';
 import { getMentorAttendanceOverview } from './mentor-attendance.service';
+import { listMentorDefenseSchedules } from './mentor-defense.service';
 import {
   listMentorNotifications,
   markAllMentorNotificationsAsRead,
@@ -422,11 +423,11 @@ export async function downloadReportPdfHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { fileName, buffer } = await buildReportPdfPreview(
+    const { fileName, mimeType, buffer } = await buildReportPdfPreview(
       req.user!.id,
       req.params.reportId as string
     );
-    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Type', mimeType);
     res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
     res.status(200).send(buffer);
   } catch (error) {
@@ -472,6 +473,19 @@ export async function markAllMentorNotificationsReadHandler(
   try {
     const result = await markAllMentorNotificationsAsRead(req.user!.id);
     res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listMentorDefenseScheduleHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await listMentorDefenseSchedules(req.user!.id);
+    res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);
   }
