@@ -8,7 +8,10 @@ import type {
   PlacementCompanySummaryDTO,
   PlacementRecord,
   PlacementStatus,
+  StudentAssignedMentorDetailsDTO,
+  StudentAssignedSupervisorDetailsDTO,
   StudentPlacementDTO,
+  StudentPlacementRunSummaryDTO,
   StudentProfileRecord,
 } from '../types';
 import {
@@ -191,13 +194,68 @@ async function resolveAssignedMentor(
   };
 }
 
+function mapPrismaPlacementToRecord(row: {
+  id: string;
+  studentId: string;
+  companyId: string;
+  mentorId: string | null;
+  supervisorId: string | null;
+  academicYear: string;
+  startDate: Date;
+  endDate: Date;
+  status: PlacementStatus;
+  assignmentLetterUrl: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): PlacementRecord {
+  return {
+    id: row.id,
+    studentId: row.studentId,
+    companyId: row.companyId,
+    mentorId: row.mentorId,
+    supervisorId: row.supervisorId,
+    academicYear: row.academicYear,
+    startDate: row.startDate.toISOString(),
+    endDate: row.endDate.toISOString(),
+    status: row.status,
+    assignmentLetterUrl: row.assignmentLetterUrl,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function resolveEffectiveMentorId(
+  studentId: string,
+  placementMentorId: string | null
+): Promise<string | null> {
+  if (placementMentorId) {
+    return placementMentorId;
+  }
+
+  const activeAssignment = await prisma.studentMentorAssignment.findFirst({
+    where: {
+      studentId,
+      status: 'ACTIVE',
+    },
+    orderBy: { assignedAt: 'desc' },
+    select: { mentorId: true },
+  });
+
+  return activeAssignment?.mentorId ?? null;
+}
+
 async function mapPlacementToDTO(
   placement: PlacementRecord
 ): Promise<StudentPlacementDTO> {
+  const effectiveMentorId = await resolveEffectiveMentorId(
+    placement.studentId,
+    placement.mentorId
+  );
+
   const [company, supervisor, mentor] = await Promise.all([
     resolveCompanySummary(placement.companyId),
     resolveAssignedSupervisor(placement.supervisorId),
-    resolveAssignedMentor(placement.mentorId),
+    resolveAssignedMentor(effectiveMentorId),
   ]);
 
   return {
@@ -218,13 +276,10 @@ async function mapPlacementToDTO(
   };
 }
 
-function selectStudentFinalizedPlacement(
-  studentUserId: string
+function selectPreferredPlacementRecord(
+  records: PlacementRecord[]
 ): PlacementRecord | null {
-  const finalized = PLACEMENTS.filter(
-    (item) =>
-      item.studentId === studentUserId && item.status !== 'TERMINATED'
-  );
+  const finalized = records.filter((item) => item.status !== 'TERMINATED');
 
   if (finalized.length === 0) {
     return null;
@@ -245,19 +300,42 @@ function selectStudentFinalizedPlacement(
 export async function getMyPlacement(
   user: AuthenticatedUser
 ): Promise<StudentPlacementDTO | null> {
-  const placement = selectStudentFinalizedPlacement(user.id);
-  if (!placement) {
+  const dbPlacements = await prisma.placement.findMany({
+    where: {
+      studentId: user.id,
+      status: { not: 'TERMINATED' },
+    },
+  });
+
+  const dbPreferred = selectPreferredPlacementRecord(
+    dbPlacements.map(mapPrismaPlacementToRecord)
+  );
+  if (dbPreferred) {
+    return mapPlacementToDTO(dbPreferred);
+  }
+
+  const memoryFallback = selectPreferredPlacementRecord(
+    PLACEMENTS.filter((item) => item.studentId === user.id)
+  );
+  if (!memoryFallback) {
     return null;
   }
 
-  return mapPlacementToDTO(placement);
+  return mapPlacementToDTO(memoryFallback);
 }
 
 export async function getStudentPlacementById(
   user: AuthenticatedUser,
   placementId: string
 ): Promise<StudentPlacementDTO> {
-  const placement = PLACEMENTS.find((item) => item.id === placementId);
+  const dbPlacement = await prisma.placement.findUnique({
+    where: { id: placementId },
+  });
+
+  const placement = dbPlacement
+    ? mapPrismaPlacementToRecord(dbPlacement)
+    : PLACEMENTS.find((item) => item.id === placementId);
+
   if (!placement) {
     throw new AppError('Placement record not found.', 404, 'NOT_FOUND');
   }
@@ -304,5 +382,109 @@ export async function getAssignmentLetterForStudent(
     fileName: `SEIMS-Assignment-Letter-${safeStudentId}.pdf`,
     mimeType: 'application/pdf',
     content,
+  };
+}
+
+export async function getStudentAssignedMentorDetails(
+  user: AuthenticatedUser
+): Promise<StudentAssignedMentorDetailsDTO> {
+  const activeAssignment = await prisma.studentMentorAssignment.findFirst({
+    where: {
+      studentId: user.id,
+      status: 'ACTIVE',
+    },
+    orderBy: { assignedAt: 'desc' },
+    select: {
+      mentorId: true,
+      assignedAt: true,
+    },
+  });
+
+  if (activeAssignment) {
+    const mentor = await resolveAssignedMentor(activeAssignment.mentorId);
+    return {
+      mentor,
+      assignedAt: activeAssignment.assignedAt.toISOString(),
+      source: mentor ? 'MENTOR_ASSIGNMENT' : null,
+    };
+  }
+
+  const placement = await getMyPlacement(user);
+  if (placement?.mentor) {
+    return {
+      mentor: placement.mentor,
+      assignedAt: placement.updatedAt,
+      source: 'PLACEMENT',
+    };
+  }
+
+  return {
+    mentor: null,
+    assignedAt: null,
+    source: null,
+  };
+}
+
+export async function getStudentAssignedSupervisorDetails(
+  user: AuthenticatedUser
+): Promise<StudentAssignedSupervisorDetailsDTO> {
+  const placement = await getMyPlacement(user);
+  if (!placement) {
+    return {
+      supervisor: null,
+      company: null,
+      placementId: null,
+      placementStatus: null,
+    };
+  }
+
+  return {
+    supervisor: placement.supervisor,
+    company: placement.company,
+    placementId: placement.id,
+    placementStatus: placement.status,
+  };
+}
+
+export async function getStudentPlacementRunStatus(
+  user: AuthenticatedUser
+): Promise<StudentPlacementRunSummaryDTO | null> {
+  const latestApp = await prisma.internshipApplication.findFirst({
+    where: { studentId: user.id },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      capacity: {
+        select: { academicYear: true },
+      },
+    },
+  });
+
+  const targetAcademicYear = latestApp?.capacity.academicYear;
+
+  const matchingRun = targetAcademicYear
+    ? await prisma.placementRun.findFirst({
+        where: { academicYear: targetAcademicYear },
+        orderBy: { createdAt: 'desc' },
+      })
+    : null;
+
+  const run =
+    matchingRun ??
+    (await prisma.placementRun.findFirst({
+      orderBy: { createdAt: 'desc' },
+    }));
+
+  if (!run) {
+    return null;
+  }
+
+  return {
+    id: run.id,
+    academicYear: run.academicYear,
+    status: run.status,
+    reviewStatus: run.reviewStatus,
+    completedAt: run.completedAt ? run.completedAt.toISOString() : null,
+    finalizedAt: run.finalizedAt ? run.finalizedAt.toISOString() : null,
+    updatedAt: run.updatedAt.toISOString(),
   };
 }

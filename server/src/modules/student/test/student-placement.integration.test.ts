@@ -6,7 +6,14 @@ import app from '../../../app';
 import { prisma } from '../../../config/prisma';
 import { auth } from '../../../lib/auth';
 import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../../shared/constants/roles';
-import type { StudentPlacementDTO } from '../types';
+import type {
+  StudentAssignedMentorDetailsDTO,
+  StudentAssignedSupervisorDetailsDTO,
+  StudentDashboardSummaryDTO,
+  StudentDefenseScheduleDTO,
+  StudentPlacementDTO,
+  StudentPlacementRunSummaryDTO,
+} from '../types';
 import { resetStudentStoreForTests, seedStudentTestState } from '../services/student-store';
 
 let server: Server;
@@ -14,12 +21,14 @@ let baseUrl = '';
 
 const TEST_PASSWORD = 'PlacementTest@1234';
 const TEST_COMPANY_NAME = 'Placement Integration Tech PLC';
+const TEST_ROOM_NAME = 'Placement Integration Defense Room A';
 
 const EMAILS = {
   studentA: 'plc.test.student.a@dbu.edu.et',
   studentB: 'plc.test.student.b@dbu.edu.et',
   mentor: 'plc.test.mentor@dbu.edu.et',
   supervisor: 'plc.test.supervisor@example.com',
+  deptHead: 'plc.test.dh@dbu.edu.et',
 } as const;
 
 const IDS = {
@@ -27,6 +36,7 @@ const IDS = {
   studentB: '',
   mentor: '',
   supervisor: '',
+  deptHead: '',
   company: '',
 };
 
@@ -81,7 +91,7 @@ async function createProvisionedUser(input: {
 }
 
 async function loginInsider(email: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/portal-auth/insider/login`, {
+  const res = await fetch(`${baseUrl}/api/portal-auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: TEST_PASSWORD }),
@@ -91,6 +101,31 @@ async function loginInsider(email: string): Promise<string> {
 }
 
 async function cleanupTestRecords(): Promise<void> {
+  const users = await prisma.user.findMany({
+    where: { email: { in: Object.values(EMAILS) } },
+    select: { id: true },
+  });
+  const userIds = users.map((user) => user.id);
+
+  if (userIds.length > 0) {
+    await prisma.defenseSchedule.deleteMany({
+      where: { studentId: { in: userIds } },
+    });
+    await prisma.defenseRoom.deleteMany({
+      where: { name: TEST_ROOM_NAME },
+    });
+    await prisma.placement.deleteMany({
+      where: {
+        OR: [{ studentId: { in: userIds } }, { assignedById: { in: userIds } }],
+      },
+    });
+    await prisma.studentMentorAssignment.deleteMany({
+      where: {
+        OR: [{ studentId: { in: userIds } }, { mentorId: { in: userIds } }],
+      },
+    });
+  }
+
   await prisma.user.deleteMany({
     where: {
       email: { in: Object.values(EMAILS) },
@@ -173,6 +208,14 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
       portalType: PORTAL_TYPES.OUTSIDER,
     });
 
+    IDS.deptHead = await createProvisionedUser({
+      name: 'Dept Head Placement Test',
+      email: EMAILS.deptHead,
+      identifier: 'STAFF/DBU/SE/DH99',
+      role: ROLES.DEPARTMENT_HEAD,
+      portalType: PORTAL_TYPES.INSIDER,
+    });
+
     COOKIES.studentA = await loginInsider(EMAILS.studentA);
     COOKIES.studentB = await loginInsider(EMAILS.studentB);
     COOKIES.mentor = await loginInsider(EMAILS.mentor);
@@ -184,6 +227,7 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+    await prisma.$disconnect();
   });
 
   it('returns null on GET /api/student/placement and 404 on assignment letter when no placement exists (#232)', async () => {
@@ -356,5 +400,160 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
       { headers: { Cookie: COOKIES.studentA } }
     );
     assert.equal(notFoundRes.status, 404);
+  });
+
+  it('reads persisted PostgreSQL placement, active mentor assignment, company supervisor, defense schedule, and dashboard summary', async () => {
+    resetStudentStoreForTests();
+
+    await prisma.studentMentorAssignment.create({
+      data: {
+        studentId: IDS.studentA,
+        mentorId: IDS.mentor,
+        assignedById: IDS.deptHead,
+        status: 'ACTIVE',
+      },
+    });
+
+    const dbPlacement = await prisma.placement.create({
+      data: {
+        studentId: IDS.studentA,
+        companyId: IDS.company,
+        mentorId: null,
+        supervisorId: IDS.supervisor,
+        academicYear: '2026',
+        startDate: new Date('2026-11-01T00:00:00.000Z'),
+        endDate: new Date('2027-02-28T00:00:00.000Z'),
+        status: 'ACTIVE',
+        assignedById: IDS.deptHead,
+      },
+    });
+
+    const room = await prisma.defenseRoom.create({
+      data: {
+        name: TEST_ROOM_NAME,
+        buildingLocation: 'Block 402 - Room 12',
+        date: new Date('2027-03-10T00:00:00.000Z'),
+        sessionWindow: 'Morning Session',
+        createdById: IDS.deptHead,
+        panelMembers: {
+          create: [
+            {
+              userId: IDS.deptHead,
+              panelRole: 'CHAIR',
+            },
+          ],
+        },
+      },
+    });
+
+    await prisma.defenseSchedule.create({
+      data: {
+        roomId: room.id,
+        studentId: IDS.studentA,
+        projectTitle: 'Cloud Internship Final Defense',
+        scheduledStartTime: new Date('2027-03-10T09:00:00.000Z'),
+        scheduledEndTime: new Date('2027-03-10T09:45:00.000Z'),
+        status: 'SCHEDULED',
+      },
+    });
+
+    // 1. My Placement resolves DB placement, mentor from StudentMentorAssignment, and company supervisor
+    const placementRes = await fetch(`${baseUrl}/api/student/placement`, {
+      headers: { Cookie: COOKIES.studentA },
+    });
+    assert.equal(placementRes.status, 200);
+    const placementBody = (await placementRes.json()) as {
+      data: StudentPlacementDTO;
+    };
+    assert.equal(placementBody.data.id, dbPlacement.id);
+    assert.equal(placementBody.data.company.name, TEST_COMPANY_NAME);
+    assert.ok(placementBody.data.mentor);
+    assert.equal(placementBody.data.mentor.fullName, 'Dr Abebe Kebede');
+    assert.ok(placementBody.data.supervisor);
+    assert.equal(placementBody.data.supervisor.fullName, 'Sara Tadesse');
+
+    // 2. Schedule endpoint returns DefenseSchedule + Room + Panel for Student A and [] for Student B
+    const scheduleRes = await fetch(`${baseUrl}/api/student/schedule`, {
+      headers: { Cookie: COOKIES.studentA },
+    });
+    assert.equal(scheduleRes.status, 200);
+    const scheduleBody = (await scheduleRes.json()) as {
+      data: StudentDefenseScheduleDTO[];
+    };
+    assert.equal(scheduleBody.data.length, 1);
+    assert.equal(scheduleBody.data[0].projectTitle, 'Cloud Internship Final Defense');
+    assert.equal(scheduleBody.data[0].room.name, TEST_ROOM_NAME);
+    assert.equal(scheduleBody.data[0].room.buildingLocation, 'Block 402 - Room 12');
+    assert.equal(scheduleBody.data[0].panelMembers.length, 1);
+    assert.equal(scheduleBody.data[0].panelMembers[0].panelRole, 'CHAIR');
+
+    const otherScheduleRes = await fetch(`${baseUrl}/api/student/schedule`, {
+      headers: { Cookie: COOKIES.studentB },
+    });
+    assert.equal(otherScheduleRes.status, 200);
+    const otherScheduleBody = (await otherScheduleRes.json()) as {
+      data: StudentDefenseScheduleDTO[];
+    };
+    assert.equal(otherScheduleBody.data.length, 0);
+
+    // 3. Dashboard endpoint combines placement, mentor, supervisor, and defense schedules
+    const dashboardRes = await fetch(`${baseUrl}/api/student/dashboard`, {
+      headers: { Cookie: COOKIES.studentA },
+    });
+    assert.equal(dashboardRes.status, 200);
+    const dashboardBody = (await dashboardRes.json()) as {
+      data: StudentDashboardSummaryDTO;
+    };
+    assert.ok(dashboardBody.data.placement);
+    assert.equal(dashboardBody.data.placement.id, dbPlacement.id);
+    assert.equal(dashboardBody.data.defenseSchedules.length, 1);
+    assert.equal(
+      dashboardBody.data.defenseSchedules[0].projectTitle,
+      'Cloud Internship Final Defense'
+    );
+
+    // 4. Separate tab endpoints: Mentor (even without Placement for Student B), Supervisor, and Run Status
+    await prisma.studentMentorAssignment.create({
+      data: {
+        studentId: IDS.studentB,
+        mentorId: IDS.mentor,
+        assignedById: IDS.deptHead,
+        status: 'ACTIVE',
+      },
+    });
+    const mentorTabBRes = await fetch(`${baseUrl}/api/student/placement/mentor`, {
+      headers: { Cookie: COOKIES.studentB },
+    });
+    assert.equal(mentorTabBRes.status, 200);
+    const mentorTabBBody = (await mentorTabBRes.json()) as {
+      data: StudentAssignedMentorDetailsDTO;
+    };
+    assert.ok(mentorTabBBody.data.mentor);
+    assert.equal(mentorTabBBody.data.mentor.fullName, 'Dr Abebe Kebede');
+    assert.equal(mentorTabBBody.data.source, 'MENTOR_ASSIGNMENT');
+
+    const supervisorTabARes = await fetch(
+      `${baseUrl}/api/student/placement/supervisor`,
+      { headers: { Cookie: COOKIES.studentA } }
+    );
+    assert.equal(supervisorTabARes.status, 200);
+    const supervisorTabABody = (await supervisorTabARes.json()) as {
+      data: StudentAssignedSupervisorDetailsDTO;
+    };
+    assert.ok(supervisorTabABody.data.supervisor);
+    assert.equal(supervisorTabABody.data.supervisor.fullName, 'Sara Tadesse');
+    assert.equal(supervisorTabABody.data.company?.name, TEST_COMPANY_NAME);
+
+    const runStatusRes = await fetch(
+      `${baseUrl}/api/student/placement/run-status`,
+      { headers: { Cookie: COOKIES.studentA } }
+    );
+    assert.equal(runStatusRes.status, 200);
+    const runStatusBody = (await runStatusRes.json()) as {
+      data: StudentPlacementRunSummaryDTO | null;
+    };
+    assert.ok(
+      runStatusBody.data === null || typeof runStatusBody.data.id === 'string'
+    );
   });
 });
