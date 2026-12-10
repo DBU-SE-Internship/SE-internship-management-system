@@ -20,21 +20,21 @@ export function StudentReportsView() {
     context,
     reports,
     feedbackSummary,
-    typeFilter,
-    statusFilter,
     isLoading,
     isSubmitting,
     errorMessage,
-    setTypeFilter,
-    setStatusFilter,
     uploadReportFile,
     submitReport,
+    updateReport,
     resubmitReport,
     exportWeeklyTemplatePdf,
     refresh,
   } = useStudentReports();
 
   const [activeTab, setActiveTab] = useState<ReportsTab>('submit');
+  const [editingReport, setEditingReport] = useState<StudentReportItem | null>(
+    null
+  );
   const [revisingReport, setRevisingReport] =
     useState<StudentReportItem | null>(null);
 
@@ -129,10 +129,7 @@ export function StudentReportsView() {
         {!isLoading && !errorMessage && activeTab === 'history' && (
           <ReportHistoryPanel
             reports={reports}
-            typeFilter={typeFilter}
-            statusFilter={statusFilter}
-            onTypeFilterChange={setTypeFilter}
-            onStatusFilterChange={setStatusFilter}
+            onSelectForEdit={setEditingReport}
             onSelectForRevision={setRevisingReport}
             onSwitchToSubmit={() => setActiveTab('submit')}
           />
@@ -142,8 +139,22 @@ export function StudentReportsView() {
           <FeedbackOverviewPanel summary={feedbackSummary} />
         )}
 
+        {editingReport && (
+          <ReportResubmitModal
+            mode="edit"
+            report={editingReport}
+            isSubmitting={isSubmitting}
+            onClose={() => setEditingReport(null)}
+            onUploadFile={uploadReportFile}
+            onUpdate={async (reportId, payload) => {
+              await updateReport(reportId, payload);
+            }}
+          />
+        )}
+
         {revisingReport && (
           <ReportResubmitModal
+            mode="resubmit"
             report={revisingReport}
             isSubmitting={isSubmitting}
             onClose={() => setRevisingReport(null)}
