@@ -71,11 +71,14 @@ export function StudentNotificationsView() {
     isLoading,
     mutatingId,
     isMarkingAll,
+    isClearingAll,
     errorMessage,
     updateTypeFilter,
     toggleUnreadOnly,
     markAsRead,
     markAllAsRead,
+    clearNotification,
+    clearAllNotifications,
     refresh,
   } = useStudentNotifications();
 
@@ -105,11 +108,21 @@ export function StudentNotificationsView() {
             <Button
               type="button"
               size="sm"
-              disabled={unreadCount === 0 || isMarkingAll}
+              disabled={unreadCount === 0 || isMarkingAll || isClearingAll}
               isLoading={isMarkingAll}
               onClick={() => void markAllAsRead()}
             >
               Mark All as Read
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={totalCount === 0 || isClearingAll || isMarkingAll}
+              isLoading={isClearingAll}
+              onClick={() => void clearAllNotifications()}
+            >
+              Clear All
             </Button>
           </div>
         </div>
@@ -261,12 +274,23 @@ export function StudentNotificationsView() {
                           type="button"
                           size="sm"
                           variant="ghost"
+                          disabled={isMutating || isClearingAll}
                           isLoading={isMutating}
                           onClick={() => void markAsRead(item.id)}
                         >
                           Mark as Read
                         </Button>
                       )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={isMutating || isClearingAll}
+                        isLoading={isMutating}
+                        onClick={() => void clearNotification(item.id)}
+                      >
+                        Clear
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
