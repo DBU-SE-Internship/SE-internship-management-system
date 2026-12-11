@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { summarizeDepartmentHeadAttendance } from '../services/attendance-management.service';
 import {
+  attendanceMonthlyRosterQuerySchema,
   attendanceManagementListQuerySchema,
   studentAttendanceSummaryQuerySchema,
 } from '../validations/attendance-management.validation';
@@ -39,6 +40,22 @@ describe('Department Head attendance validation', () => {
         from: '2026-10-02',
         to: '2026-10-01',
       })
+    );
+  });
+
+  it('accepts a calendar month and rejects invalid month values', () => {
+    assert.deepEqual(
+      attendanceMonthlyRosterQuerySchema.parse({
+        month: '2026-12',
+        search: '  DBU1601  ',
+      }),
+      { month: '2026-12', search: 'DBU1601' }
+    );
+    assert.throws(() =>
+      attendanceMonthlyRosterQuerySchema.parse({ month: '2026-13' })
+    );
+    assert.throws(() =>
+      attendanceMonthlyRosterQuerySchema.parse({ month: '2026-00' })
     );
   });
 });

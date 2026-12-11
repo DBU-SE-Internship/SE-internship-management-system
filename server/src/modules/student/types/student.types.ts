@@ -247,6 +247,11 @@ export interface StudentEligibilityDTO {
   isEligible: boolean;
   accountStatus: string;
   hasActivePlacement: boolean;
+  applicationCycle: {
+    isOpen: boolean;
+    batchEligible: boolean;
+    canAccessOpportunities: boolean;
+  };
   canApply: boolean;
   reasons: string[];
 }

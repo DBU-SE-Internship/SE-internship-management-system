@@ -3,10 +3,12 @@ import { ApiResponse } from '../../../shared/utils/apiResponse';
 import {
   getDepartmentHeadAttendanceRecord,
   getDepartmentHeadAttendanceReportSummary,
+  getDepartmentHeadMonthlyAttendanceRoster,
   getDepartmentHeadStudentAttendanceSummary,
   listDepartmentHeadAttendance,
 } from '../services/attendance-management.service';
 import {
+  attendanceMonthlyRosterQuerySchema,
   attendanceIdParamsSchema,
   attendanceManagementFilterQuerySchema,
   attendanceManagementListQuerySchema,
@@ -69,6 +71,20 @@ export async function getDepartmentHeadAttendanceReportSummaryHandler(
     const query = attendanceManagementFilterQuerySchema.parse(req.query);
     const summary = await getDepartmentHeadAttendanceReportSummary(query);
     ApiResponse.success(res, summary);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDepartmentHeadMonthlyAttendanceRosterHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = attendanceMonthlyRosterQuerySchema.parse(req.query);
+    const roster = await getDepartmentHeadMonthlyAttendanceRoster(query);
+    ApiResponse.success(res, roster);
   } catch (error) {
     next(error);
   }

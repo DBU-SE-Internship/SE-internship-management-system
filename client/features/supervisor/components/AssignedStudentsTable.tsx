@@ -47,7 +47,7 @@ const STATUS_OPTIONS = [
   { value: 'ACTIVE', label: 'Active' },
   { value: 'ASSIGNED', label: 'Assigned' },
   { value: 'COMPLETED', label: 'Completed' },
-  { value: 'TERMINATED', label: 'Terminated' },
+  { value: 'TERMINATED', label: 'Unallocated' },
 ];
 
 export function AssignedStudentsTable({

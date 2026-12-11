@@ -16,6 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/department-head/mentors':    'Mentors',
   '/department-head/companies':  'Companies',
   '/department-head/placements': 'Placements',
+  '/department-head/application-cycle': 'Application Cycle',
   '/department-head/defense':    'Defense Management',
   '/department-head/attendance': 'Attendance',
   '/department-head/appeals':    'Appeals',

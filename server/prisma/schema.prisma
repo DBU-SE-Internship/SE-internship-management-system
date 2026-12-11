@@ -877,6 +877,16 @@ model InternshipApplication {
   @@map("internship_applications")
 }
 
+model InternshipApplicationCycleSetting {
+  id              String   @id @default("global")
+  isOpen          Boolean  @default(false)
+  eligibleBatches String[] @default([])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("internship_application_cycle_settings")
+}
+
 model PlacementRun {
   id                 String                   @id @default(cuid())
   academicYear       String

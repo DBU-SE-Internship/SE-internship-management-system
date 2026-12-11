@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
+import { PORTAL_TYPES, ROLES } from '../../../shared/constants/roles';
+import { GLOBAL_APPLICATION_CYCLE_SETTING_ID } from '../../../shared/utils/internship-application-cycle';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
   PlacementMatchingApplicationInput,
@@ -137,9 +139,31 @@ export async function loadPlacementMatchingInput(
       throw new AppError('Placement run not found.', 404, 'NOT_FOUND');
     }
 
+    const cycleSetting =
+      await client.internshipApplicationCycleSetting.findUnique({
+        where: { id: GLOBAL_APPLICATION_CYCLE_SETTING_ID },
+        select: { eligibleBatches: true },
+      });
+    const eligibleBatches = cycleSetting?.eligibleBatches ?? [];
+
     const [applications, capacities, placements] = await Promise.all([
       client.internshipApplication.findMany({
-        where: { capacity: { is: { academicYear: run.academicYear } } },
+        where: {
+          capacity: { is: { academicYear: run.academicYear } },
+          student: {
+            is: {
+              role: ROLES.STUDENT,
+              portalType: PORTAL_TYPES.INSIDER,
+              status: 'ACTIVE',
+              studentProfile: {
+                is: {
+                  enrollmentStatus: 'ACTIVE',
+                  batch: { in: eligibleBatches },
+                },
+              },
+            },
+          },
+        },
         include: matchingApplicationInclude,
         orderBy: [
           { studentId: 'asc' },
@@ -175,6 +199,48 @@ export async function loadPlacementMatchingInput(
         },
       }),
     ]);
+    const activePlacements = await client.placement.findMany({
+      where: { status: { in: ['ASSIGNED', 'ACTIVE'] } },
+      select: { studentId: true },
+    });
+    const eligibleStudentProfiles = await client.studentProfile.findMany({
+      where: {
+        enrollmentStatus: 'ACTIVE',
+        batch: { in: eligibleBatches },
+        user: {
+          is: {
+            role: ROLES.STUDENT,
+            portalType: PORTAL_TYPES.INSIDER,
+            status: 'ACTIVE',
+          },
+        },
+      },
+      select: {
+        studentId: true,
+        firstName: true,
+        middleName: true,
+        lastName: true,
+        gender: true,
+        enrollmentStatus: true,
+        cgpa: true,
+        department: true,
+        program: true,
+        batch: true,
+        updatedAt: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            identifier: true,
+            updatedAt: true,
+            role: true,
+            portalType: true,
+            status: true,
+          },
+        },
+      },
+    });
 
     const opportunities: PlacementMatchingOpportunityInput[] = capacities.map(
       (capacity) => ({
@@ -215,9 +281,10 @@ export async function loadPlacementMatchingInput(
       quotaOpportunitiesByCompany.set(capacity.companyId, capacityIds);
     }
 
-    const existingPlacementStudentIds = new Set(
-      placements.map((placement) => placement.studentId)
-    );
+    const existingPlacementStudentIds = new Set([
+      ...placements.map((placement) => placement.studentId),
+      ...activePlacements.map((placement) => placement.studentId),
+    ]);
     for (const placement of placements) {
       if (!placement.applicationId) {
         const potentiallyAffectedCapacities =
@@ -283,6 +350,7 @@ export async function loadPlacementMatchingInput(
 
     const matchingApplications: PlacementMatchingApplicationInput[] =
       applications.map((application) => ({
+        candidateId: application.id,
         applicationId: application.id,
         student: mapStudent(application.student),
         capacityId: application.capacityId,
@@ -294,11 +362,64 @@ export async function loadPlacementMatchingInput(
         createdAt: application.createdAt.toISOString(),
         updatedAt: application.updatedAt.toISOString(),
       }));
+    const studentsWithApplications = new Set(
+      applications.map((application) => application.studentId)
+    );
+    const generatedAt = new Date();
+    const availableOpportunities = opportunities.filter(
+      (opportunity) =>
+        opportunity.status === 'APPROVED' &&
+        opportunity.companyStatus === 'ACTIVE' &&
+        opportunity.remainingSlots > 0 &&
+        Date.parse(opportunity.applicationDeadline) >= generatedAt.getTime()
+    );
+    const nonApplicantApplications: PlacementMatchingApplicationInput[] = [];
+    for (const profile of eligibleStudentProfiles) {
+      if (studentsWithApplications.has(profile.user.id)) continue;
+      const student: PlacementMatchingStudentInput = {
+        userId: profile.user.id,
+        userUpdatedAt: profile.user.updatedAt.toISOString(),
+        studentId: profile.studentId,
+        fullName: [profile.firstName, profile.middleName, profile.lastName]
+          .filter((name): name is string => Boolean(name))
+          .join(' '),
+        email: profile.user.email,
+        role: profile.user.role,
+        portalType: profile.user.portalType,
+        accountStatus: profile.user.status,
+        profileAvailable: true,
+        profileUpdatedAt: profile.updatedAt.toISOString(),
+        gender: profile.gender,
+        enrollmentStatus: profile.enrollmentStatus,
+        cgpa: profile.cgpa,
+        department: profile.department,
+        program: profile.program,
+        batch: profile.batch,
+      };
+      const candidateOpportunities =
+        availableOpportunities.length > 0 ? availableOpportunities : [null];
+      for (const opportunity of candidateOpportunities) {
+        const capacityId = opportunity?.capacityId ?? '';
+        nonApplicantApplications.push({
+          candidateId: `non-applicant:${profile.user.id}:${capacityId || 'none'}`,
+          applicationId: null,
+          student,
+          capacityId,
+          preferenceRank: 5,
+          preferredPosition: null,
+          preferredLocation: '',
+          skills: [],
+          status: 'NOT_SUBMITTED',
+          createdAt: profile.updatedAt.toISOString(),
+          updatedAt: profile.updatedAt.toISOString(),
+        });
+      }
+    }
 
     return {
       academicYear: run.academicYear,
-      generatedAt: new Date().toISOString(),
-      applications: matchingApplications,
+      generatedAt: generatedAt.toISOString(),
+      applications: [...matchingApplications, ...nonApplicantApplications],
       opportunities,
       existingPlacementStudentIds,
     };

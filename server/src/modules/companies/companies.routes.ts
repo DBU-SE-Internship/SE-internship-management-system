@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { PORTAL_TYPES, ROLES } from '../../shared/constants/roles';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
+import { assertStudentCanAccessApplicationCycle } from '../../shared/utils/internship-application-cycle';
 import {
   createCapacityHandler,
   deleteMyCapacityDraftHandler,
@@ -142,6 +143,20 @@ import {
 } from './assignments.validation';
 
 const router = Router();
+
+const requireApplicationCycleAccessForStudent: RequestHandler = (
+  req,
+  _res,
+  next
+) => {
+  if (req.user?.role !== ROLES.STUDENT) {
+    next();
+    return;
+  }
+  void assertStudentCanAccessApplicationCycle(req.user.id)
+    .then(() => next())
+    .catch(next);
+};
 
 // ---------------------------------------------------------------------------
 // Company Representative Self-Service Endpoints (OUTSIDER Portal)
@@ -716,6 +731,7 @@ router.get(
   authenticateSession,
   requirePortal(PORTAL_TYPES.INSIDER),
   requireRole([ROLES.STUDENT, ROLES.DEPARTMENT_HEAD, ROLES.MENTOR]),
+  requireApplicationCycleAccessForStudent,
   validate({ query: listApprovedCapacitiesQuerySchema }),
   listApprovedCapacitiesHandler
 );
@@ -725,6 +741,7 @@ router.get(
   authenticateSession,
   requirePortal(PORTAL_TYPES.INSIDER),
   requireRole([ROLES.STUDENT, ROLES.DEPARTMENT_HEAD, ROLES.MENTOR]),
+  requireApplicationCycleAccessForStudent,
   validate({ params: capacityIdParamsSchema }),
   getApprovedCapacityCriteriaHandler
 );

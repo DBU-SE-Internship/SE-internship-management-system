@@ -75,6 +75,7 @@ function application(
   overrides: Partial<PlacementMatchingApplicationInput> = {}
 ): PlacementMatchingApplicationInput {
   return {
+    candidateId: applicationId,
     applicationId,
     student: studentInput,
     capacityId,
@@ -262,11 +263,19 @@ describe('placement matching engine', () => {
     );
   });
 
-  it('holds missing skills, location, and gender-quota evidence for manual review', () => {
+  it('scores missing skills and location as zero while requiring review for missing GPA and quota evidence', () => {
     const missingSkills = generatePlacementMatching(
       matchingInput(
-        [application('application-skills', student('student-skills'), 'capacity-skills')],
-        [opportunity('capacity-skills', { requiredSkills: [] })]
+        [
+          application(
+            'application-skills',
+            student('student-skills'),
+            'capacity-skills',
+            1,
+            { skills: [] }
+          ),
+        ],
+        [opportunity('capacity-skills')]
       )
     );
     const missingLocation = generatePlacementMatching(
@@ -323,11 +332,99 @@ describe('placement matching engine', () => {
         ]
       )
     );
+    const missingGpa = generatePlacementMatching(
+      matchingInput(
+        [
+          application(
+            'application-gpa',
+            student('student-gpa', 'FEMALE', null),
+            'capacity-gpa'
+          ),
+        ],
+        [opportunity('capacity-gpa')]
+      )
+    );
 
-    assert.equal(resultFor(missingSkills, 'application-skills').allocation.status, 'MANUAL_REVIEW');
-    assert.equal(resultFor(missingLocation, 'application-location').allocation.status, 'MANUAL_REVIEW');
+    assert.equal(resultFor(missingSkills, 'application-skills').score.skillMatchScore, 0);
+    assert.equal(resultFor(missingSkills, 'application-skills').allocation.status, 'ALLOCATED');
+    assert.equal(resultFor(missingLocation, 'application-location').score.locationMatchScore, 0);
+    assert.equal(resultFor(missingLocation, 'application-location').allocation.status, 'ALLOCATED');
     assert.equal(resultFor(missingGender, 'application-gender').allocation.status, 'MANUAL_REVIEW');
     assert.equal(resultFor(unknownQuotaUsage, 'application-quota').allocation.status, 'MANUAL_REVIEW');
+    assert.equal(resultFor(missingGpa, 'application-gpa').score.finalScore, null);
+    assert.equal(resultFor(missingGpa, 'application-gpa').allocation.status, 'MANUAL_REVIEW');
+  });
+
+  it('includes a non-applicant once and allocates through any available opportunity at zero score', () => {
+    const result = generatePlacementMatching(
+      matchingInput(
+        [
+          application(
+            'non-applicant-student-capacity-a',
+            student('non-applicant-student'),
+            'capacity-a',
+            5,
+            {
+              candidateId: 'non-applicant:student:capacity-a',
+              applicationId: null,
+              preferredLocation: '',
+              skills: [],
+              status: 'NOT_SUBMITTED',
+            }
+          ),
+          application(
+            'non-applicant-student-capacity-b',
+            student('non-applicant-student'),
+            'capacity-b',
+            5,
+            {
+              candidateId: 'non-applicant:student:capacity-b',
+              applicationId: null,
+              preferredLocation: '',
+              skills: [],
+              status: 'NOT_SUBMITTED',
+            }
+          ),
+        ],
+        [opportunity('capacity-a'), opportunity('capacity-b')]
+      )
+    );
+
+    assert.equal(result.applications.length, 1);
+    assert.equal(result.applications[0].applicationId, null);
+    assert.equal(result.applications[0].score.finalScore, 0);
+    assert.equal(result.applications[0].allocation.status, 'ALLOCATED');
+    assert.equal(result.summary.applicationCount, 0);
+    assert.equal(result.summary.studentsWithoutApplications, 1);
+    assert.equal(result.summary.totalStudentsProcessed, 1);
+  });
+
+  it('sends a non-applicant with missing GPA to manual review', () => {
+    const result = generatePlacementMatching(
+      matchingInput(
+        [
+          application(
+            'non-applicant-missing-gpa',
+            student('non-applicant-missing-gpa', 'FEMALE', null),
+            'capacity-no-applicant',
+            5,
+            {
+              candidateId: 'non-applicant:missing-gpa',
+              applicationId: null,
+              preferredLocation: '',
+              skills: [],
+              status: 'NOT_SUBMITTED',
+            }
+          ),
+        ],
+        [opportunity('capacity-no-applicant')]
+      )
+    );
+
+    assert.equal(result.applications.length, 1);
+    assert.equal(result.applications[0].score.finalScore, null);
+    assert.equal(result.applications[0].allocation.status, 'MANUAL_REVIEW');
+    assert.equal(result.summary.manualReviewStudentCount, 1);
   });
 
   it('does not allocate when a student already has a placement or the opportunity is full', () => {
@@ -350,24 +447,48 @@ describe('placement matching engine', () => {
     assert.equal(resultFor(fullCapacity, 'application-full').allocation.selected, false);
   });
 
+  it('allocates a previously placed student again when no current placement blocks eligibility', () => {
+    const result = generatePlacementMatching(
+      matchingInput(
+        [
+          application(
+            'application-terminated-history',
+            student('student-terminated-history'),
+            'capacity-terminated-history'
+          ),
+        ],
+        [opportunity('capacity-terminated-history')]
+      )
+    );
+
+    assert.equal(
+      resultFor(result, 'application-terminated-history').eligibility.status,
+      'ELIGIBLE'
+    );
+    assert.equal(
+      resultFor(result, 'application-terminated-history').allocation.status,
+      'ALLOCATED'
+    );
+  });
+
   it('holds lower preferences when a higher preference needs manual review', () => {
     const result = generatePlacementMatching(
       matchingInput(
         [
           application(
             'application-first-review',
-            student('student-review'),
+            student('student-review', 'FEMALE', null),
             'capacity-review'
           ),
           application(
             'application-second-choice',
-            student('student-review'),
+            student('student-review', 'FEMALE', null),
             'capacity-available',
             2
           ),
         ],
         [
-          opportunity('capacity-review', { requiredSkills: [] }),
+          opportunity('capacity-review'),
           opportunity('capacity-available'),
         ]
       )

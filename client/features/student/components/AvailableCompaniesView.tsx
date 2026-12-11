@@ -30,6 +30,7 @@ export function AvailableCompaniesView() {
     filters,
     filterOptions,
     eligibility,
+    eligibilityError,
     applications,
     totalApplicationsCount,
     usedPriorities,
@@ -52,6 +53,9 @@ export function AvailableCompaniesView() {
   const [selectedCompany, setSelectedCompany] =
     useState<AvailableCompanyCapacityItem | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const canBrowseOpportunities =
+    eligibility?.applicationCycle.canAccessOpportunities === true;
+  const visibleTab = canBrowseOpportunities ? activeTab : 'applications';
 
   const handleApplicationSubmit = async (payload: SubmitApplicationPayload) => {
     const created = await submitApplication(payload);
@@ -78,16 +82,18 @@ export function AvailableCompaniesView() {
         </div>
 
         <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-1">
+          {canBrowseOpportunities && (
+            <Button
+              size="sm"
+              variant={activeTab === 'browse' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('browse')}
+            >
+              Browse Companies
+            </Button>
+          )}
           <Button
             size="sm"
-            variant={activeTab === 'browse' ? 'primary' : 'ghost'}
-            onClick={() => setActiveTab('browse')}
-          >
-            Browse Companies
-          </Button>
-          <Button
-            size="sm"
-            variant={activeTab === 'applications' ? 'primary' : 'ghost'}
+            variant={visibleTab === 'applications' ? 'primary' : 'ghost'}
             onClick={() => {
               if (eligibility?.hasActivePlacement) {
                 router.push('/student/placement#submitted-applications');
@@ -105,6 +111,18 @@ export function AvailableCompaniesView() {
           </Button>
         </div>
       </div>
+
+      {eligibilityError && (
+        <EmptyState
+          title="Opportunity access could not be checked"
+          description={eligibilityError}
+          action={
+            <Button variant="outline" onClick={refresh}>
+              Retry
+            </Button>
+          }
+        />
+      )}
 
       {eligibility && !eligibility.hasActivePlacement && (
         <EligibilityBanner eligibility={eligibility} />
@@ -126,7 +144,7 @@ export function AvailableCompaniesView() {
         </div>
       )}
 
-      {activeTab === 'applications' ? (
+      {visibleTab === 'applications' ? (
         eligibility?.hasActivePlacement ? (
           <SubmittedApplicationsTable
             applications={applications}
@@ -242,7 +260,7 @@ export function AvailableCompaniesView() {
         </>
       )}
 
-      {selectedCompany && eligibility && (
+      {selectedCompany && eligibility && canBrowseOpportunities && (
         <ApplicationSubmitModal
           company={selectedCompany}
           eligibility={eligibility}

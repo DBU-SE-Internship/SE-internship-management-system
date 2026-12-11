@@ -13,6 +13,10 @@ let unverifiedRepCookie = '';
 let repACookie = '';
 let repBCookie = '';
 let studentCookie = '';
+let previousApplicationCycle: {
+  isOpen: boolean;
+  eligibleBatches: string[];
+} | null = null;
 
 const UNVERIFIED_COMP = 'Criteria Unverified PLC';
 const UNVERIFIED_TIN = 'CRIT-TIN-UNV-389';
@@ -143,6 +147,11 @@ async function provisionActivateAndComplete(
 
 describe('Student Selection Criteria Management (#376–#385, #389)', () => {
   before(async () => {
+    previousApplicationCycle =
+      await prisma.internshipApplicationCycleSetting.findUnique({
+        where: { id: 'global' },
+        select: { isOpen: true, eligibleBatches: true },
+      });
     await cleanup();
 
     await new Promise<void>((resolve) => {
@@ -209,6 +218,18 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
       }),
     });
     assert.equal(studRegRes.status, 201);
+    await prisma.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: true,
+        eligibleBatches: ['2023'],
+      },
+      update: {
+        isOpen: true,
+        eligibleBatches: ['2023'],
+      },
+    });
 
     const studLoginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
@@ -250,6 +271,17 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
 
   after(async () => {
     await cleanup();
+    if (previousApplicationCycle) {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: { id: 'global', ...previousApplicationCycle },
+        update: previousApplicationCycle,
+      });
+    } else {
+      await prisma.internshipApplicationCycleSetting.deleteMany({
+        where: { id: 'global' },
+      });
+    }
     await prisma.$disconnect();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));

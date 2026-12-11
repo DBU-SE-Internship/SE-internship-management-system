@@ -3,7 +3,8 @@ export type MatchingApplicationStatus =
   | 'PENDING'
   | 'APPROVED'
   | 'REJECTED'
-  | 'WITHDRAWN';
+  | 'WITHDRAWN'
+  | 'NOT_SUBMITTED';
 
 export interface PlacementMatchingStudentInput {
   userId: string;
@@ -51,7 +52,8 @@ export interface PlacementMatchingOpportunityInput {
 }
 
 export interface PlacementMatchingApplicationInput {
-  applicationId: string;
+  candidateId: string;
+  applicationId: string | null;
   student: PlacementMatchingStudentInput;
   capacityId: string;
   preferenceRank: number;
@@ -79,7 +81,7 @@ export interface PlacementMatchingConfiguration {
     location: number;
   };
   locationPolicy: 'NORMALIZED_EXACT_MATCH';
-  missingSkillsPolicy: 'MANUAL_REVIEW';
+  missingSkillsPolicy: 'ZERO_SCORE';
 }
 
 export const DEFAULT_PLACEMENT_MATCHING_CONFIGURATION: PlacementMatchingConfiguration =
@@ -91,7 +93,7 @@ export const DEFAULT_PLACEMENT_MATCHING_CONFIGURATION: PlacementMatchingConfigur
       location: 0.25,
     },
     locationPolicy: 'NORMALIZED_EXACT_MATCH',
-    missingSkillsPolicy: 'MANUAL_REVIEW',
+    missingSkillsPolicy: 'ZERO_SCORE',
   };
 
 export type PlacementEligibilityStatus =
@@ -114,7 +116,8 @@ export interface PlacementMatchingScore {
 }
 
 export interface PlacementMatchingApplicationResult {
-  applicationId: string;
+  candidateId: string;
+  applicationId: string | null;
   student: PlacementMatchingStudentInput;
   opportunity: {
     capacityId: string;
@@ -136,7 +139,7 @@ export interface PlacementMatchingApplicationResult {
   skills: string[];
   applicationStatus: MatchingApplicationStatus;
   sourceSnapshot: {
-    applicationUpdatedAt: string;
+    applicationUpdatedAt: string | null;
     studentUserUpdatedAt: string;
     studentProfileUpdatedAt: string | null;
     capacityUpdatedAt: string;
@@ -202,6 +205,11 @@ export interface PlacementMatchingRunResult {
     manualReviewApplicationCount: number;
     allocatedStudentCount: number;
     unallocatedEligibleStudentCount: number;
+    totalStudentsProcessed: number;
+    studentsWithApplications: number;
+    studentsWithoutApplications: number;
+    manualReviewStudentCount: number;
+    unallocatedStudentCount: number;
   };
   opportunities: PlacementMatchingOpportunityResult[];
   applications: PlacementMatchingApplicationResult[];

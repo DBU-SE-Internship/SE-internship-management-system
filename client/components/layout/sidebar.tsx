@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
 import { signOut } from '@/lib/auth-client';
+import { apiClient } from '@/lib/api-client';
 
 // ─── Inline SVG icon helper ───────────────────────────────────────────────────
 
@@ -151,11 +152,13 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Students',             href: '/department-head/students',   icon: Icons.users },
     { label: 'Mentors',              href: '/department-head/mentors',    icon: Icons.users },
     { label: 'Companies',            href: '/department-head/companies',  icon: Icons.building },
-    { label: 'Placements',           href: '/department-head/placements', icon: Icons.clipboard },
+    { label: 'Placements', href: '/department-head/placements', icon: Icons.clipboard },
+    { label: 'Application Cycle',    href: '/department-head/application-cycle', icon: Icons.chart },
     { label: 'Defense',              href: '/department-head/defense',    icon: Icons.shield },
     { label: 'Attendance',           href: '/department-head/attendance', icon: Icons.calendar },
     { label: 'Appeals',              href: '/department-head/appeals',    icon: Icons.alert },
     { label: 'Reports',              href: '/department-head/reports',    icon: Icons.chart },
+    { label: 'Notifications',            href: '/department-head/notifications',            icon: Icons.bell },
   ],
  STUDENT: [
     { label: 'Dashboard',     href: '/student',               icon: Icons.home },
@@ -246,7 +249,39 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const baseItems = NAV_ITEMS[role] ?? [];
-  const items =
+  const [studentOpportunityAccess, setStudentOpportunityAccess] = useState<{
+    role: Role;
+    allowed: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (role !== 'STUDENT') return;
+
+    void apiClient<{
+      applicationCycle: { canAccessOpportunities: boolean };
+    }>('/student/eligibility')
+      .then((response) => {
+        if (active) {
+          setStudentOpportunityAccess({
+            role,
+            allowed: response.data.applicationCycle.canAccessOpportunities,
+          });
+        }
+      })
+      .catch(() => {
+        if (active) setStudentOpportunityAccess({ role, allowed: false });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [role]);
+  const canBrowseInternshipOpportunities =
+    studentOpportunityAccess?.role === role &&
+    studentOpportunityAccess.allowed;
+
+  const roleItems =
     role === 'MENTOR' && hasDefenseAccess
       ? [
           ...baseItems,
@@ -257,6 +292,10 @@ export function Sidebar({
           },
         ]
       : baseItems;
+  const items =
+    role === 'STUDENT' && !canBrowseInternshipOpportunities
+      ? roleItems.filter((item) => item.href !== '/student/companies')
+      : roleItems;
   const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {

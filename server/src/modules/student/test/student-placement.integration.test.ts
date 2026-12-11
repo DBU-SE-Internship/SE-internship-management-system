@@ -18,6 +18,10 @@ import { resetStudentStoreForTests, seedStudentTestState } from '../services/stu
 
 let server: Server;
 let baseUrl = '';
+let previousApplicationCycle: {
+  isOpen: boolean;
+  eligibleBatches: string[];
+} | null = null;
 
 const TEST_PASSWORD = 'PlacementTest@1234';
 const TEST_COMPANY_NAME = 'Placement Integration Tech PLC';
@@ -160,6 +164,11 @@ async function cleanupTestRecords(): Promise<void> {
 describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
   before(async () => {
     resetStudentStoreForTests();
+    previousApplicationCycle =
+      await prisma.internshipApplicationCycleSetting.findUnique({
+        where: { id: 'global' },
+        select: { isOpen: true, eligibleBatches: true },
+      });
     await cleanupTestRecords();
 
     server = app.listen(0);
@@ -199,6 +208,43 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
       identifier: 'DBU-PLC-902',
       role: ROLES.STUDENT,
       portalType: PORTAL_TYPES.INSIDER,
+    });
+
+    await prisma.studentProfile.createMany({
+      data: [
+        {
+          userId: IDS.studentA,
+          studentId: 'DBU-PLC-901',
+          firstName: 'Placement',
+          lastName: 'Student A',
+          department: 'SE',
+          program: 'REGULAR',
+          batch: '2015',
+          enrollmentStatus: 'ACTIVE',
+        },
+        {
+          userId: IDS.studentB,
+          studentId: 'DBU-PLC-902',
+          firstName: 'Placement',
+          lastName: 'Student B',
+          department: 'SE',
+          program: 'REGULAR',
+          batch: '2015',
+          enrollmentStatus: 'ACTIVE',
+        },
+      ],
+    });
+    await prisma.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: true,
+        eligibleBatches: ['2015'],
+      },
+      update: {
+        isOpen: true,
+        eligibleBatches: ['2015'],
+      },
     });
 
     IDS.mentor = await createProvisionedUser({
@@ -246,6 +292,20 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
   after(async () => {
     resetStudentStoreForTests();
     await cleanupTestRecords();
+    if (previousApplicationCycle) {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: {
+          id: 'global',
+          ...previousApplicationCycle,
+        },
+        update: previousApplicationCycle,
+      });
+    } else {
+      await prisma.internshipApplicationCycleSetting.deleteMany({
+        where: { id: 'global' },
+      });
+    }
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });

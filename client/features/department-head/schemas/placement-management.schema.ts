@@ -29,7 +29,8 @@ const studentSchema = z
 
 const matchingApplicationSchema = z
   .object({
-    applicationId: z.string(),
+    candidateId: z.string().optional(),
+    applicationId: z.string().nullable(),
     student: studentSchema,
     opportunity: z
       .object({
@@ -52,10 +53,16 @@ const matchingApplicationSchema = z
     preferredPosition: z.string().nullable(),
     preferredLocation: z.string(),
     skills: z.array(z.string()),
-    applicationStatus: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN']),
+    applicationStatus: z.enum([
+      'PENDING',
+      'APPROVED',
+      'REJECTED',
+      'WITHDRAWN',
+      'NOT_SUBMITTED',
+    ]),
     sourceSnapshot: z
       .object({
-        applicationUpdatedAt: z.string().datetime(),
+        applicationUpdatedAt: z.string().datetime().nullable(),
         studentUserUpdatedAt: z.string().datetime(),
         studentProfileUpdatedAt: z.string().datetime().nullable(),
         capacityUpdatedAt: z.string(),
@@ -145,6 +152,11 @@ export const placementMatchingResultSchema = z
         manualReviewApplicationCount: z.number().int().nonnegative(),
         allocatedStudentCount: z.number().int().nonnegative(),
         unallocatedEligibleStudentCount: z.number().int().nonnegative(),
+        totalStudentsProcessed: z.number().int().nonnegative().optional(),
+        studentsWithApplications: z.number().int().nonnegative().optional(),
+        studentsWithoutApplications: z.number().int().nonnegative().optional(),
+        manualReviewStudentCount: z.number().int().nonnegative().optional(),
+        unallocatedStudentCount: z.number().int().nonnegative().optional(),
       })
       .passthrough(),
     applications: z.array(matchingApplicationSchema),
