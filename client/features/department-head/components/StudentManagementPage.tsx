@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/select';
 import { YearPicker } from '@/components/ui/year-picker';
 import { cn, formatEnum } from '@/lib/utils';
 import { useDepartmentHeadStudents } from '../hooks/useStudentManagement';
+import { updateStudentAccountStatus } from '../api/student-management.api';
 import type {
   DepartmentHeadStudent,
   StudentAssignmentFilter,
@@ -89,6 +90,8 @@ export function StudentManagementPage() {
       mode: PlacementAdjustmentMode;
     } | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [accountStatusError, setAccountStatusError] = useState<string | null>(null);
+  const [updatingAccountId, setUpdatingAccountId] = useState<string | null>(null);
   const filters = {
     page,
     limit: PAGE_SIZE,
@@ -135,6 +138,31 @@ export function StudentManagementPage() {
     refresh();
   }
 
+  async function handleAccountStatusChange(student: DepartmentHeadStudent) {
+    const status = student.accountStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const action = status === 'ACTIVE' ? 'activate' : 'deactivate';
+    if (!window.confirm(`Are you sure you want to ${action} ${student.fullName}?`)) {
+      return;
+    }
+
+    setAccountStatusError(null);
+    setSuccessMessage(null);
+    setUpdatingAccountId(student.id);
+    try {
+      await updateStudentAccountStatus(student.studentId, status);
+      setSuccessMessage(
+        `${student.fullName}'s account is now ${status.toLowerCase()}.`
+      );
+      refresh();
+    } catch (error: unknown) {
+      setAccountStatusError(
+        error instanceof Error ? error.message : 'Unable to update student account status.'
+      );
+    } finally {
+      setUpdatingAccountId(null);
+    }
+  }
+
   const hasFilters =
     Boolean(search) || Boolean(academicYear) || assignmentFilter !== 'ALL';
 
@@ -177,8 +205,13 @@ export function StudentManagementPage() {
       </section>
 
       {successMessage && (
-        <Alert variant="success" title="Assignment complete">
+        <Alert variant="success" title="Student management updated">
           {successMessage}
+        </Alert>
+      )}
+      {accountStatusError && (
+        <Alert variant="error" title="Could not update student account">
+          {accountStatusError}
         </Alert>
       )}
 
@@ -248,7 +281,7 @@ export function StudentManagementPage() {
       ) : (
         <>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[1320px] text-left text-sm">
+            <table className="w-full min-w-[1420px] text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Student</th>
@@ -259,6 +292,7 @@ export function StudentManagementPage() {
                   <th scope="col" className="px-4 py-3 font-medium">Mentor</th>
                   <th scope="col" className="px-4 py-3 font-medium">Assignment</th>
                   <th scope="col" className="px-4 py-3 font-medium">Student status</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Account status</th>
                   <th scope="col" className="px-4 py-3 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -320,6 +354,19 @@ export function StudentManagementPage() {
                       {formatEnum(student.studentStatus)}
                     </td>
                     <td className="px-4 py-4">
+                      <Badge
+                        variant={
+                          student.accountStatus === 'ACTIVE'
+                            ? 'success'
+                            : student.accountStatus === 'INACTIVE'
+                              ? 'warning'
+                              : 'outline'
+                        }
+                      >
+                        {formatEnum(student.accountStatus)}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
                         <Link
                           className={cn(
@@ -376,6 +423,24 @@ export function StudentManagementPage() {
                             }
                           >
                             Assign Internship
+                          </Button>
+                        )}
+                        {(student.accountStatus === 'ACTIVE' ||
+                          student.accountStatus === 'INACTIVE') && (
+                          <Button
+                            size="sm"
+                            variant={
+                              student.accountStatus === 'ACTIVE'
+                                ? 'destructive'
+                                : 'outline'
+                            }
+                            disabled={updatingAccountId === student.id}
+                            isLoading={updatingAccountId === student.id}
+                            onClick={() => void handleAccountStatusChange(student)}
+                          >
+                            {student.accountStatus === 'ACTIVE'
+                              ? 'Deactivate'
+                              : 'Activate'}
                           </Button>
                         )}
                       </div>

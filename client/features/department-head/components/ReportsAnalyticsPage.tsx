@@ -22,6 +22,7 @@ import type {
   DepartmentHeadReportsOverview,
 } from '../types/reports.types';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
+import { ReportSubmissionTrackingPanel } from './ReportSubmissionTrackingPanel';
 
 const REPORT_OPTIONS: Array<{
   value: DepartmentHeadReportType;
@@ -258,6 +259,9 @@ function ProgressBar({
 }
 
 export function ReportsAnalyticsPage() {
+  const [activeTab, setActiveTab] = useState<'ANALYTICS' | 'SUBMISSIONS'>(
+    'ANALYTICS'
+  );
   const [draftFilters, setDraftFilters] =
     useState<DepartmentHeadReportFilters>(INITIAL_FILTERS);
   const [appliedFilters, setAppliedFilters] =
@@ -311,6 +315,7 @@ export function ReportsAnalyticsPage() {
   const statusOptions = REPORT_STATUSES[appliedFilters.reportType] ?? [];
 
   useEffect(() => {
+    if (activeTab !== 'ANALYTICS') return;
     let isCurrent = true;
     fetchDepartmentHeadReportsOverview(appliedFilters.academicYear)
       .then((result) => {
@@ -330,9 +335,10 @@ export function ReportsAnalyticsPage() {
     return () => {
       isCurrent = false;
     };
-  }, [appliedFilters.academicYear, overviewKey]);
+  }, [activeTab, appliedFilters.academicYear, overviewKey]);
 
   useEffect(() => {
+    if (activeTab !== 'ANALYTICS') return;
     let isCurrent = true;
     fetchDepartmentHeadReport(appliedFilters)
       .then((result) => {
@@ -352,7 +358,7 @@ export function ReportsAnalyticsPage() {
     return () => {
       isCurrent = false;
     };
-  }, [appliedFilters, datasetKey]);
+  }, [activeTab, appliedFilters, datasetKey]);
 
   useEffect(() => {
     if (!printDataset) return;
@@ -466,18 +472,50 @@ export function ReportsAnalyticsPage() {
 
   return (
     <RoleGuard allowedRoles={['DEPARTMENT_HEAD']}>
-      <div className="space-y-6 print:hidden">
-        <div>
-          <DepartmentHeadBackLink href="/department-head" label="dashboard" />
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Reports &amp; Analytics
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Review internship program data from current Department Head records.
-            Reports include only information available in the system.
-          </p>
+      <div className="space-y-6">
+        <div className="space-y-4 print:hidden">
+          <div>
+            <DepartmentHeadBackLink href="/department-head" label="dashboard" />
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              Reports &amp; Analytics
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Review internship statistics or track final reports submitted by
+              mentors and supervisors.
+            </p>
+          </div>
+          <div
+            aria-label="Reports page sections"
+            className="flex flex-wrap gap-2"
+            role="tablist"
+          >
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'ANALYTICS'}
+              variant={activeTab === 'ANALYTICS' ? 'primary' : 'outline'}
+              onClick={() => setActiveTab('ANALYTICS')}
+            >
+              Statistics &amp; Analytics
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'SUBMISSIONS'}
+              variant={activeTab === 'SUBMISSIONS' ? 'primary' : 'outline'}
+              onClick={() => setActiveTab('SUBMISSIONS')}
+            >
+              Submission Tracking
+            </Button>
+          </div>
         </div>
 
+        <div
+          className={cn(
+            'space-y-6 print:hidden',
+            activeTab !== 'ANALYTICS' && 'hidden'
+          )}
+        >
         {overviewError && (
           <div className="space-y-2">
             <Alert variant="error" title="Statistics unavailable">
@@ -870,7 +908,9 @@ export function ReportsAnalyticsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+        </div>
+
+        {activeTab === 'SUBMISSIONS' && <ReportSubmissionTrackingPanel />}
 
       {printDataset && (
         <>
@@ -943,6 +983,7 @@ export function ReportsAnalyticsPage() {
         </div>
         </>
       )}
+      </div>
     </RoleGuard>
   );
 }

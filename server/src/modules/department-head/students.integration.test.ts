@@ -18,7 +18,7 @@ let targetCapacityId = '';
 let openCapacityId = '';
 let openCompanyId = '';
 const testPrefix = `dh-student-api-${process.pid}-${Date.now()}`;
-const testBatch = String(new Date().getFullYear() + 5);
+const testBatch = String(new Date().getFullYear() + 5 + (process.pid % 6_000));
 const legacyBatchYear = String(Number(testBatch) - 1);
 const fixtureUserIds: string[] = [];
 
@@ -121,12 +121,23 @@ async function cleanupFixtures(): Promise<void> {
     await prisma.placement.deleteMany({
       where: { studentId: { in: ids } },
     });
+  }
+  const fixtureCompanies = await prisma.company.findMany({
+    where: { name: { startsWith: `${testPrefix}-placement-` } },
+    select: { id: true },
+  });
+  if (fixtureCompanies.length > 0) {
+    await prisma.companyCapacity.deleteMany({
+      where: { companyId: { in: fixtureCompanies.map((company) => company.id) } },
+    });
+    await prisma.company.deleteMany({
+      where: { id: { in: fixtureCompanies.map((company) => company.id) } },
+    });
+  }
+  if (ids.length > 0) {
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     fixtureUserIds.length = 0;
   }
-  await prisma.company.deleteMany({
-    where: { name: { startsWith: `${testPrefix}-placement-` } },
-  });
   sourceCapacityId = '';
   targetCapacityId = '';
   openCapacityId = '';
@@ -301,9 +312,53 @@ describe('Department Head student management API', () => {
     assert.equal(studentResponse.status, 403);
   });
 
+  it('updates only the student account status and preserves enrollment and placement data', async () => {
+    const studentId = `${testPrefix}-DBU-C`;
+    const response = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(studentId)}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ status: USER_STATUSES.INACTIVE }),
+      }
+    );
+    assert.equal(response.status, 200);
+
+    const student = await prisma.studentProfile.findUnique({
+      where: { studentId },
+      select: {
+        enrollmentStatus: true,
+        user: { select: { id: true, status: true } },
+      },
+    });
+    assert.ok(student);
+    assert.equal(student.user.status, USER_STATUSES.INACTIVE);
+    assert.equal(student.enrollmentStatus, 'ACTIVE');
+    assert.equal(
+      await prisma.placement.count({ where: { studentId: student.user.id } }),
+      0
+    );
+
+    const reactivateResponse = await fetch(
+      `${baseUrl}/api/department-head/students/${encodeURIComponent(studentId)}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ status: USER_STATUSES.ACTIVE }),
+      }
+    );
+    assert.equal(reactivateResponse.status, 200);
+  });
+
   it('combines name search, academic-year, assignment filters, and pagination', async () => {
     const assignedQuery = new URLSearchParams({
-      search: 'Aster Abebe',
+      search: `${testPrefix}-DBU-A`,
       academicYear: testBatch,
       mentorAssignmentStatus: 'ASSIGNED',
     });

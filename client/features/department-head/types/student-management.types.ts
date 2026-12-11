@@ -1,4 +1,5 @@
 import type { PaginationMeta } from '@/types/api.types';
+import type { UserStatus } from '@/types/auth.types';
 
 export type MentorAssignmentStatus = 'ASSIGNED' | 'NOT_ASSIGNED';
 export type StudentAssignmentFilter =
@@ -25,7 +26,7 @@ export interface DepartmentHeadStudent {
   cgpa: number | null;
   academicYear: string;
   studentStatus: 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED' | 'WITHDRAWN';
-  accountStatus: 'ACTIVE' | 'INACTIVE' | 'PENDING_PASSWORD_CHANGE';
+  accountStatus: UserStatus;
   mentorAssignmentStatus: MentorAssignmentStatus;
   assignedMentor: {
     id: string;

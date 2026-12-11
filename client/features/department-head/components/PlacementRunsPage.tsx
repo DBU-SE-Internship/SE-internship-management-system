@@ -30,7 +30,6 @@ import type {
   PlacementApplicationSummary,
   PlacementMatchingResult,
   PlacementRun,
-  PlacementRunSummary,
 } from '../types/placement-management.types';
 import { PlacementApplicationsPanel } from './PlacementApplicationsPanel';
 import {
@@ -77,8 +76,9 @@ export function PlacementRunsPage() {
   const [isRunning, setIsRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [completedRunId, setCompletedRunId] = useState<string | null>(null);
-  const [activeRun, setActiveRun] =
+  const [storedActiveRun, setStoredActiveRun] =
     useState<PlacementRun | null>(null);
+  const [activeRunYear, setActiveRunYear] = useState('');
   const [matchingResult, setMatchingResult] =
     useState<PlacementMatchingResult | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -150,11 +150,7 @@ export function PlacementRunsPage() {
   }, [applicationYear, reloadKey]);
 
   useEffect(() => {
-    if (!applicationYear) {
-      setActiveRun(null);
-      setMatchingResult(null);
-      return;
-    }
+    if (!applicationYear) return;
 
     let active = true;
     void fetchPlacementRuns({
@@ -166,13 +162,15 @@ export function PlacementRunsPage() {
         const latest = runs.items[0];
         if (!active) return;
         if (!latest) {
-          setActiveRun(null);
+          setActiveRunYear(applicationYear);
+          setStoredActiveRun(null);
           setMatchingResult(null);
           return;
         }
         const detail = await fetchPlacementRun(latest.id);
         if (!active) return;
-        setActiveRun(detail);
+        setActiveRunYear(applicationYear);
+        setStoredActiveRun(detail);
         const parsed = placementMatchingResultSchema.safeParse(
           detail.provisionalResults
         );
@@ -187,6 +185,8 @@ export function PlacementRunsPage() {
     };
   }, [applicationYear, reloadKey, completedRunId]);
 
+  const activeRun =
+    activeRunYear === applicationYear ? storedActiveRun : null;
   const years = yearsState.status === 'success' ? yearsState.data : [];
   const summary =
     summaryState.year === applicationYear && summaryState.status === 'success'

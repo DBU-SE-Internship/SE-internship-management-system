@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { updateMentorAccountStatus } from '../api/mentor-management.api';
 import { useMentors } from '../hooks/useMentorManagement';
 import type {
   MentorAccountStatus,
@@ -59,6 +60,8 @@ export function MentorManagementPage() {
   const [page, setPage] = useState(1);
   const [selectedMentor, setSelectedMentor] = useState<MentorListItem | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [accountStatusError, setAccountStatusError] = useState<string | null>(null);
+  const [updatingAccountId, setUpdatingAccountId] = useState<string | null>(null);
   const { mentors, workloads, pagination, isLoading, errorMessage, refresh } =
     useMentors({
       page,
@@ -87,6 +90,31 @@ export function MentorManagementPage() {
     refresh();
   }
 
+  async function handleAccountStatusChange(mentor: MentorListItem) {
+    const status = mentor.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const action = status === 'ACTIVE' ? 'activate' : 'deactivate';
+    if (!window.confirm(`Are you sure you want to ${action} ${mentor.name}'s account?`)) {
+      return;
+    }
+
+    setAccountStatusError(null);
+    setSuccessMessage(null);
+    setUpdatingAccountId(mentor.id);
+    try {
+      await updateMentorAccountStatus(mentor.id, status);
+      setSuccessMessage(
+        `${mentor.name}'s account is now ${status.toLowerCase()}.`
+      );
+      refresh();
+    } catch (error: unknown) {
+      setAccountStatusError(
+        error instanceof Error ? error.message : 'Unable to update mentor account status.'
+      );
+    } finally {
+      setUpdatingAccountId(null);
+    }
+  }
+
   const workloadByMentor = new Map(
     workloads.map((workload) => [workload.mentorId, workload])
   );
@@ -104,8 +132,13 @@ export function MentorManagementPage() {
       </header>
 
       {successMessage && (
-        <Alert variant="success" title="Assignment complete">
+        <Alert variant="success" title="Mentor management updated">
           {successMessage}
+        </Alert>
+      )}
+      {accountStatusError && (
+        <Alert variant="error" title="Could not update mentor account">
+          {accountStatusError}
         </Alert>
       )}
 
@@ -227,6 +260,24 @@ export function MentorManagementPage() {
                           >
                             Assign student
                           </Button>
+                          {(mentor.status === 'ACTIVE' ||
+                            mentor.status === 'INACTIVE') && (
+                            <Button
+                              size="sm"
+                              variant={
+                                mentor.status === 'ACTIVE'
+                                  ? 'destructive'
+                                  : 'outline'
+                              }
+                              disabled={updatingAccountId === mentor.id}
+                              isLoading={updatingAccountId === mentor.id}
+                              onClick={() => void handleAccountStatusChange(mentor)}
+                            >
+                              {mentor.status === 'ACTIVE'
+                                ? 'Deactivate'
+                                : 'Activate'}
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>

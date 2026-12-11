@@ -84,6 +84,10 @@ export const updateCompanyStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED']),
 });
 
+export const updateUserAccountStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE']),
+});
+
 export const updateCompanyProfileSchema = z.object({
   name: z.string().trim().min(2).max(160),
   industrySector: z.string().trim().min(2).max(120),
@@ -224,6 +228,9 @@ export type CreateStudentMentorAssignmentInputDTO = z.infer<
 export type CompanyListQueryDTO = z.infer<typeof companyListQuerySchema>;
 export type UpdateMentorCapacityInputDTO = z.infer<typeof updateMentorCapacitySchema>;
 export type UpdateCompanyStatusDTO = z.infer<typeof updateCompanyStatusSchema>;
+export type UpdateUserAccountStatusDTO = z.infer<
+  typeof updateUserAccountStatusSchema
+>;
 export type UpdateCompanyProfileDTO = z.infer<typeof updateCompanyProfileSchema>;
 export type CreateCompanyCapacityDTO = z.infer<typeof createCompanyCapacitySchema>;
 export type UpdateCompanyCapacityDTO = z.infer<typeof updateCompanyCapacitySchema>;

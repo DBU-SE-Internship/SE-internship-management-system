@@ -7,7 +7,9 @@ import {
 import {
   studentListQuerySchema,
   studentParamsSchema,
+  updateUserAccountStatusSchema,
 } from '../validations/department-head.validation';
+import { updateStudentAccountStatus } from '../services/user-account-status.service';
 
 export async function listDepartmentHeadStudentsHandler(
   req: Request,
@@ -32,6 +34,21 @@ export async function getDepartmentHeadStudentProfileHandler(
     const { studentId } = studentParamsSchema.parse(req.params);
     const profile = await getDepartmentHeadStudentProfile(studentId);
     ApiResponse.success(res, profile);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateStudentAccountStatusHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { studentId } = studentParamsSchema.parse(req.params);
+    const input = updateUserAccountStatusSchema.parse(req.body);
+    const result = await updateStudentAccountStatus(studentId, input);
+    ApiResponse.success(res, result, 'Student account status updated successfully.');
   } catch (error) {
     next(error);
   }
