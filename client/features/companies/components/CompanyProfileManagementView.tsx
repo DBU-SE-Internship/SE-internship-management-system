@@ -1,10 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/feedback/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import {
+  companyProfileUpdateSchema,
+  type CompanyProfileUpdateFormValues,
+} from '../schemas/company-profile.schema';
 import type {
   CompanyProfileDetail,
   UpdateCompanyProfileDTO,
@@ -16,35 +22,6 @@ interface CompanyProfileManagementViewProps {
   onUpdate: (dto: UpdateCompanyProfileDTO) => Promise<CompanyProfileDetail>;
 }
 
-interface FormState {
-  name: string;
-  tinNumber: string;
-  industrySector: string;
-  city: string;
-  region: string;
-  address: string;
-  website: string;
-  contactEmail: string;
-  contactPhone: string;
-  description: string;
-  companySize: string;
-  repPhoneNumber: string;
-  repJobTitle: string;
-  repDepartment: string;
-}
-
-interface FormErrors {
-  name?: string;
-  tinNumber?: string;
-  industrySector?: string;
-  city?: string;
-  region?: string;
-  address?: string;
-  website?: string;
-  contactEmail?: string;
-  contactPhone?: string;
-}
-
 const COMPANY_SIZE_OPTIONS = [
   { value: '1-10', label: '1 – 10 employees' },
   { value: '11-50', label: '11 – 50 employees' },
@@ -53,7 +30,9 @@ const COMPANY_SIZE_OPTIONS = [
   { value: '500+', label: '500+ employees' },
 ];
 
-function buildInitialState(profile: CompanyProfileDetail): FormState {
+function buildInitialState(
+  profile: CompanyProfileDetail
+): CompanyProfileUpdateFormValues {
   return {
     name: profile.name ?? '',
     tinNumber: profile.tinNumber ?? '',
@@ -72,43 +51,6 @@ function buildInitialState(profile: CompanyProfileDetail): FormState {
   };
 }
 
-function validateForm(data: FormState): FormErrors {
-  const errors: FormErrors = {};
-
-  if (!data.name.trim() || data.name.trim().length < 2) {
-    errors.name = 'Company name must have at least 2 characters.';
-  }
-  if (!data.tinNumber.trim()) {
-    errors.tinNumber = 'TIN / registration number cannot be empty.';
-  }
-  if (!data.industrySector.trim() || data.industrySector.trim().length < 2) {
-    errors.industrySector = 'Industry sector must have at least 2 characters.';
-  }
-  if (!data.city.trim() || data.city.trim().length < 2) {
-    errors.city = 'City is required.';
-  }
-  if (!data.region.trim() || data.region.trim().length < 2) {
-    errors.region = 'Region is required.';
-  }
-  if (!data.address.trim() || data.address.trim().length < 2) {
-    errors.address = 'Address must have at least 2 characters.';
-  }
-  if (data.website.trim() && !/^https?:\/\/\S+\.\S+/i.test(data.website.trim())) {
-    errors.website = 'Enter a valid website URL including https://.';
-  }
-  if (
-    data.contactEmail.trim() &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.contactEmail.trim())
-  ) {
-    errors.contactEmail = 'Enter a valid contact email.';
-  }
-  if (data.contactPhone.trim() && data.contactPhone.trim().length < 7) {
-    errors.contactPhone = 'Contact phone must be at least 7 characters.';
-  }
-
-  return errors;
-}
-
 function displayValue(value: string | null | undefined): string {
   return value?.trim() || 'Not provided';
 }
@@ -119,101 +61,99 @@ export function CompanyProfileManagementView({
   onUpdate,
 }: CompanyProfileManagementViewProps) {
   const [isEditing, setIsEditing] = useState(false);
-  const [form, setForm] = useState<FormState>(() => buildInitialState(profile));
-  const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<CompanyProfileUpdateFormValues>({
+    resolver: zodResolver(companyProfileUpdateSchema),
+    defaultValues: buildInitialState(profile),
+  });
+
   function startEditing() {
-    setForm(buildInitialState(profile));
-    setErrors({});
+    reset(buildInitialState(profile));
     setServerError(null);
     setSuccessMessage(null);
     setIsEditing(true);
   }
 
   function cancelEditing() {
-    setForm(buildInitialState(profile));
-    setErrors({});
+    reset(buildInitialState(profile));
     setServerError(null);
     setIsEditing(false);
   }
 
-  function handleChange(field: keyof FormState, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field as keyof FormErrors]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
-    }
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function onFormSubmit(values: CompanyProfileUpdateFormValues) {
     setServerError(null);
     setSuccessMessage(null);
 
-    const validationErrors = validateForm(form);
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
-
     const dto: UpdateCompanyProfileDTO = {};
-    if (form.name.trim() !== (profile.name ?? '')) dto.name = form.name.trim();
-    if (form.tinNumber.trim().toUpperCase() !== (profile.tinNumber ?? '')) {
-      dto.tinNumber = form.tinNumber.trim().toUpperCase();
+    if (values.name.trim() !== (profile.name ?? '')) {
+      dto.name = values.name.trim();
     }
-    if (form.industrySector.trim() !== (profile.industrySector ?? '')) {
-      dto.industrySector = form.industrySector.trim();
+    if (values.tinNumber.trim().toUpperCase() !== (profile.tinNumber ?? '')) {
+      dto.tinNumber = values.tinNumber.trim().toUpperCase();
     }
-    if (form.city.trim() !== (profile.city ?? '')) dto.city = form.city.trim();
-    if (form.region.trim() !== (profile.region ?? '')) dto.region = form.region.trim();
-    if (form.address.trim() !== (profile.address ?? '')) {
-      dto.address = form.address.trim();
+    if (values.industrySector.trim() !== (profile.industrySector ?? '')) {
+      dto.industrySector = values.industrySector.trim();
     }
-    if (form.website.trim() && form.website.trim() !== (profile.website ?? '')) {
-      dto.website = form.website.trim();
+    if (values.city.trim() !== (profile.city ?? '')) {
+      dto.city = values.city.trim();
     }
-    if (
-      form.contactEmail.trim() &&
-      form.contactEmail.trim().toLowerCase() !== (profile.contactEmail ?? '')
-    ) {
-      dto.contactEmail = form.contactEmail.trim().toLowerCase();
+    if (values.region.trim() !== (profile.region ?? '')) {
+      dto.region = values.region.trim();
     }
-    if (
-      form.contactPhone.trim() &&
-      form.contactPhone.trim() !== (profile.contactPhone ?? '')
-    ) {
-      dto.contactPhone = form.contactPhone.trim();
+    if (values.address.trim() !== (profile.address ?? '')) {
+      dto.address = values.address.trim();
+    }
+    if (values.website.trim() && values.website.trim() !== (profile.website ?? '')) {
+      dto.website = values.website.trim();
     }
     if (
-      form.description.trim() &&
-      form.description.trim() !== (profile.description ?? '')
+      values.contactEmail.trim() &&
+      values.contactEmail.trim().toLowerCase() !== (profile.contactEmail ?? '')
     ) {
-      dto.description = form.description.trim();
+      dto.contactEmail = values.contactEmail.trim().toLowerCase();
     }
     if (
-      form.companySize.trim() &&
-      form.companySize.trim() !== (profile.companySize ?? '')
+      values.contactPhone.trim() &&
+      values.contactPhone.trim() !== (profile.contactPhone ?? '')
     ) {
-      dto.companySize = form.companySize.trim();
+      dto.contactPhone = values.contactPhone.trim();
     }
     if (
-      form.repPhoneNumber.trim() &&
-      form.repPhoneNumber.trim() !== (profile.representative?.phoneNumber ?? '')
+      values.description.trim() &&
+      values.description.trim() !== (profile.description ?? '')
     ) {
-      dto.repPhoneNumber = form.repPhoneNumber.trim();
+      dto.description = values.description.trim();
     }
     if (
-      form.repJobTitle.trim() &&
-      form.repJobTitle.trim() !== (profile.representative?.jobTitle ?? '')
+      values.companySize.trim() &&
+      values.companySize.trim() !== (profile.companySize ?? '')
     ) {
-      dto.repJobTitle = form.repJobTitle.trim();
+      dto.companySize = values.companySize.trim();
     }
     if (
-      form.repDepartment.trim() &&
-      form.repDepartment.trim() !== (profile.representative?.department ?? '')
+      values.repPhoneNumber.trim() &&
+      values.repPhoneNumber.trim() !== (profile.representative?.phoneNumber ?? '')
     ) {
-      dto.repDepartment = form.repDepartment.trim();
+      dto.repPhoneNumber = values.repPhoneNumber.trim();
+    }
+    if (
+      values.repJobTitle.trim() &&
+      values.repJobTitle.trim() !== (profile.representative?.jobTitle ?? '')
+    ) {
+      dto.repJobTitle = values.repJobTitle.trim();
+    }
+    if (
+      values.repDepartment.trim() &&
+      values.repDepartment.trim() !== (profile.representative?.department ?? '')
+    ) {
+      dto.repDepartment = values.repDepartment.trim();
     }
 
     if (Object.keys(dto).length === 0) {
@@ -403,94 +343,85 @@ export function CompanyProfileManagementView({
           )}
         </div>
       ) : (
-        <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
+        <form onSubmit={handleSubmit(onFormSubmit)} noValidate className="mt-5 space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Company name"
               required
-              value={form.name}
-              onChange={(e) => handleChange('name', e.target.value)}
-              error={errors.name}
+              error={errors.name?.message}
+              {...register('name')}
             />
             <Input
               label="Industry sector"
               required
-              value={form.industrySector}
-              onChange={(e) => handleChange('industrySector', e.target.value)}
-              error={errors.industrySector}
+              error={errors.industrySector?.message}
+              {...register('industrySector')}
             />
             <Input
               label="TIN / registration number"
               required
-              value={form.tinNumber}
-              onChange={(e) => handleChange('tinNumber', e.target.value)}
-              error={errors.tinNumber}
+              error={errors.tinNumber?.message}
+              {...register('tinNumber')}
             />
             <Select
               label="Company size"
               placeholder="Select company size (optional)"
               options={COMPANY_SIZE_OPTIONS}
-              value={form.companySize}
-              onChange={(e) => handleChange('companySize', e.target.value)}
+              error={errors.companySize?.message}
+              {...register('companySize')}
             />
             <Input
               label="Address"
               required
-              value={form.address}
-              onChange={(e) => handleChange('address', e.target.value)}
-              error={errors.address}
+              error={errors.address?.message}
+              {...register('address')}
             />
             <Input
               label="City"
               required
-              value={form.city}
-              onChange={(e) => handleChange('city', e.target.value)}
-              error={errors.city}
+              error={errors.city?.message}
+              {...register('city')}
             />
             <Input
               label="Region"
               required
-              value={form.region}
-              onChange={(e) => handleChange('region', e.target.value)}
-              error={errors.region}
+              error={errors.region?.message}
+              {...register('region')}
             />
             <Input
               label="Website"
               type="url"
               placeholder="https://example.com"
-              value={form.website}
-              onChange={(e) => handleChange('website', e.target.value)}
-              error={errors.website}
+              error={errors.website?.message}
+              {...register('website')}
             />
             <Input
               label="Contact email"
               type="email"
-              value={form.contactEmail}
-              onChange={(e) => handleChange('contactEmail', e.target.value)}
-              error={errors.contactEmail}
+              error={errors.contactEmail?.message}
+              {...register('contactEmail')}
             />
             <Input
               label="Contact phone"
               type="tel"
-              value={form.contactPhone}
-              onChange={(e) => handleChange('contactPhone', e.target.value)}
-              error={errors.contactPhone}
+              error={errors.contactPhone?.message}
+              {...register('contactPhone')}
             />
             <Input
               label="Representative phone"
               type="tel"
-              value={form.repPhoneNumber}
-              onChange={(e) => handleChange('repPhoneNumber', e.target.value)}
+              error={errors.repPhoneNumber?.message}
+              {...register('repPhoneNumber')}
             />
             <Input
               label="Representative job title"
-              value={form.repJobTitle}
-              onChange={(e) => handleChange('repJobTitle', e.target.value)}
+              error={errors.repJobTitle?.message}
+              {...register('repJobTitle')}
             />
             <Input
               label="Representative department"
-              value={form.repDepartment}
-              onChange={(e) => handleChange('repDepartment', e.target.value)}
+              error={errors.repDepartment?.message}
+              {...register('repDepartment')}
             />
             <div className="sm:col-span-2 flex flex-col gap-1.5">
               <label
@@ -502,10 +433,14 @@ export function CompanyProfileManagementView({
               <textarea
                 id="edit-company-description"
                 rows={4}
-                value={form.description}
-                onChange={(e) => handleChange('description', e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring"
+                {...register('description')}
               />
+              {errors.description?.message && (
+                <p className="text-xs text-destructive" role="alert">
+                  {errors.description.message}
+                </p>
+              )}
             </div>
           </div>
 

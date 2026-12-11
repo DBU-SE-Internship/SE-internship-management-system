@@ -802,6 +802,8 @@ async function approveAndAllocatePlacementRun(
   reviewNote?: string
 ): Promise<PlacementRunDTO> {
   assertPlacementApplicationPersistenceEnabled();
+  const createdPlacementIds: string[] = [];
+  let finalizedRunResult: PlacementRunDTO;
   try {
     const { finalizedRunDto, notificationTargets } = await prisma.$transaction(
       async (transaction) => {
@@ -1246,6 +1248,11 @@ async function approveAndAllocatePlacementRun(
     }
     throw error;
   }
+
+  // Trigger post-commit company placement history & assignment notifications (FR-04.4)
+  await recordFinalizedCompanyPlacements(createdPlacementIds, finalizedById);
+
+  return finalizedRunResult;
 }
 
 export async function reviewPlacementRun(

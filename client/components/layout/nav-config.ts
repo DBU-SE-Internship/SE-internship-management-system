@@ -51,6 +51,9 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Capacity & Criteria', href: '/company-rep/capacities' },
     { label: 'Supervisors', href: '/company-rep/supervisors' },
     { label: 'Assigned Students', href: '/company-rep/students' },
+    { label: 'Assignments', href: '/company-rep/assignments' },
+    { label: 'Reports', href: '/company-rep/reports' },
+    { label: 'Settings', href: '/company-rep/settings' },
   ],
   SUPERVISOR: [
     { label: 'Overview', href: '/supervisor' },

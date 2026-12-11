@@ -671,6 +671,26 @@ describe('Companies Module — #347, #348, #349, #350', () => {
   });
 
   it('updates permitted profile fields and blocks protected status injection without locking internship access (#353, #355)', async () => {
+    // Reject numeric values in company/location/sector/role text fields & invalid phone or digits-only address
+    const invalidProfileUpdate = await fetch(`${baseUrl}/api/companies/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: secondRepCookie,
+      },
+      body: JSON.stringify({
+        name: 'Company 123',
+        industrySector: 'FinTech 2',
+        city: 'Addis 1',
+        region: 'Amhara 9',
+        address: '12345',
+        contactPhone: 'not-a-phone',
+        repJobTitle: 'Manager 2',
+        repDepartment: 'Engineering 3',
+      }),
+    });
+    assert.equal(invalidProfileUpdate.status, 422);
+
     // Reject attempts to overwrite protected fields via .strict()
     const injectRes = await fetch(`${baseUrl}/api/companies/me`, {
       method: 'PATCH',

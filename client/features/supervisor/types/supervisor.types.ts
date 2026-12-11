@@ -851,6 +851,7 @@ export interface SubmitFinalReportPayload {
 }
 
 export type SupervisorNotificationCategory =
+  | 'ASSIGNMENT'
   | 'STUDENT'
   | 'TASK'
   | 'ATTENDANCE'
@@ -860,6 +861,8 @@ export type SupervisorNotificationCategory =
   | 'FINAL_REPORT';
 
 export type SupervisorNotificationType =
+  | 'STUDENT_ASSIGNED_TO_SUPERVISOR'
+  | 'STUDENT_REASSIGNED_TO_SUPERVISOR'
   | 'STUDENT_ASSIGNED'
   | 'TASK_SUBMITTED'
   | 'TASK_ASSIGNED'

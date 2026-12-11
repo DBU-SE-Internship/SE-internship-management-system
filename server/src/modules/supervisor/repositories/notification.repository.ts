@@ -53,44 +53,44 @@ class PrismaSupervisorNotificationRepository
       absentGroups,
       evaluations,
       reports,
-    ] =
-      await Promise.all([
-        prisma.placement.findMany({
-          where: {
-            supervisorId,
-            status: { in: ['ASSIGNED', 'ACTIVE'] },
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 25,
-          select: {
-            id: true,
-            studentId: true,
-            status: true,
-            createdAt: true,
-            updatedAt: true,
-            company: { select: { name: true } },
-            student: {
-              select: {
-                id: true,
-                name: true,
-                identifier: true,
-                email: true,
-                phoneNumber: true,
-                studentProfile: {
-                  select: {
-                    firstName: true,
-                    middleName: true,
-                    lastName: true,
-                    gender: true,
-                    department: true,
-                    batch: true,
-                    studentId: true,
-                  },
+      assignmentNotifications,
+    ] = await Promise.all([
+      prisma.placement.findMany({
+        where: {
+          supervisorId,
+          status: { in: ['ASSIGNED', 'ACTIVE'] },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 25,
+        select: {
+          id: true,
+          studentId: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          company: { select: { name: true } },
+          student: {
+            select: {
+              id: true,
+              name: true,
+              identifier: true,
+              email: true,
+              phoneNumber: true,
+              studentProfile: {
+                select: {
+                  firstName: true,
+                  middleName: true,
+                  lastName: true,
+                  gender: true,
+                  department: true,
+                  batch: true,
+                  studentId: true,
                 },
               },
             },
           },
-        }),
+        },
+      }),
         prisma.taskSubmission.findMany({
           where: {
             task: { supervisorId },
@@ -267,6 +267,21 @@ class PrismaSupervisorNotificationRepository
                 },
               },
             },
+          },
+        }),
+        prisma.supervisorAssignmentNotification.findMany({
+          where: { supervisorId },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          select: {
+            id: true,
+            assignmentId: true,
+            studentId: true,
+            eventType: true,
+            title: true,
+            message: true,
+            isRead: true,
+            createdAt: true,
           },
         }),
       ]);
@@ -452,6 +467,21 @@ class PrismaSupervisorNotificationRepository
         studentId: report.studentId,
         createdAt: timestamp,
         forceRead: true,
+      });
+    }
+
+    for (const notif of assignmentNotifications) {
+      events.push({
+        id: `sup-assign:${notif.id}`,
+        type: notif.eventType,
+        category: 'ASSIGNMENT',
+        title: notif.title,
+        message: notif.message,
+        actionUrl: `/supervisor/students/${encodeURIComponent(notif.studentId)}`,
+        entityId: notif.assignmentId,
+        studentId: notif.studentId,
+        createdAt: notif.createdAt.toISOString(),
+        ...(notif.isRead ? { forceRead: true } : {}),
       });
     }
 

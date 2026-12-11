@@ -16,10 +16,13 @@ import {
 } from '../api/capacity.api';
 import { useCompanyCapacityDetail } from '../hooks/useCompanyCapacities';
 import { useCapacityCriteria } from '../hooks/useCapacityCriteria';
+import { optionalMeaningfulTextField } from '../schemas/validation.helpers';
 import type { CapacityStatus } from '../types/capacity.types';
 import { AcademicEligibilitySection } from './AcademicEligibilitySection';
 import { ModalityAndAllocationSection } from './ModalityAndAllocationSection';
 import { QualificationsCriteriaSection } from './QualificationsCriteriaSection';
+
+const resubmitNoteSchema = optionalMeaningfulTextField('Resubmission note', 500);
 
 interface CapacityCriteriaDetailWorkspaceProps {
   capacityId: string;
@@ -125,11 +128,19 @@ export function CapacityCriteriaDetailWorkspace({
   }
 
   async function handleResubmitAnnouncement() {
+    const parsedNote = resubmitNoteSchema.safeParse(resubmitNote);
+    if (!parsedNote.success) {
+      setCapacityActionError(
+        parsedNote.error.issues[0]?.message ?? 'Invalid resubmission note.'
+      );
+      return;
+    }
+
     setCapacityActionError(null);
     setCapacityActionSuccess(null);
     setIsUpdatingCapacity(true);
     try {
-      await resubmitMyCapacity(capacityId, resubmitNote);
+      await resubmitMyCapacity(capacityId, parsedNote.data);
       setResubmitNote('');
       setCapacityActionSuccess(
         'Revised capacity announcement and criteria resubmitted to Department Head.'
