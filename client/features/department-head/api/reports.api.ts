@@ -44,11 +44,15 @@ export async function fetchDepartmentHeadReport(
 
 export async function fetchDepartmentHeadReportSubmissions(
   source: ReportSubmissionSource,
-  search: string,
+  filters: {
+    search: string;
+    academicYear?: string;
+    mentorId?: string;
+  },
   page: number,
   limit: number
 ): Promise<DepartmentHeadReportSubmissionsPage> {
-  const query = buildQuery({ source, search, page, limit });
+  const query = buildQuery({ source, ...filters, page, limit });
   const response = await apiClient<
     DepartmentHeadReportSubmission[],
     PaginatedResponse<DepartmentHeadReportSubmission>
@@ -61,6 +65,17 @@ export async function fetchDepartmentHeadMentorReportAttachment(
 ): Promise<{ blob: Blob; fileName: string | null }> {
   return apiFetchBlob(
     `/department-head/reports/submissions/mentor/${encodeURIComponent(reportId)}/file`
+  );
+}
+
+export async function fetchDepartmentHeadMentorReportArchive(
+  academicYear: string,
+  mentorId?: string,
+  search?: string
+): Promise<{ blob: Blob; fileName: string | null }> {
+  const query = buildQuery({ academicYear, mentorId, search });
+  return apiFetchBlob(
+    `/department-head/reports/submissions/mentor/archive?${query}`
   );
 }
 

@@ -2,14 +2,21 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
+  DepartmentHeadReportArchive,
   DepartmentHeadReportAttachment,
   DepartmentHeadReportSubmission,
   DepartmentHeadReportSubmissionsPage,
 } from '../types/report-submissions.types';
-import type { ReportSubmissionsQueryDTO } from '../validations/report-submissions.validation';
+import type {
+  ReportSubmissionsArchiveQueryDTO,
+  ReportSubmissionsQueryDTO,
+} from '../validations/report-submissions.validation';
+import { createZipArchive } from './zip-archive';
 
 const SUBMITTED_TO_DEPARTMENT_PREFIX = 'SUBMITTED_TO_DEPARTMENT:';
 const REPORT_FILE_URL_PREFIX = '/api/student/report-files/';
+const MAX_ARCHIVE_FILES = 500;
+const MAX_ARCHIVE_CONTENT_BYTES = 250 * 1024 * 1024;
 
 const studentSelect = {
   name: true,
@@ -20,6 +27,7 @@ const studentSelect = {
       middleName: true,
       lastName: true,
       studentId: true,
+      batch: true,
     },
   },
 } satisfies Prisma.UserSelect;
@@ -38,6 +46,7 @@ const mentorReportSelect = {
   student: { select: studentSelect },
   placement: {
     select: {
+      academicYear: true,
       company: { select: { name: true } },
       mentor: { select: { name: true } },
     },
@@ -57,7 +66,12 @@ const supervisorReportSelect = {
   updatedAt: true,
   supervisor: { select: { name: true } },
   student: { select: studentSelect },
-  placement: { select: { company: { select: { name: true } } } },
+  placement: {
+    select: {
+      academicYear: true,
+      company: { select: { name: true } },
+    },
+  },
 } satisfies Prisma.SupervisorFinalReportSelect;
 
 function getStudentName(student: {
@@ -123,6 +137,72 @@ function buildStudentSearch(search?: string): Prisma.UserWhereInput | undefined 
   };
 }
 
+function buildMentorReportWhere(
+  search?: string,
+  academicYear?: string,
+  mentorId?: string
+): Prisma.ReportWhereInput {
+  const studentSearch = buildStudentSearch(search);
+  return {
+    reportType: 'FINAL',
+    status: 'APPROVED',
+    departmentComments: { startsWith: SUBMITTED_TO_DEPARTMENT_PREFIX },
+    ...(studentSearch ? { student: { is: studentSearch } } : {}),
+    ...(academicYear || mentorId
+      ? {
+          placement: {
+            is: {
+              ...(academicYear ? { academicYear } : {}),
+              ...(mentorId ? { mentorId } : {}),
+            },
+          },
+        }
+      : {}),
+  };
+}
+
+function buildSupervisorReportWhere(
+  search?: string,
+  academicYear?: string,
+  mentorId?: string
+): Prisma.SupervisorFinalReportWhereInput {
+  const studentSearch = buildStudentSearch(search);
+  return {
+    status: 'SUBMITTED',
+    ...(studentSearch ? { student: { is: studentSearch } } : {}),
+    ...(academicYear || mentorId
+      ? {
+          placement: {
+            is: {
+              ...(academicYear ? { academicYear } : {}),
+              ...(mentorId ? { mentorId } : {}),
+            },
+          },
+        }
+      : {}),
+  };
+}
+
+function getReportFileId(fileUrl: string): string | null {
+  if (!fileUrl.startsWith(REPORT_FILE_URL_PREFIX)) return null;
+  const fileId = fileUrl.slice(REPORT_FILE_URL_PREFIX.length);
+  return /^[a-zA-Z0-9_-]+$/.test(fileId) ? fileId : null;
+}
+
+function getArchiveEntryName(
+  studentId: string,
+  reportId: string,
+  originalName: string
+): string {
+  const safePart = (value: string) =>
+    value
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+      .replace(/^\.+$/, 'report')
+      .slice(0, 100);
+  const safeFileName = safePart(originalName.split(/[\\/]/).pop() ?? 'report');
+  return `${safePart(studentId)}-${reportId}-${safeFileName}`;
+}
+
 function getPagination(
   page: number,
   limit: number,
@@ -142,16 +222,14 @@ function getPagination(
 export async function listDepartmentHeadReportSubmissions(
   query: ReportSubmissionsQueryDTO
 ): Promise<DepartmentHeadReportSubmissionsPage> {
-  const studentSearch = buildStudentSearch(query.search);
   const skip = (query.page - 1) * query.limit;
 
   if (query.source === 'MENTOR') {
-    const where: Prisma.ReportWhereInput = {
-      reportType: 'FINAL',
-      status: 'APPROVED',
-      departmentComments: { startsWith: SUBMITTED_TO_DEPARTMENT_PREFIX },
-      ...(studentSearch ? { student: { is: studentSearch } } : {}),
-    };
+    const where = buildMentorReportWhere(
+      query.search,
+      query.academicYear,
+      query.mentorId
+    );
     const [totalItems, rows] = await prisma.$transaction([
       prisma.report.count({ where }),
       prisma.report.findMany({
@@ -169,6 +247,8 @@ export async function listDepartmentHeadReportSubmissions(
         reportId: row.id,
         studentId: getStudentIdentifier(row.student),
         studentName: getStudentName(row.student),
+        academicYear: row.placement.academicYear,
+        batch: row.student.studentProfile?.batch ?? null,
         submitterName:
           row.acceptedByMentorName ??
           row.placement.mentor?.name ??
@@ -193,10 +273,11 @@ export async function listDepartmentHeadReportSubmissions(
     };
   }
 
-  const where: Prisma.SupervisorFinalReportWhereInput = {
-    status: 'SUBMITTED',
-    ...(studentSearch ? { student: { is: studentSearch } } : {}),
-  };
+  const where = buildSupervisorReportWhere(
+    query.search,
+    query.academicYear,
+    query.mentorId
+  );
   const [totalItems, rows] = await prisma.$transaction([
     prisma.supervisorFinalReport.count({ where }),
     prisma.supervisorFinalReport.findMany({
@@ -214,6 +295,8 @@ export async function listDepartmentHeadReportSubmissions(
       reportId: row.id,
       studentId: getStudentIdentifier(row.student),
       studentName: getStudentName(row.student),
+      academicYear: row.placement.academicYear,
+      batch: row.student.studentProfile?.batch ?? null,
       submitterName: row.supervisor.name,
       companyName: row.placement.company.name,
       title: 'Final Internship Report',
@@ -229,6 +312,132 @@ export async function listDepartmentHeadReportSubmissions(
       hasAttachment: false,
     })),
     pagination: getPagination(query.page, query.limit, totalItems),
+  };
+}
+
+export async function createDepartmentHeadMentorReportArchive(
+  query: ReportSubmissionsArchiveQueryDTO
+): Promise<DepartmentHeadReportArchive> {
+  const reports = await prisma.report.findMany({
+    where: {
+      ...buildMentorReportWhere(
+        query.search,
+        query.academicYear,
+        query.mentorId
+      ),
+      fileUrl: { startsWith: REPORT_FILE_URL_PREFIX },
+    },
+    orderBy: [{ departmentComments: 'desc' }, { updatedAt: 'desc' }],
+    take: MAX_ARCHIVE_FILES + 1,
+    select: {
+      id: true,
+      studentId: true,
+      fileUrl: true,
+      student: {
+        select: {
+          identifier: true,
+          studentProfile: { select: { studentId: true } },
+        },
+      },
+    },
+  });
+
+  if (reports.length === 0) {
+    throw new AppError(
+      'No mentor report files were found for the selected filters.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+  if (reports.length > MAX_ARCHIVE_FILES) {
+    throw new AppError(
+      `The ZIP can contain at most ${MAX_ARCHIVE_FILES} files. Narrow the filters and try again.`,
+      413,
+      'FILE_TOO_LARGE'
+    );
+  }
+
+  const fileIds = reports.map((report) => getReportFileId(report.fileUrl));
+  if (fileIds.some((fileId) => fileId === null)) {
+    throw new AppError(
+      'One or more submitted report files are unavailable.',
+      409,
+      'CONFLICT'
+    );
+  }
+  const validFileIds = fileIds.filter(
+    (fileId): fileId is string => fileId !== null
+  );
+
+  const metadata = await prisma.reportFile.findMany({
+    where: { id: { in: validFileIds } },
+    select: {
+      id: true,
+      studentId: true,
+      originalName: true,
+      sizeBytes: true,
+    },
+  });
+  const metadataById = new Map(metadata.map((file) => [file.id, file]));
+
+  let totalContentBytes = 0;
+  for (const [index, report] of reports.entries()) {
+    const file = metadataById.get(validFileIds[index]);
+    if (!file || file.studentId !== report.studentId) {
+      throw new AppError(
+        'One or more submitted report files are unavailable.',
+        409,
+        'CONFLICT'
+      );
+    }
+
+    totalContentBytes += file.sizeBytes;
+    if (totalContentBytes > MAX_ARCHIVE_CONTENT_BYTES) {
+      throw new AppError(
+        'The selected report files are too large to download as one ZIP.',
+        413,
+        'FILE_TOO_LARGE'
+      );
+    }
+  }
+
+  const contents = await prisma.reportFile.findMany({
+    where: { id: { in: validFileIds } },
+    select: { id: true, studentId: true, content: true },
+  });
+  const contentsById = new Map(contents.map((file) => [file.id, file]));
+  const entries = reports.map((report, index) => {
+    const fileId = validFileIds[index];
+    const metadataRecord = metadataById.get(fileId);
+    const contentRecord = contentsById.get(fileId);
+    if (
+      !metadataRecord ||
+      !contentRecord ||
+      contentRecord.studentId !== report.studentId ||
+      contentRecord.content.byteLength !== metadataRecord.sizeBytes
+    ) {
+      throw new AppError(
+        'One or more submitted report files are unavailable.',
+        409,
+        'CONFLICT'
+      );
+    }
+
+    return {
+      fileName: getArchiveEntryName(
+        report.student.studentProfile?.studentId ??
+          report.student.identifier,
+        report.id,
+        metadataRecord.originalName
+      ),
+      content: Buffer.from(contentRecord.content),
+    };
+  });
+
+  const yearSuffix = query.academicYear.replace(/[^0-9A-Za-z_-]/g, '-');
+  return {
+    fileName: `SEIMS-mentor-final-reports-${yearSuffix}.zip`,
+    content: createZipArchive(entries),
   };
 }
 

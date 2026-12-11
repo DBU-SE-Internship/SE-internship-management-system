@@ -7,6 +7,8 @@ export interface DepartmentHeadReportSubmission {
   reportId: string;
   studentId: string;
   studentName: string;
+  academicYear: string;
+  batch: string | null;
   submitterName: string;
   companyName: string;
   title: string;
@@ -30,5 +32,10 @@ export interface DepartmentHeadReportSubmissionsPage {
 export interface DepartmentHeadReportAttachment {
   originalName: string;
   mimeType: string;
+  content: Buffer;
+}
+
+export interface DepartmentHeadReportArchive {
+  fileName: string;
   content: Buffer;
 }

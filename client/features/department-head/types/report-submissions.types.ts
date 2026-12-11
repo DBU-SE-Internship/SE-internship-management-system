@@ -7,6 +7,8 @@ export interface DepartmentHeadReportSubmission {
   reportId: string;
   studentId: string;
   studentName: string;
+  academicYear: string;
+  batch: string | null;
   submitterName: string;
   companyName: string;
   title: string;

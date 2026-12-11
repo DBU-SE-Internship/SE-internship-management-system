@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
@@ -14,21 +14,47 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import type { PaginationMeta } from '@/types/api.types';
 import {
+  fetchDepartmentHeadMentorReportArchive,
   fetchDepartmentHeadMentorReportAttachment,
   fetchDepartmentHeadReportSubmissions,
 } from '../api/reports.api';
+import { fetchMentors } from '../api/mentor-management.api';
 import type {
   DepartmentHeadReportSubmission,
   ReportSubmissionSource,
 } from '../types/report-submissions.types';
+import type { MentorListItem } from '../types/mentor-management.types';
 
 const PAGE_LIMIT = 20;
+const MENTOR_PAGE_LIMIT = 100;
 
 interface SubmissionResult {
   data: DepartmentHeadReportSubmission[];
   pagination: PaginationMeta;
+}
+
+async function fetchAllMentorOptions(): Promise<MentorListItem[]> {
+  const firstPage = await fetchMentors({
+    page: 1,
+    limit: MENTOR_PAGE_LIMIT,
+  });
+  if (firstPage.pagination.totalPages <= 1) return firstPage.items;
+
+  const otherPages = await Promise.all(
+    Array.from({ length: firstPage.pagination.totalPages - 1 }, (_, index) =>
+      fetchMentors({
+        page: index + 2,
+        limit: MENTOR_PAGE_LIMIT,
+      })
+    )
+  );
+  return [firstPage, ...otherPages]
+    .flatMap((response) => response.items)
+    .sort((left, right) => left.name.localeCompare(right.name));
 }
 
 function DetailField({
@@ -50,12 +76,26 @@ function formatSubmittedAt(value: string): string {
   return new Date(value).toLocaleString();
 }
 
+function formatAcademicYear(startYear: string): string {
+  const endYear = Number(startYear) + 1;
+  return `${startYear}/${String(endYear).slice(-2)}`;
+}
+
 export function ReportSubmissionTrackingPanel() {
   const [source, setSource] = useState<ReportSubmissionSource>('MENTOR');
   const [draftSearch, setDraftSearch] = useState('');
   const [search, setSearch] = useState('');
+  const [draftAcademicYear, setDraftAcademicYear] = useState('');
+  const [academicYear, setAcademicYear] = useState('');
+  const [draftMentorId, setDraftMentorId] = useState('');
+  const [mentorId, setMentorId] = useState('');
   const [page, setPage] = useState(1);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const [mentors, setMentors] = useState<MentorListItem[]>([]);
+  const [mentorError, setMentorError] = useState<string | null>(null);
+  const [isLoadingMentors, setIsLoadingMentors] = useState(true);
+  const [isDownloadingArchive, setIsDownloadingArchive] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [resultState, setResultState] = useState<{
     key: string;
     result: SubmissionResult;
@@ -74,7 +114,24 @@ export function ReportSubmissionTrackingPanel() {
   const requestVersion = useRef(0);
   const attachmentUrl = useRef<string | null>(null);
 
-  const requestKey = JSON.stringify([source, search, page, reloadVersion]);
+  const requestKey = JSON.stringify([
+    source,
+    search,
+    academicYear,
+    mentorId,
+    page,
+    reloadVersion,
+  ]);
+  const mentorOptions = useMemo(
+    () => [
+      { value: '', label: 'All mentors' },
+      ...mentors.map((mentor) => ({
+        value: mentor.id,
+        label: `${mentor.name} (${mentor.staffId})`,
+      })),
+    ],
+    [mentors]
+  );
   const result =
     resultState?.key === requestKey ? resultState.result : null;
   const error = errorState?.key === requestKey ? errorState.message : null;
@@ -83,7 +140,42 @@ export function ReportSubmissionTrackingPanel() {
 
   useEffect(() => {
     let active = true;
-    fetchDepartmentHeadReportSubmissions(source, search, page, PAGE_LIMIT)
+    void fetchAllMentorOptions()
+      .then((items) => {
+        if (active) setMentors(items);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setMentorError(
+            cause instanceof Error
+              ? cause.message
+              : 'Unable to load the mentor list.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingMentors(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchDepartmentHeadReportSubmissions(
+      source,
+      {
+        search,
+        ...(academicYear
+          ? { academicYear: formatAcademicYear(academicYear) }
+          : {}),
+        ...(mentorId ? { mentorId } : {}),
+      },
+      page,
+      PAGE_LIMIT
+    )
       .then((response) => {
         if (active) {
           setResultState({
@@ -107,7 +199,7 @@ export function ReportSubmissionTrackingPanel() {
     return () => {
       active = false;
     };
-  }, [page, requestKey, search, source]);
+  }, [academicYear, mentorId, page, requestKey, search, source]);
 
   useEffect(
     () => () => {
@@ -138,11 +230,60 @@ export function ReportSubmissionTrackingPanel() {
     setPage(1);
   }
 
-  function applySearch() {
+  function applyFilters() {
     clearAttachmentPreview();
     setSelectedReportId(null);
     setSearch(draftSearch.trim());
+    setAcademicYear(draftAcademicYear.trim());
+    setMentorId(draftMentorId);
     setPage(1);
+    setArchiveError(null);
+  }
+
+  function clearFilters() {
+    clearAttachmentPreview();
+    setSelectedReportId(null);
+    setDraftSearch('');
+    setSearch('');
+    setDraftAcademicYear('');
+    setAcademicYear('');
+    setDraftMentorId('');
+    setMentorId('');
+    setPage(1);
+    setArchiveError(null);
+  }
+
+  async function downloadArchive() {
+    const selectedYearStart = draftAcademicYear.trim();
+    const selectedSearch = draftSearch.trim();
+    if (!selectedYearStart || source !== 'MENTOR') return;
+    const selectedAcademicYear = formatAcademicYear(selectedYearStart);
+    applyFilters();
+    setArchiveError(null);
+    setIsDownloadingArchive(true);
+    try {
+      const { blob, fileName } = await fetchDepartmentHeadMentorReportArchive(
+        selectedAcademicYear,
+        draftMentorId || undefined,
+        selectedSearch || undefined
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download =
+        fileName ??
+        `SEIMS-mentor-final-reports-${selectedAcademicYear.replace('/', '-')}.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause: unknown) {
+      setArchiveError(
+        cause instanceof Error
+          ? cause.message
+          : 'Unable to download the selected report files.'
+      );
+    } finally {
+      setIsDownloadingArchive(false);
+    }
   }
 
   async function viewSubmission(submission: DepartmentHeadReportSubmission) {
@@ -245,37 +386,76 @@ export function ReportSubmissionTrackingPanel() {
             </Button>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1">
+          <form
+            className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(160px,0.7fr)_minmax(220px,1fr)_minmax(240px,1.2fr)_auto_auto]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              applyFilters();
+            }}
+          >
+            <YearPicker
+              label="Academic year"
+              value={draftAcademicYear}
+              onChange={setDraftAcademicYear}
+              clearable
+              emptyLabel="All years"
+              hint="Choose the starting year; for example, 2026 means 2026/27."
+            />
+            <Select
+              label="Academic mentor"
+              value={draftMentorId}
+              onChange={(event) => setDraftMentorId(event.target.value)}
+              options={mentorOptions}
+              disabled={isLoadingMentors || Boolean(mentorError)}
+              hint={isLoadingMentors ? 'Loading mentors…' : undefined}
+            />
+            <div>
               <Input
                 label="Find student"
                 value={draftSearch}
                 onChange={(event) => setDraftSearch(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') applySearch();
-                }}
                 placeholder="Search by student name or ID"
               />
             </div>
-            <div className="flex gap-2">
-              <Button type="button" onClick={applySearch}>
-                Search
-              </Button>
+            <Button type="submit">
+              Apply filters
+            </Button>
+            <Button type="button" variant="outline" onClick={clearFilters}>
+              Clear
+            </Button>
+          </form>
+
+          {mentorError && (
+            <Alert variant="error" title="Mentor list unavailable">
+              {mentorError}
+            </Alert>
+          )}
+          {archiveError && (
+            <Alert variant="error" title="ZIP download failed">
+              {archiveError}
+            </Alert>
+          )}
+          {source === 'MENTOR' ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3">
+              <p className="text-sm text-muted-foreground">
+                Download uploaded mentor reports for the selected year and
+                filters as one ZIP file.
+              </p>
               <Button
                 type="button"
-                variant="outline"
-                onClick={() => {
-                  setDraftSearch('');
-                  clearAttachmentPreview();
-                  setSelectedReportId(null);
-                  setSearch('');
-                  setPage(1);
-                }}
+                disabled={!draftAcademicYear || isDownloadingArchive}
+                isLoading={isDownloadingArchive}
+                onClick={() => void downloadArchive()}
               >
-                Clear
+                Download batch files (.zip)
               </Button>
             </div>
-          </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Supervisor submissions are stored as report details and do not
+              include uploaded files to bundle.
+            </p>
+          )}
 
           {attachmentError && (
             <Alert variant="error" title="Report file unavailable">
@@ -303,8 +483,8 @@ export function ReportSubmissionTrackingPanel() {
             <EmptyState
               title="No final reports found"
               description={
-                search
-                  ? 'Try another student name or ID.'
+                search || academicYear || mentorId
+                  ? 'No reports match the selected year, mentor, and student search.'
                   : source === 'MENTOR'
                     ? 'Mentor final reports sent to the Department Head will appear here.'
                     : 'Submitted supervisor final reports will appear here.'
@@ -317,6 +497,8 @@ export function ReportSubmissionTrackingPanel() {
                   <thead className="bg-muted/50 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3">Student</th>
+                      <th className="px-4 py-3">Academic year</th>
+                      <th className="px-4 py-3">Batch</th>
                       <th className="px-4 py-3">Submitted by</th>
                       <th className="px-4 py-3">Report</th>
                       <th className="px-4 py-3">Submitted</th>
@@ -333,6 +515,12 @@ export function ReportSubmissionTrackingPanel() {
                           <p className="text-xs text-muted-foreground">
                             {submission.studentId}
                           </p>
+                        </td>
+                        <td className="px-4 py-3 text-foreground">
+                          {submission.academicYear}
+                        </td>
+                        <td className="px-4 py-3 text-foreground">
+                          {submission.batch ?? '—'}
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-medium text-foreground">

@@ -116,6 +116,7 @@ import {
   getDepartmentHeadReportsOverviewHandler,
 } from '../controllers/reports.controller';
 import {
+  downloadDepartmentHeadMentorReportArchiveHandler,
   downloadDepartmentHeadMentorReportAttachmentHandler,
   listDepartmentHeadReportSubmissionsHandler,
 } from '../controllers/report-submissions.controller';
@@ -130,6 +131,7 @@ import {
 import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
 import {
   reportSubmissionParamsSchema,
+  reportSubmissionsArchiveQuerySchema,
   reportSubmissionsQuerySchema,
 } from '../validations/report-submissions.validation';
 
@@ -159,6 +161,11 @@ departmentHeadRoutes.get(
   '/reports/submissions',
   validate({ query: reportSubmissionsQuerySchema }),
   listDepartmentHeadReportSubmissionsHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/mentor/archive',
+  validate({ query: reportSubmissionsArchiveQuerySchema }),
+  downloadDepartmentHeadMentorReportArchiveHandler
 );
 departmentHeadRoutes.get(
   '/reports/submissions/mentor/:reportId/file',
