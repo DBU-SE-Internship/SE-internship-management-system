@@ -73,6 +73,11 @@ const COOKIES = {
   companyRep: '',
 };
 
+let previousApplicationCycle: {
+  isOpen: boolean;
+  eligibleBatches: string[];
+} | null = null;
+
 function extractSessionCookie(setCookieHeaders: string[]): string {
   const tokenCookie = setCookieHeaders.find((c) =>
     c.startsWith('better-auth.session_token=')
@@ -200,6 +205,11 @@ async function createDirectBetterAuthCookie(email: string): Promise<string> {
 describe('Student Company Browsing, Applications & Authorization (#26-#33)', () => {
   before(async () => {
     resetStudentStoreForTests();
+    previousApplicationCycle =
+      await prisma.internshipApplicationCycleSetting.findUnique({
+        where: { id: 'global' },
+        select: { isOpen: true, eligibleBatches: true },
+      });
     await cleanupTestData();
 
     IDS.studentA = await createProvisionedUser({
@@ -285,6 +295,18 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
           cgpa: 3.3,
         },
       ],
+    });
+    await prisma.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: true,
+        eligibleBatches: ['2015'],
+      },
+      update: {
+        isOpen: true,
+        eligibleBatches: ['2015'],
+      },
     });
 
     const ethioCompany = await prisma.company.create({
@@ -536,6 +558,20 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
   after(async () => {
     resetStudentStoreForTests();
     await cleanupTestData();
+    if (previousApplicationCycle) {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: {
+          id: 'global',
+          ...previousApplicationCycle,
+        },
+        update: previousApplicationCycle,
+      });
+    } else {
+      await prisma.internshipApplicationCycleSetting.deleteMany({
+        where: { id: 'global' },
+      });
+    }
     if (server) {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
@@ -1075,5 +1111,140 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       }
     );
     assert.equal(activePlacementSubmit.status, 409);
+  });
+
+  it('enforces the global application cycle and batch eligibility without hiding submitted applications', async () => {
+    const priorApplication = await prisma.internshipApplication.findUnique({
+      where: {
+        studentId_capacityId: {
+          studentId: IDS.studentA,
+          capacityId: IDS.capFull,
+        },
+      },
+      select: { id: true },
+    });
+    const application =
+      priorApplication ??
+      (await prisma.internshipApplication.create({
+        data: {
+          studentId: IDS.studentA,
+          capacityId: IDS.capFull,
+          priority: 5,
+          preferredLocation: 'Addis Ababa',
+        },
+        select: { id: true },
+      }));
+
+    try {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: {
+          id: 'global',
+          isOpen: false,
+          eligibleBatches: ['2015'],
+        },
+        update: {
+          isOpen: false,
+          eligibleBatches: ['2015'],
+        },
+      });
+
+      for (const path of [
+        '/api/student/companies',
+        '/api/student/companies/filters',
+        `/api/student/companies/${IDS.capEthio}`,
+        '/api/companies/approved-capacities',
+        `/api/companies/approved-capacities/${IDS.capEthio}/criteria`,
+      ]) {
+        const response = await fetch(`${baseUrl}${path}`, {
+          headers: { Cookie: COOKIES.studentA },
+        });
+        assert.equal(response.status, 403, `${path} must be blocked while closed`);
+      }
+
+      const closedSubmit = await fetch(`${baseUrl}/api/student/applications`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: COOKIES.studentA,
+        },
+        body: JSON.stringify({ capacityId: IDS.capChapa }),
+      });
+      assert.equal(closedSubmit.status, 403);
+
+      const applicationsWhileClosed = await fetch(
+        `${baseUrl}/api/student/applications`,
+        { headers: { Cookie: COOKIES.studentA } }
+      );
+      assert.equal(applicationsWhileClosed.status, 200);
+      const closedApplicationsBody = (await applicationsWhileClosed.json()) as {
+        data: Array<{ id: string }>;
+      };
+      assert.ok(
+        closedApplicationsBody.data.some(({ id }) => id === application.id),
+        'Previously submitted applications remain visible while the cycle is closed'
+      );
+
+      await prisma.internshipApplicationCycleSetting.update({
+        where: { id: 'global' },
+        data: { isOpen: true, eligibleBatches: ['2016'] },
+      });
+      const ineligibleCompanies = await fetch(
+        `${baseUrl}/api/student/companies`,
+        { headers: { Cookie: COOKIES.studentA } }
+      );
+      assert.equal(ineligibleCompanies.status, 403);
+      const ineligibleApprovedCapacities = await fetch(
+        `${baseUrl}/api/companies/approved-capacities`,
+        { headers: { Cookie: COOKIES.studentA } }
+      );
+      assert.equal(ineligibleApprovedCapacities.status, 403);
+      const applicationsAfterEligibilityChange = await fetch(
+        `${baseUrl}/api/student/applications`,
+        { headers: { Cookie: COOKIES.studentA } }
+      );
+      assert.equal(applicationsAfterEligibilityChange.status, 200);
+      const changedEligibilityBody =
+        (await applicationsAfterEligibilityChange.json()) as {
+          data: Array<{ id: string }>;
+        };
+      assert.ok(
+        changedEligibilityBody.data.some(({ id }) => id === application.id),
+        'Changing eligible batches must not delete existing applications'
+      );
+
+      await prisma.internshipApplicationCycleSetting.update({
+        where: { id: 'global' },
+        data: { eligibleBatches: ['2015'] },
+      });
+      const eligibleCompanies = await fetch(
+        `${baseUrl}/api/student/companies`,
+        { headers: { Cookie: COOKIES.studentA } }
+      );
+      assert.equal(eligibleCompanies.status, 200);
+      const eligibleApprovedCapacities = await fetch(
+        `${baseUrl}/api/companies/approved-capacities`,
+        { headers: { Cookie: COOKIES.studentA } }
+      );
+      assert.equal(eligibleApprovedCapacities.status, 200);
+    } finally {
+      if (!priorApplication) {
+        await prisma.internshipApplication.delete({
+          where: { id: application.id },
+        });
+      }
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: {
+          id: 'global',
+          isOpen: true,
+          eligibleBatches: ['2015'],
+        },
+        update: {
+          isOpen: true,
+          eligibleBatches: ['2015'],
+        },
+      });
+    }
   });
 });

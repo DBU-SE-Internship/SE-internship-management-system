@@ -7,7 +7,9 @@ import { AppError } from '../../../shared/utils/AppError';
 import { placementMatchingStoredResultSchema } from './placement-matching.validation';
 
 const finalizedPlacementReferenceSchema = z.object({
-  applicationId: z.string().min(1),
+  candidateId: z.string().min(1).optional(),
+  applicationId: z.string().min(1).nullable(),
+  sourceKind: z.enum(['APPLICATION', 'NON_APPLICANT']).optional(),
   placementId: z.string().min(1),
   startDate: z.string().datetime(),
   endDate: z.string().datetime(),
@@ -54,9 +56,10 @@ export interface PlacementRunReversalPlan {
 }
 
 export function applicationIdForFinalizedPlacement(
-  applicationId: string,
+  applicationId: string | null,
   applicationIdsWithHistory: ReadonlySet<string>
 ): string | null {
+  if (applicationId === null) return null;
   return applicationIdsWithHistory.has(applicationId) ? null : applicationId;
 }
 
@@ -108,9 +111,9 @@ export function buildPlacementRunReversalPlan(
         application.allocation.status === 'ALLOCATED' &&
         application.allocation.selected
     );
-  const applicationById = new Map(
+  const applicationByCandidateId = new Map(
     allocatedApplications.map((application) => [
-      application.applicationId,
+      application.candidateId ?? application.applicationId,
       application,
     ])
   );
@@ -120,17 +123,17 @@ export function buildPlacementRunReversalPlan(
       reference,
     ])
   );
-  const referenceByApplicationId = new Map(
+  const referenceByCandidateId = new Map(
     finalizedResults.placements.map((reference) => [
-      reference.applicationId,
+      reference.candidateId ?? reference.applicationId,
       reference,
     ])
   );
 
   if (
-    applicationById.size !== allocatedApplications.length ||
+    applicationByCandidateId.size !== allocatedApplications.length ||
     referenceByPlacementId.size !== finalizedResults.placements.length ||
-    referenceByApplicationId.size !== finalizedResults.placements.length ||
+    referenceByCandidateId.size !== finalizedResults.placements.length ||
     allocatedApplications.length !== finalizedResults.placements.length ||
     placementRecords.length !== finalizedResults.placements.length
   ) {
@@ -150,7 +153,10 @@ export function buildPlacementRunReversalPlan(
   const capacitySlotsToRestore = new Map<string, number>();
 
   for (const reference of finalizedResults.placements) {
-    const application = applicationById.get(reference.applicationId);
+    const candidateId = reference.candidateId ?? reference.applicationId;
+    const application = candidateId
+      ? applicationByCandidateId.get(candidateId)
+      : undefined;
     const placement = placementById.get(reference.placementId);
     const opportunity = application?.opportunity;
     if (
@@ -161,6 +167,7 @@ export function buildPlacementRunReversalPlan(
       opportunity.capacityId !== placement.capacityId ||
       opportunity.companyId !== placement.companyId ||
       application.student.userId !== placement.studentId ||
+      application.applicationId !== reference.applicationId ||
       placement.academicYear !== run.academicYear ||
       placement.assignedById !== run.finalizedById ||
       placement.startDate.toISOString() !== reference.startDate ||
@@ -175,7 +182,21 @@ export function buildPlacementRunReversalPlan(
       );
     }
 
-    if (placement.applicationId === null) {
+    if (
+      reference.sourceKind === 'NON_APPLICANT' &&
+      reference.applicationId !== null
+    ) {
+      throw new AppError(
+        'A non-applicant placement has an application link; the run cannot be reversed safely.',
+        409,
+        'CONFLICT'
+      );
+    }
+
+    if (
+      placement.applicationId === null &&
+      reference.sourceKind !== 'NON_APPLICANT'
+    ) {
       if (
         !applicationLinks.some(
           (link) =>

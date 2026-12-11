@@ -113,15 +113,30 @@ import {
   getDepartmentHeadReportsOverviewHandler,
 } from '../controllers/reports.controller';
 import {
+  getInternshipApplicationCycleHandler,
+  updateInternshipApplicationCycleHandler,
+} from '../controllers/application-cycle.controller';
+import {
   departmentHeadReportQuerySchema,
   departmentHeadReportsOverviewQuerySchema,
 } from '../validations/reports.validation';
+import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
 
 const departmentHeadRoutes = Router();
 
 departmentHeadRoutes.use(
   authenticateSession,
   requireRole([ROLES.DEPARTMENT_HEAD])
+);
+
+departmentHeadRoutes.get(
+  '/application-cycle',
+  getInternshipApplicationCycleHandler
+);
+departmentHeadRoutes.put(
+  '/application-cycle',
+  validate({ body: updateInternshipApplicationCycleSchema }),
+  updateInternshipApplicationCycleHandler
 );
 
 departmentHeadRoutes.get(

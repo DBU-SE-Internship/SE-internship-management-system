@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DEPARTMENT_HEAD_REPORT_TYPES } from '../types/reports.types';
 
 const reportStatusOptions: Record<string, readonly string[]> = {
-  PLACEMENTS: ['ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED'],
+  PLACEMENTS: ['ASSIGNED', 'ACTIVE', 'COMPLETED'],
   COMPANIES: ['PENDING', 'ACTIVE', 'SUSPENDED', 'EXPIRED'],
   MENTOR_WORKLOAD: ['ACTIVE', 'INACTIVE', 'PENDING_PASSWORD_CHANGE'],
   ATTENDANCE: ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'],

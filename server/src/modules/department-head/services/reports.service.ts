@@ -128,7 +128,7 @@ function placementFilters(
 ): Prisma.PlacementWhereInput {
   return {
     ...(query.academicYear ? { academicYear: query.academicYear } : {}),
-    ...(status ? { status } : {}),
+    status: status ? status : { not: 'TERMINATED' },
     student: { is: buildUserSearch(query.student) },
     ...(query.company
       ? { company: { is: buildCompanySearch(query.company) } }
@@ -208,7 +208,6 @@ export async function getDepartmentHeadReportsOverview(
         notStartedStudentGroups,
         undertakingStudentGroups,
         completedInternships,
-        terminatedInternships,
         activeCompanies,
         internshipOpportunities,
         activeMentors,
@@ -231,13 +230,6 @@ export async function getDepartmentHeadReportsOverview(
           where: {
             ...placementYear,
             status: 'COMPLETED',
-            student: { is: studentWhere },
-          },
-        }),
-        transaction.placement.count({
-          where: {
-            ...placementYear,
-            status: 'TERMINATED',
             student: { is: studentWhere },
           },
         }),
@@ -275,7 +267,7 @@ export async function getDepartmentHeadReportsOverview(
         (total, capacity) => total + capacity._count.placements,
         0
       );
-      const endedInternships = completedInternships + terminatedInternships;
+      const endedInternships = completedInternships;
 
       return {
         academicYear: academicYear ?? null,
@@ -312,7 +304,6 @@ async function getPlacementReport(
     'ASSIGNED',
     'ACTIVE',
     'COMPLETED',
-    'TERMINATED',
   ]);
   const where = placementFilters(query, status);
   const [placements, total, statusGroups] = await prisma.$transaction([

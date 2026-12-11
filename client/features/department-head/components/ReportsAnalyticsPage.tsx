@@ -72,7 +72,6 @@ const REPORT_STATUSES: Partial<
     { value: 'ASSIGNED', label: 'Assigned' },
     { value: 'ACTIVE', label: 'Active' },
     { value: 'COMPLETED', label: 'Completed' },
-    { value: 'TERMINATED', label: 'Terminated' },
   ],
   COMPANIES: [
     { value: 'ACTIVE', label: 'Active partnership' },

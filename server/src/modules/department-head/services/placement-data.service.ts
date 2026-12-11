@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { PORTAL_TYPES, ROLES } from '../../../shared/constants/roles';
+import { GLOBAL_APPLICATION_CYCLE_SETTING_ID } from '../../../shared/utils/internship-application-cycle';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
   PaginatedResult,
@@ -509,6 +510,23 @@ function buildApplicationWhere(
   };
 }
 
+async function getEligibleApplicationBatches(): Promise<string[]> {
+  const setting = await prisma.internshipApplicationCycleSetting.findUnique({
+    where: { id: GLOBAL_APPLICATION_CYCLE_SETTING_ID },
+    select: { eligibleBatches: true },
+  });
+  return setting?.eligibleBatches ?? [];
+}
+
+export async function listPlacementAcademicYears(): Promise<string[]> {
+  const capacities = await prisma.companyCapacity.findMany({
+    distinct: ['academicYear'],
+    orderBy: { academicYear: 'desc' },
+    select: { academicYear: true },
+  });
+  return capacities.map(({ academicYear }) => academicYear);
+}
+
 export async function listPlacementApplications(
   query: PlacementApplicationListQueryDTO
 ): Promise<PaginatedResult<PlacementApplicationDTO>> {
@@ -546,6 +564,7 @@ export async function listPlacementApplications(
 export async function listPlacementApplicationStudentGroups(
   query: PlacementApplicationStudentGroupsQueryDTO
 ): Promise<PaginatedResult<PlacementApplicationStudentGroupDTO>> {
+  const eligibleBatches = await getEligibleApplicationBatches();
   const academicYearWhere = buildApplicationWhere({
     academicYear: query.academicYear,
   });
@@ -557,6 +576,7 @@ export async function listPlacementApplicationStudentGroups(
   };
   const studentWhere: Prisma.StudentProfileWhereInput = {
     enrollmentStatus: 'ACTIVE',
+    batch: { in: eligibleBatches },
     user: {
       is: {
         ...activeStudentUserWhere,
@@ -634,6 +654,7 @@ export async function listPlacementApplicationStudentGroups(
 export async function getPlacementApplicationSummary(
   query: PlacementApplicationSummaryQueryDTO
 ): Promise<PlacementApplicationSummaryDTO> {
+  const eligibleBatches = await getEligibleApplicationBatches();
   const activeUserWhere: Prisma.UserWhereInput = {
     role: ROLES.STUDENT,
     portalType: PORTAL_TYPES.INSIDER,
@@ -641,10 +662,12 @@ export async function getPlacementApplicationSummary(
   };
   const activeStudentsWhere: Prisma.StudentProfileWhereInput = {
     enrollmentStatus: 'ACTIVE',
+    batch: { in: eligibleBatches },
     user: { is: activeUserWhere },
   };
   const studentsWithApplicationsWhere: Prisma.StudentProfileWhereInput = {
     enrollmentStatus: 'ACTIVE',
+    batch: { in: eligibleBatches },
     user: {
       is: {
         ...activeUserWhere,
@@ -664,6 +687,7 @@ export async function getPlacementApplicationSummary(
 
     return {
       academicYear: query.academicYear,
+      eligibleBatches,
       totalActiveStudents,
       studentsWithApplications,
       studentsWithoutApplications:

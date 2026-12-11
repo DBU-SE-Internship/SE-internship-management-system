@@ -12,7 +12,7 @@ export interface DepartmentHeadStudentPlacement {
   companyName: string;
   internshipTitle: string | null;
   academicYear: string;
-  status: 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'TERMINATED';
+  status: 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'UNALLOCATED';
   startDate: string;
   endDate: string;
 }

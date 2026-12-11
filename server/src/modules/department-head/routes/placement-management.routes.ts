@@ -10,6 +10,7 @@ import {
   getPlacementRunHandler,
   getPlacementStudentHandler,
   generatePlacementRunHandler,
+  listPlacementAcademicYearsHandler,
   listPlacementApplicationsHandler,
   listPlacementApplicationStudentGroupsHandler,
   listPlacementOpportunitiesHandler,
@@ -79,6 +80,10 @@ placementManagementRoutes.get(
   '/applications',
   validate({ query: placementApplicationListQuerySchema }),
   listPlacementApplicationsHandler
+);
+placementManagementRoutes.get(
+  '/application-years',
+  listPlacementAcademicYearsHandler
 );
 placementManagementRoutes.get(
   '/applications/summary',

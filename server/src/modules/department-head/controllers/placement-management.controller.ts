@@ -6,6 +6,7 @@ import {
   getPlacementApplicationSummary,
   getPlacementOpportunity,
   getPlacementStudent,
+  listPlacementAcademicYears,
   listPlacementApplications,
   listPlacementApplicationStudentGroups,
   listPlacementOpportunities,
@@ -132,6 +133,19 @@ export async function listPlacementApplicationsHandler(
     const query = placementApplicationListQuerySchema.parse(req.query);
     const result = await listPlacementApplications(query);
     ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listPlacementAcademicYearsHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const years = await listPlacementAcademicYears();
+    ApiResponse.success(res, years);
   } catch (error) {
     next(error);
   }

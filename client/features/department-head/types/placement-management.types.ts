@@ -23,6 +23,12 @@ export interface PlacementRunSummary {
   completedAt: string | null;
   finalizedAt: string | null;
   updatedAt: string;
+  studentSummary: {
+    totalStudentsProcessed: number;
+    allocatedStudents: number;
+    manualReviewStudents: number;
+    unallocatedStudents: number;
+  } | null;
 }
 
 export interface PlacementRun extends PlacementRunSummary {
@@ -118,6 +124,7 @@ export interface PlacementApplicationStudentGroupsResult {
 
 export interface PlacementApplicationSummary {
   academicYear: string;
+  eligibleBatches: string[];
   totalActiveStudents: number;
   studentsWithApplications: number;
   studentsWithoutApplications: number;
@@ -142,13 +149,19 @@ export interface PlacementMatchingResult {
     manualReviewApplicationCount: number;
     allocatedStudentCount: number;
     unallocatedEligibleStudentCount: number;
+    totalStudentsProcessed?: number;
+    studentsWithApplications?: number;
+    studentsWithoutApplications?: number;
+    manualReviewStudentCount?: number;
+    unallocatedStudentCount?: number;
   };
   applications: PlacementMatchingApplication[];
   opportunities: PlacementMatchingOpportunity[];
 }
 
 export interface PlacementMatchingApplication {
-  applicationId: string;
+  candidateId?: string;
+  applicationId: string | null;
   student: {
     userId: string;
     studentId: string | null;
@@ -175,7 +188,12 @@ export interface PlacementMatchingApplication {
   } | null;
   preferenceRank: number;
   preferredPosition: string | null;
-  applicationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+  applicationStatus:
+    | 'PENDING'
+    | 'APPROVED'
+    | 'REJECTED'
+    | 'WITHDRAWN'
+    | 'NOT_SUBMITTED';
   eligibility: {
     status: 'ELIGIBLE' | 'INELIGIBLE' | 'MANUAL_REVIEW';
     reasons: string[];

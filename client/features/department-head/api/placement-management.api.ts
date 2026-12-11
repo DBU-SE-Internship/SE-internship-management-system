@@ -44,6 +44,11 @@ export async function fetchPlacementApplications(
   return { items: response.data, pagination: response.pagination };
 }
 
+export async function fetchPlacementAcademicYears(): Promise<string[]> {
+  const response = await apiClient<string[]>('/department-head/placements/application-years');
+  return response.data;
+}
+
 export async function fetchPlacementApplicationStudentGroups(
   filters: PlacementApplicationStudentGroupsFilters
 ): Promise<PlacementApplicationStudentGroupsResult> {

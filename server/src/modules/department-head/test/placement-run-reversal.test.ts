@@ -17,6 +17,7 @@ const matchingResult = generatePlacementMatching({
   generatedAt,
   applications: [
     {
+      candidateId: 'application-1',
       applicationId: 'application-1',
       student: {
         userId: 'student-1',
@@ -173,6 +174,64 @@ describe('placement run reversal planning', () => {
     );
 
     assert.deepEqual(result.placementIdsToTerminate, ['placement-2']);
+  });
+
+  it('reverses a placement made for a non-applicant without requiring application history', () => {
+    const application = matchingResult.applications[0];
+    const nonApplicantMatchingResult = {
+      ...matchingResult,
+      applications: [
+        {
+          ...application,
+          candidateId: 'non-applicant:student-1:capacity-1',
+          applicationId: null,
+          applicationStatus: 'NOT_SUBMITTED' as const,
+          preferenceRank: 5,
+          preferredPosition: null,
+          preferredLocation: '',
+          skills: [],
+          sourceSnapshot: {
+            ...application.sourceSnapshot,
+            applicationUpdatedAt: null,
+          },
+          score: {
+            ...application.score,
+            skillMatchScore: 0,
+            locationMatchScore: 0,
+            finalScore: 0,
+          },
+        },
+      ],
+    };
+    const finalized = parseFinalizedResults({
+      matchingResult: nonApplicantMatchingResult,
+      finalizedAt,
+      placements: [
+        {
+          candidateId: 'non-applicant:student-1:capacity-1',
+          applicationId: null,
+          sourceKind: 'NON_APPLICANT',
+          placementId: 'placement-no-app',
+          startDate: finalizedAt,
+          endDate: placementEndDate,
+        },
+      ],
+    });
+
+    const result = buildPlacementRunReversalPlan(
+      run,
+      finalized,
+      [
+        placementRecord({
+          id: 'placement-no-app',
+          applicationId: null,
+        }),
+      ],
+      []
+    );
+
+    assert.deepEqual(result.placementIdsToTerminate, ['placement-no-app']);
+    assert.equal(result.capacitySlotsToRestore.get('capacity-1'), 1);
   });
 
   it('rejects a placement without a verifiable prior application link', () => {

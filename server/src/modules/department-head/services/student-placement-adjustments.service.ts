@@ -494,7 +494,7 @@ export async function unassignStudentPlacement(
         }
 
         await refreshRemainingCapacity(transaction, capacityId);
-        return { placementId: placement.id, status: 'TERMINATED' };
+        return { placementId: placement.id, status: 'UNALLOCATED' };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );

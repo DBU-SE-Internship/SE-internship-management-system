@@ -16,6 +16,10 @@ let dhCookie = '';
 let repACookie = '';
 let repBCookie = '';
 let studentCookie = '';
+let previousApplicationCycle: {
+  isOpen: boolean;
+  eligibleBatches: string[];
+} | null = null;
 
 const COMP_A_NAME = 'Capacity Test Alpha PLC';
 const COMP_A_TIN = 'CAP-TIN-ALPHA-361';
@@ -135,6 +139,11 @@ async function provisionActivateAndComplete(
 
 describe('Company Capacity Announcements (#361 – #365)', () => {
   before(async () => {
+    previousApplicationCycle =
+      await prisma.internshipApplicationCycleSetting.findUnique({
+        where: { id: 'global' },
+        select: { isOpen: true, eligibleBatches: true },
+      });
     await cleanup();
 
     await new Promise<void>((resolve) => {
@@ -195,6 +204,18 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       }),
     });
     assert.equal(studRegRes.status, 201);
+    await prisma.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: true,
+        eligibleBatches: ['2023'],
+      },
+      update: {
+        isOpen: true,
+        eligibleBatches: ['2023'],
+      },
+    });
 
     const studLoginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
@@ -210,6 +231,17 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
 
   after(async () => {
     await cleanup();
+    if (previousApplicationCycle) {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: { id: 'global', ...previousApplicationCycle },
+        update: previousApplicationCycle,
+      });
+    } else {
+      await prisma.internshipApplicationCycleSetting.deleteMany({
+        where: { id: 'global' },
+      });
+    }
     await prisma.$disconnect();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));

@@ -1,10 +1,14 @@
 import path from 'node:path';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { USER_STATUSES } from '../../../shared/constants/roles';
 import type { PaginationMeta } from '../../../shared/types/common.types';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import { AppError } from '../../../shared/utils/AppError';
+import {
+  assertStudentCanAccessApplicationCycle,
+  getStudentApplicationCycleAccess,
+} from '../../../shared/utils/internship-application-cycle';
 import type {
   AvailableCompanyCapacityDTO,
   CapacityStatus,
@@ -164,9 +168,10 @@ async function hasStudentActivePlacement(studentUserId: string): Promise<boolean
 export async function evaluateStudentEligibility(
   user: AuthenticatedUser
 ): Promise<StudentEligibilityDTO> {
-  const [profile, hasActivePlacement] = await Promise.all([
+  const [profile, hasActivePlacement, applicationCycle] = await Promise.all([
     getOrCreateStudentProfile(user),
     hasStudentActivePlacement(user.id),
+    getStudentApplicationCycleAccess(user.id),
   ]);
 
   const reasons: string[] = [];
@@ -187,6 +192,14 @@ export async function evaluateStudentEligibility(
 
   if (hasActivePlacement) {
     reasons.push('You already have an assigned or active internship placement.');
+  }
+
+  if (!applicationCycle.isOpen) {
+    reasons.push('The internship application cycle is currently closed.');
+  } else if (!applicationCycle.batchEligible) {
+    reasons.push(
+      'Your student batch is not eligible for the current internship application cycle.'
+    );
   }
 
   const fullName = [profile.firstName, profile.middleName, profile.lastName]
@@ -213,12 +226,16 @@ export async function evaluateStudentEligibility(
     isEligible: profile.isEligible,
     accountStatus: user.status,
     hasActivePlacement,
+    applicationCycle,
     canApply: reasons.length === 0,
     reasons,
   };
 }
 
-export async function getAvailableCompanyFilters(): Promise<CompanyFilterOptionsDTO> {
+export async function getAvailableCompanyFilters(
+  studentUserId: string
+): Promise<CompanyFilterOptionsDTO> {
+  await assertStudentCanAccessApplicationCycle(studentUserId);
   const capacities = await prisma.companyCapacity.findMany({
     where: {
       status: 'APPROVED',
@@ -255,6 +272,7 @@ export async function listAvailableCompanyCapacities(
   studentUserId: string,
   query: CompanySearchQueryDTO
 ): Promise<{ items: AvailableCompanyCapacityDTO[]; pagination: PaginationMeta }> {
+  await assertStudentCanAccessApplicationCycle(studentUserId);
   const minSlots = query.minSlots !== undefined ? Math.max(1, query.minSlots) : 1;
 
   const [capacities, existingApplications] = await Promise.all([
@@ -356,6 +374,7 @@ export async function getAvailableCompanyCapacityById(
   studentUserId: string,
   capacityId: string
 ): Promise<AvailableCompanyCapacityDTO> {
+  await assertStudentCanAccessApplicationCycle(studentUserId);
   const capacity = await prisma.companyCapacity.findUnique({
     where: { id: capacityId },
     include: capacityWithCompanyInclude,
@@ -512,6 +531,10 @@ export async function submitStudentApplication(
 ): Promise<StudentApplicationDTO> {
   const eligibility = await evaluateStudentEligibility(user);
 
+  if (!eligibility.applicationCycle.canAccessOpportunities) {
+    throw new AppError(eligibility.reasons.at(-1) ?? 'Applications are unavailable.', 403, 'FORBIDDEN');
+  }
+
   if (eligibility.accountStatus === USER_STATUSES.PENDING_PASSWORD_CHANGE) {
     throw new AppError(
       'Password setup is required before submitting internship applications.',
@@ -597,78 +620,83 @@ export async function submitStudentApplication(
     new Set(payload.skills.map((skill) => skill.trim()).filter(Boolean))
   );
 
-  const persisted = await prisma.$transaction(async (tx) => {
-    const existingRecord = await tx.internshipApplication.findUnique({
-      where: {
-        studentId_capacityId: {
-          studentId: user.id,
-          capacityId: payload.capacityId,
+  const persisted = await prisma.$transaction(
+    async (tx) => {
+      await assertStudentCanAccessApplicationCycle(user.id, tx);
+
+      const existingRecord = await tx.internshipApplication.findUnique({
+        where: {
+          studentId_capacityId: {
+            studentId: user.id,
+            capacityId: payload.capacityId,
+          },
         },
-      },
-      select: { id: true, status: true },
-    });
+        select: { id: true, status: true },
+      });
 
-    if (existingRecord && existingRecord.status !== 'WITHDRAWN') {
-      throw new AppError(
-        'You have already submitted an application for this company capacity.',
-        409,
-        'CONFLICT'
-      );
-    }
+      if (existingRecord && existingRecord.status !== 'WITHDRAWN') {
+        throw new AppError(
+          'You have already submitted an application for this company capacity.',
+          409,
+          'CONFLICT'
+        );
+      }
 
-    const conflictingPriority = await tx.internshipApplication.findFirst({
-      where: {
-        studentId: user.id,
-        capacityId: { not: payload.capacityId },
-        status: { in: ['PENDING', 'APPROVED'] },
+      const conflictingPriority = await tx.internshipApplication.findFirst({
+        where: {
+          studentId: user.id,
+          capacityId: { not: payload.capacityId },
+          status: { in: ['PENDING', 'APPROVED'] },
+          priority: payload.priority,
+        },
+        select: { id: true },
+      });
+
+      if (conflictingPriority) {
+        throw new AppError(
+          `You already have an active application with priority #${payload.priority}. Please select a different priority rank.`,
+          409,
+          'CONFLICT'
+        );
+      }
+
+      const applicationData = {
         priority: payload.priority,
-      },
-      select: { id: true },
-    });
+        preferredPosition: payload.preferredPosition ?? null,
+        preferredLocation: payload.preferredLocation,
+        skills: normalizedSkills,
+        cgpaSnapshot: eligibility.cgpa,
+        resumeUrl: resumeAttachment.url,
+        resumeFileName: resumeAttachment.name,
+        previousExperience: payload.previousExperience ?? null,
+        certificateUrl: certificateAttachment.url,
+        certificateFileName: certificateAttachment.name,
+        coverNote: payload.coverNote ?? null,
+        status: 'PENDING' as const,
+        reviewedById: null,
+        reviewedAt: null,
+        reviewNote: null,
+      };
 
-    if (conflictingPriority) {
-      throw new AppError(
-        `You already have an active application with priority #${payload.priority}. Please select a different priority rank.`,
-        409,
-        'CONFLICT'
-      );
-    }
+      if (existingRecord && existingRecord.status === 'WITHDRAWN') {
+        return tx.internshipApplication.update({
+          where: { id: existingRecord.id },
+          data: applicationData,
+          include: applicationWithCapacityInclude,
+        });
+      }
 
-    const applicationData = {
-      priority: payload.priority,
-      preferredPosition: payload.preferredPosition ?? null,
-      preferredLocation: payload.preferredLocation,
-      skills: normalizedSkills,
-      cgpaSnapshot: eligibility.cgpa,
-      resumeUrl: resumeAttachment.url,
-      resumeFileName: resumeAttachment.name,
-      previousExperience: payload.previousExperience ?? null,
-      certificateUrl: certificateAttachment.url,
-      certificateFileName: certificateAttachment.name,
-      coverNote: payload.coverNote ?? null,
-      status: 'PENDING' as const,
-      reviewedById: null,
-      reviewedAt: null,
-      reviewNote: null,
-    };
-
-    if (existingRecord && existingRecord.status === 'WITHDRAWN') {
-      return tx.internshipApplication.update({
-        where: { id: existingRecord.id },
-        data: applicationData,
+      return tx.internshipApplication.create({
+        data: {
+          studentId: user.id,
+          capacityId: capacity.id,
+          ...applicationData,
+        },
         include: applicationWithCapacityInclude,
       });
-    }
-
-    return tx.internshipApplication.create({
-      data: {
-        studentId: user.id,
-        capacityId: capacity.id,
-        ...applicationData,
-      },
-      include: applicationWithCapacityInclude,
-    });
-  });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  );
 
   return mapApplicationToDTO(persisted);
 }
