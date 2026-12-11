@@ -407,14 +407,26 @@ describe('Defense Committee End-to-End Integration & RBAC', () => {
     );
     assert.equal(draftRes.status, 200);
 
-    // Finalize evaluation
+    // Finalize evaluation (score all active criteria)
+    const rubricRes = await fetch(`${baseUrl}/api/defense-committee/rubric`, {
+      headers: { Cookie: extCookie },
+    });
+    const rubricBody = (await rubricRes.json()) as {
+      data: Array<{ id: string; maxScore: number }>;
+    };
+    const finalScores = rubricBody.data.map((c) => ({
+      criterionId: c.id,
+      score: c.id === createdCriterionId ? 35 : c.maxScore,
+    }));
+    const expectedTotal = finalScores.reduce((sum, s) => sum + s.score, 0);
+
     const finalRes = await fetch(
       `${baseUrl}/api/defense-committee/schedules/${createdScheduleId}/evaluation`,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: extCookie },
         body: JSON.stringify({
-          scores: [{ criterionId: createdCriterionId, score: 35 }],
+          scores: finalScores,
           remarks: 'Strong defense',
           isFinalized: true,
         }),
@@ -425,7 +437,7 @@ describe('Defense Committee End-to-End Integration & RBAC', () => {
     };
     assert.equal(finalRes.status, 200);
     assert.equal(finalBody.data.isFinalized, true);
-    assert.equal(finalBody.data.totalScore, 35);
+    assert.equal(finalBody.data.totalScore, expectedTotal);
     createdEvaluationId = finalBody.data.id;
 
     // Editing a finalized evaluation fails with 403
