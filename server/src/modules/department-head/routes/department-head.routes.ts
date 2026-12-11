@@ -17,6 +17,7 @@ import {
 import {
   getDepartmentHeadStudentProfileHandler,
   listDepartmentHeadStudentsHandler,
+  updateStudentAccountStatusHandler,
 } from '../controllers/students.controller';
 import {
   assignStudentPlacementHandler,
@@ -49,6 +50,7 @@ import {
   listAcademicMentorsHandler,
   listMentorWorkloadsHandler,
   updateMentorCapacityHandler,
+  updateMentorAccountStatusHandler,
 } from '../controllers/mentors.controller';
 import {
   companyListQuerySchema,
@@ -65,6 +67,7 @@ import {
   updateMentorCapacitySchema,
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
+  updateUserAccountStatusSchema,
 } from '../validations/department-head.validation';
 import {
   assignDefensePanelHandler,
@@ -113,6 +116,11 @@ import {
   getDepartmentHeadReportsOverviewHandler,
 } from '../controllers/reports.controller';
 import {
+  downloadDepartmentHeadMentorReportArchiveHandler,
+  downloadDepartmentHeadMentorReportAttachmentHandler,
+  listDepartmentHeadReportSubmissionsHandler,
+} from '../controllers/report-submissions.controller';
+import {
   getInternshipApplicationCycleHandler,
   updateInternshipApplicationCycleHandler,
 } from '../controllers/application-cycle.controller';
@@ -121,6 +129,11 @@ import {
   departmentHeadReportsOverviewQuerySchema,
 } from '../validations/reports.validation';
 import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
+import {
+  reportSubmissionParamsSchema,
+  reportSubmissionsArchiveQuerySchema,
+  reportSubmissionsQuerySchema,
+} from '../validations/report-submissions.validation';
 
 const departmentHeadRoutes = Router();
 
@@ -143,6 +156,21 @@ departmentHeadRoutes.get(
   '/reports/overview',
   validate({ query: departmentHeadReportsOverviewQuerySchema }),
   getDepartmentHeadReportsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions',
+  validate({ query: reportSubmissionsQuerySchema }),
+  listDepartmentHeadReportSubmissionsHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/mentor/archive',
+  validate({ query: reportSubmissionsArchiveQuerySchema }),
+  downloadDepartmentHeadMentorReportArchiveHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/mentor/:reportId/file',
+  validate({ params: reportSubmissionParamsSchema }),
+  downloadDepartmentHeadMentorReportAttachmentHandler
 );
 departmentHeadRoutes.get(
   '/reports',
@@ -201,6 +229,14 @@ departmentHeadRoutes.get(
   validate({ params: studentParamsSchema }),
   getDepartmentHeadStudentProfileHandler
 );
+departmentHeadRoutes.patch(
+  '/students/:studentId/status',
+  validate({
+    params: studentParamsSchema,
+    body: updateUserAccountStatusSchema,
+  }),
+  updateStudentAccountStatusHandler
+);
 departmentHeadRoutes.get(
   '/students/:studentId/placement-options',
   validate({ params: studentParamsSchema }),
@@ -253,6 +289,14 @@ departmentHeadRoutes.get(
   '/mentors/workload',
   validate({ query: mentorWorkloadQuerySchema }),
   listMentorWorkloadsHandler
+);
+departmentHeadRoutes.patch(
+  '/mentors/:mentorId/status',
+  validate({
+    params: mentorParamsSchema,
+    body: updateUserAccountStatusSchema,
+  }),
+  updateMentorAccountStatusHandler
 );
 departmentHeadRoutes.patch(
   '/mentors/:mentorId/capacity',

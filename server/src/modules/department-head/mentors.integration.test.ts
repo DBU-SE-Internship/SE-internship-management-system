@@ -396,6 +396,68 @@ describe('Department Head academic mentor API', () => {
     assert.equal(unauthenticatedResponse.status, 401);
   });
 
+  it('allows activating and deactivating mentor accounts without accepting pending-password accounts', async () => {
+    const mentorId = mentorUserIds.get('inactive');
+    assert.ok(mentorId);
+
+    const activateResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${encodeURIComponent(mentorId)}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ status: USER_STATUSES.ACTIVE }),
+      }
+    );
+    assert.equal(activateResponse.status, 200);
+    assert.equal(
+      (await prisma.user.findUniqueOrThrow({
+        where: { id: mentorId },
+        select: { status: true },
+      })).status,
+      USER_STATUSES.ACTIVE
+    );
+
+    const deactivateResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${encodeURIComponent(mentorId)}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ status: USER_STATUSES.INACTIVE }),
+      }
+    );
+    assert.equal(deactivateResponse.status, 200);
+
+    await prisma.user.update({
+      where: { id: mentorId },
+      data: { status: USER_STATUSES.PENDING_PASSWORD_CHANGE },
+    });
+    const pendingResponse = await fetch(
+      `${baseUrl}/api/department-head/mentors/${encodeURIComponent(mentorId)}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: departmentHeadCookie,
+        },
+        body: JSON.stringify({ status: USER_STATUSES.ACTIVE }),
+      }
+    );
+    assert.equal(pendingResponse.status, 409);
+    assert.equal(
+      (await prisma.user.findUniqueOrThrow({
+        where: { id: mentorId },
+        select: { status: true },
+      })).status,
+      USER_STATUSES.PENDING_PASSWORD_CHANGE
+    );
+  });
+
   it('returns 404 for missing mentors and users with non-mentor roles', async () => {
     const ids = [
       'missing-mentor-id',

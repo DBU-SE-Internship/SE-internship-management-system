@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client';
 import type { ApiResponse, PaginatedResponse } from '@/types/api.types';
+import type { UserStatus } from '@/types/auth.types';
 import type {
   MentorAssignedStudent,
   MentorAssignedStudentsFilters,
@@ -50,6 +51,19 @@ export async function fetchMentor(
     `/department-head/mentors/${encodeURIComponent(mentorId)}`
   );
   return response.data;
+}
+
+export async function updateMentorAccountStatus(
+  mentorId: string,
+  status: Extract<UserStatus, 'ACTIVE' | 'INACTIVE'>
+): Promise<void> {
+  await apiClient(
+    `/department-head/mentors/${encodeURIComponent(mentorId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }
+  );
 }
 
 export async function fetchMentorWorkloads(

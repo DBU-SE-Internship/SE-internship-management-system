@@ -13,6 +13,7 @@ import type {
   StudentManagementOverview,
   StudentMentorAssignment,
 } from '../types/student-management.types';
+import type { UserStatus } from '@/types/auth.types';
 
 function buildQuery(
   filters: Record<string, string | number | undefined>
@@ -52,6 +53,19 @@ export async function fetchDepartmentHeadStudent(
     ApiResponse<DepartmentHeadStudentProfile>
   >(`/department-head/students/${encodeURIComponent(studentId)}`);
   return response.data;
+}
+
+export async function updateStudentAccountStatus(
+  studentId: string,
+  status: Extract<UserStatus, 'ACTIVE' | 'INACTIVE'>
+): Promise<void> {
+  await apiClient(
+    `/department-head/students/${encodeURIComponent(studentId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }
+  );
 }
 
 export async function fetchStudentPlacementOptions(
