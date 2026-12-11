@@ -19,6 +19,189 @@ export interface NextSupervisionVisit {
   status: SupervisionVisitStatus;
 }
 
+export interface SupervisionVisit extends NextSupervisionVisit {
+  placementId: string;
+  supervisorId: string;
+  supervisorNote: string | null;
+  proposedRescheduleAt: string | null;
+  respondedAt: string | null;
+  observations: string | null;
+  recommendations: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisitSchedulableStudent {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  companyName: string;
+  supervisorId: string | null;
+  supervisorName: string;
+}
+
+export interface CreateSupervisionVisitPayload {
+  studentId: string;
+  scheduledAt: string;
+  purpose: string;
+  location: string;
+}
+
+export interface UpdateSupervisionVisitPayload {
+  action: 'RESCHEDULE' | 'CANCEL';
+  scheduledAt?: string;
+  purpose?: string;
+  location?: string;
+}
+
+export interface CompleteSupervisionVisitPayload {
+  observations: string;
+  recommendations: string;
+}
+
+export interface ChatContactConversation {
+  conversationId: string | null;
+  peerId: string;
+  peerName: string;
+  peerRole: 'SUPERVISOR' | 'STUDENT';
+  companyName: string;
+  studentNames: string[];
+  placementId: string;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+  lastMessageText: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+}
+
+export interface ChatUploadedAttachment {
+  attachmentName: string;
+  attachmentUrl: string;
+  attachmentType: string;
+  attachmentSize: number;
+}
+
+export interface DirectMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  isRead: boolean;
+  readAt: string | null;
+  editedAt: string | null;
+  deletedForAllAt: string | null;
+  replyToId: string | null;
+  replyToPreview: {
+    id: string;
+    senderName: string;
+    content: string;
+  } | null;
+  forwardedFromId: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentType: string | null;
+  attachmentSize: number | null;
+  createdAt: string;
+}
+
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+
+export interface AttendanceRecord {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorId: string;
+  supervisorName: string;
+  date: string;
+  status: AttendanceStatus;
+  remark: string | null;
+}
+
+export interface AttendancePeriodSummary {
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  total: number;
+  attendanceRate: number;
+}
+
+export interface StudentAttendanceSummary {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorId: string | null;
+  supervisorName: string;
+  weekly: AttendancePeriodSummary;
+  monthly: AttendancePeriodSummary;
+  warningReasons: string[];
+}
+
+export interface MentorAttendanceOverview {
+  records: AttendanceRecord[];
+  summaries: StudentAttendanceSummary[];
+  warningsCount: number;
+}
+
+export type ReportCategory = 'WEEKLY' | 'MIDTERM' | 'FINAL';
+
+export type ReportReviewStatus =
+  | 'SUBMITTED'
+  | 'REVISION_REQUESTED'
+  | 'APPROVED'
+  | 'SUBMITTED_TO_DEPARTMENT';
+
+export interface ReportComment {
+  id: string;
+  authorName: string;
+  comment: string;
+  action:
+    | 'COMMENT'
+    | 'APPROVED'
+    | 'REVISION_REQUESTED'
+    | 'REOPENED'
+    | 'SIGNED'
+    | 'SUBMITTED_TO_DEPARTMENT';
+  createdAt: string;
+}
+
+export interface ReportDigitalSignature {
+  signedByName: string;
+  signedByIdentifier: string;
+  signedAt: string;
+}
+
+export interface MentorReport {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  category: ReportCategory;
+  weekNumber: number | null;
+  dateFrom: string | null;
+  dateTo: string | null;
+  title: string;
+  abstract: string;
+  activitiesSummary: string | null;
+  challenges: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  status: ReportReviewStatus;
+  submittedAt: string;
+  reviewedAt: string | null;
+  comments: ReportComment[];
+  digitalSignature: ReportDigitalSignature | null;
+  submittedToDepartmentAt: string | null;
+}
+
 export interface MentorDashboardSummary {
   mentorId: string;
   assignedStudentsCount: number;
@@ -129,4 +312,57 @@ export interface CreateProgressFeedbackPayload {
 export interface CreateInfoRequestPayload {
   target: 'STUDENT' | 'SUPERVISOR';
   message: string;
+}
+
+export type MentorNotificationCategory =
+  | 'REPORT'
+  | 'ATTENDANCE'
+  | 'VISIT'
+  | 'MESSAGE'
+  | 'ACTIVITY'
+  | 'DEFENSE';
+
+export type MentorNotificationSeverity = 'INFO' | 'WARNING' | 'ACTION_REQUIRED';
+
+export interface MentorNotificationItem {
+  id: string;
+  category: MentorNotificationCategory;
+  severity: MentorNotificationSeverity;
+  title: string;
+  message: string;
+  studentId: string | null;
+  studentName: string | null;
+  actionHref: string;
+  actionLabel: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface MentorNotificationsResponse {
+  items: MentorNotificationItem[];
+  unreadCount: number;
+  totalCount: number;
+}
+
+export interface MentorDefenseScheduleSlot {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  projectTitle: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  status: string;
+}
+
+export interface MentorDefenseRoomAssignment {
+  panelMemberId: string;
+  roomId: string;
+  roomName: string;
+  buildingLocation: string;
+  date: string;
+  sessionWindow: string;
+  panelRole: string;
+  assignedAt: string;
+  schedules: MentorDefenseScheduleSlot[];
 }

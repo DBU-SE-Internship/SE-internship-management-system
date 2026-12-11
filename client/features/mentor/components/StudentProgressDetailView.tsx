@@ -68,6 +68,8 @@ export function StudentProgressDetailView({
   const [selectedDate, setSelectedDate] = useState('');
   const [page, setPage] = useState(1);
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
+  const [showQuickActions, setShowQuickActions] = useState(false);
+  const [showTimelineFilters, setShowTimelineFilters] = useState(false);
   const [actionTab, setActionTab] = useState<'feedback' | 'request'>('feedback');
 
   const [rating, setRating] = useState<'EXCELLENT' | 'SATISFACTORY' | 'NEEDS_IMPROVEMENT'>('SATISFACTORY');
@@ -167,6 +169,7 @@ export function StudentProgressDetailView({
     setSelectedDate('');
     setPage(1);
     setHighlightedItemId(null);
+    setShowTimelineFilters(false);
   }
 
   function jumpToItem(targetTab: 'activities' | 'updates', itemId: string) {
@@ -213,12 +216,59 @@ export function StudentProgressDetailView({
               </p>
             )}
           </div>
-          <Link
-            href="/mentor/students"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            Back to Students
-          </Link>
+          {detail && (
+            <div className="relative shrink-0">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowQuickActions((prev) => !prev)}
+              >
+                Quick Actions &#9662;
+              </Button>
+              {showQuickActions && (
+                <div className="absolute right-0 z-30 mt-1.5 w-48 rounded-lg border border-border bg-card py-1 shadow-lg">
+                  <Link
+                    href={`/mentor/visits?studentId=${encodeURIComponent(detail.studentId)}`}
+                    onClick={() => setShowQuickActions(false)}
+                    className="block px-3.5 py-2 text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary"
+                  >
+                    Supervision Visit
+                  </Link>
+                  <Link
+                    href={`/mentor/attendance?studentId=${encodeURIComponent(detail.studentId)}`}
+                    onClick={() => setShowQuickActions(false)}
+                    className="block px-3.5 py-2 text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary"
+                  >
+                    Attendance
+                  </Link>
+                  <Link
+                    href={`/mentor/messages?studentId=${encodeURIComponent(detail.studentId)}`}
+                    onClick={() => setShowQuickActions(false)}
+                    className="block px-3.5 py-2 text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary"
+                  >
+                    Message Student
+                  </Link>
+                  {detail.supervisorId && (
+                    <Link
+                      href={`/mentor/messages?studentId=${encodeURIComponent(detail.studentId)}&supervisorId=${encodeURIComponent(detail.supervisorId)}`}
+                      onClick={() => setShowQuickActions(false)}
+                      className="block px-3.5 py-2 text-xs font-medium text-foreground hover:bg-primary/10 hover:text-primary"
+                    >
+                      Message Supervisor
+                    </Link>
+                  )}
+                  <div className="my-1 border-t border-border" />
+                  <Link
+                    href="/mentor/students"
+                    onClick={() => setShowQuickActions(false)}
+                    className="block px-3.5 py-2 text-xs font-medium text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                  >
+                    Back to Students
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {error && (
@@ -277,44 +327,50 @@ export function StudentProgressDetailView({
                       </Button>
                     </div>
 
-                    {activeTab === 'reports' && (
-                      <Link
-                        href="/mentor/reports"
-                        className="text-xs font-semibold text-primary hover:underline"
-                      >
-                        Review in Reports &rarr;
-                      </Link>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {activeTab === 'reports' && (
+                        <Link
+                          href={`/mentor/reports?studentId=${encodeURIComponent(detail.studentId)}`}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          Review in Reports &rarr;
+                        </Link>
+                      )}
+                      {rawTabCount > 0 && (
+                        <Button
+                          variant={
+                            showTimelineFilters ||
+                            periodFilter !== 'ALL' ||
+                            Boolean(selectedDate)
+                              ? 'secondary'
+                              : 'outline'
+                          }
+                          size="sm"
+                          onClick={() => setShowTimelineFilters((prev) => !prev)}
+                        >
+                          Filter
+                          {selectedDate || periodFilter !== 'ALL' ? ' (1)' : ''}
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
-                  {rawTabCount > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(
-                          [
-                            { id: 'ALL', label: 'All' },
-                            { id: 'WEEK', label: 'This Week' },
-                            { id: 'MONTH', label: 'This Month' },
-                          ] as const
-                        ).map((opt) => (
-                          <Button
-                            key={opt.id}
-                            variant={
-                              !selectedDate && periodFilter === opt.id
-                                ? 'secondary'
-                                : 'outline'
-                            }
-                            size="sm"
-                            onClick={() => {
-                              setSelectedDate('');
-                              setPeriodFilter(opt.id);
-                              setPage(1);
-                            }}
-                          >
-                            {opt.label}
-                          </Button>
-                        ))}
-                      </div>
+                  {rawTabCount > 0 && showTimelineFilters && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                      <select
+                        aria-label="Filter by period"
+                        value={selectedDate ? 'ALL' : periodFilter}
+                        onChange={(e) => {
+                          setSelectedDate('');
+                          setPeriodFilter(e.target.value as 'ALL' | 'WEEK' | 'MONTH');
+                          setPage(1);
+                        }}
+                        className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+                      >
+                        <option value="ALL">All Time</option>
+                        <option value="WEEK">This Week</option>
+                        <option value="MONTH">This Month</option>
+                      </select>
 
                       <div className="flex items-center gap-2">
                         <input
@@ -325,14 +381,15 @@ export function StudentProgressDetailView({
                             setPage(1);
                           }}
                           aria-label="Filter by exact date"
-                          className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                          className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
                         />
-                        {selectedDate && (
+                        {(selectedDate || periodFilter !== 'ALL') && (
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => {
                               setSelectedDate('');
+                              setPeriodFilter('ALL');
                               setPage(1);
                             }}
                           >
@@ -360,10 +417,10 @@ export function StudentProgressDetailView({
                             <div
                               key={act.id}
                               id={`progress-item-${act.id}`}
-                              className={`py-3.5 first:pt-0 last:pb-0 transition-colors ${
+                              className={`border-l-4 px-2.5 py-3.5 transition-colors ${
                                 highlightedItemId === act.id
-                                  ? 'rounded-lg bg-primary/5 px-2.5 ring-1 ring-primary/20'
-                                  : ''
+                                  ? 'border-l-primary bg-primary/5'
+                                  : 'border-l-transparent hover:border-l-primary hover:bg-primary/5'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-4">
@@ -445,7 +502,10 @@ export function StudentProgressDetailView({
                       ) : (
                         <div className="divide-y divide-border">
                           {pagedReports.map((rep) => (
-                            <div key={rep.id} className="py-3.5 first:pt-0 last:pb-0">
+                            <div
+                              key={rep.id}
+                              className="border-l-4 border-l-transparent px-2.5 py-3.5 transition-colors hover:border-l-primary hover:bg-primary/5"
+                            >
                               <div className="flex items-center justify-between gap-2">
                                 <p className="text-sm font-semibold text-foreground">
                                   Week {rep.weekNumber}: {rep.title}
@@ -486,10 +546,10 @@ export function StudentProgressDetailView({
                             <div
                               key={upd.id}
                               id={`progress-item-${upd.id}`}
-                              className={`py-3.5 first:pt-0 last:pb-0 transition-colors ${
+                              className={`border-l-4 px-2.5 py-3.5 transition-colors ${
                                 highlightedItemId === upd.id
-                                  ? 'rounded-lg bg-primary/5 px-2.5 ring-1 ring-primary/20'
-                                  : ''
+                                  ? 'border-l-primary bg-primary/5'
+                                  : 'border-l-transparent hover:border-l-primary hover:bg-primary/5'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-4">

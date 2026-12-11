@@ -8,8 +8,6 @@ import {
   fetchStudentApplications,
   fetchStudentEligibility,
   submitInternshipApplication,
-  uploadStudentCertificate,
-  uploadStudentResume,
   withdrawInternshipApplication,
 } from '../api/student.api';
 import type {
@@ -20,7 +18,6 @@ import type {
   StudentApplicationItem,
   StudentEligibility,
   SubmitApplicationPayload,
-  UploadedResumeResult,
 } from '../types/student.types';
 
 const DEFAULT_FILTERS: CompanySearchFilters = {
@@ -51,6 +48,8 @@ export function useStudentCompanies() {
     academicYears: [],
   });
   const [eligibility, setEligibility] = useState<StudentEligibility | null>(null);
+  const [isEligibilityLoading, setIsEligibilityLoading] = useState(true);
+  const [eligibilityError, setEligibilityError] = useState<string | null>(null);
   const [allApplications, setAllApplications] = useState<StudentApplicationItem[]>([]);
   const [applicationStatusFilter, setApplicationStatusFilter] = useState<
     ApplicationStatus | undefined
@@ -66,26 +65,25 @@ export function useStudentCompanies() {
   useEffect(() => {
     let active = true;
 
-    async function loadMetadata() {
+    async function loadEligibility() {
       try {
-        const [options, eligibilityResult] = await Promise.all([
-          fetchCompanyFilters(),
-          fetchStudentEligibility(),
-        ]);
+        const eligibilityResult = await fetchStudentEligibility();
         if (!active) return;
-        setFilterOptions(options);
         setEligibility(eligibilityResult);
+        setEligibilityError(null);
       } catch (error) {
         if (!active) return;
         const message =
           error instanceof Error
             ? error.message
             : 'Unable to load student eligibility details.';
-        setErrorMessage(message);
+        setEligibilityError(message);
+      } finally {
+        if (active) setIsEligibilityLoading(false);
       }
     }
 
-    void loadMetadata();
+    void loadEligibility();
     return () => {
       active = false;
     };
@@ -95,9 +93,16 @@ export function useStudentCompanies() {
     let active = true;
 
     async function loadList() {
+      if (isEligibilityLoading || !eligibility) return;
+      if (!eligibility.applicationCycle.canAccessOpportunities) return;
+
       try {
-        const result = await fetchAvailableCompanies(filters);
+        const [options, result] = await Promise.all([
+          fetchCompanyFilters(),
+          fetchAvailableCompanies(filters),
+        ]);
         if (!active) return;
+        setFilterOptions(options);
         setCompanies(result.items);
         setPagination(result.pagination);
         setErrorMessage(null);
@@ -108,6 +113,19 @@ export function useStudentCompanies() {
             ? error.message
             : 'Unable to load available internship companies.';
         setErrorMessage(message);
+        void fetchStudentEligibility()
+          .then((result) => {
+            if (active) setEligibility(result);
+          })
+          .catch((eligibilityLoadError: unknown) => {
+            if (active) {
+              setEligibilityError(
+                eligibilityLoadError instanceof Error
+                  ? eligibilityLoadError.message
+                  : 'Unable to refresh student opportunity access.'
+              );
+            }
+          });
       } finally {
         if (active) {
           setIsLoading(false);
@@ -119,7 +137,7 @@ export function useStudentCompanies() {
     return () => {
       active = false;
     };
-  }, [filters, refreshCounter]);
+  }, [eligibility, filters, isEligibilityLoading, refreshCounter]);
 
   useEffect(() => {
     let active = true;
@@ -188,25 +206,13 @@ export function useStudentCompanies() {
 
   const refresh = useCallback(() => {
     setIsLoading(true);
+    setIsEligibilityLoading(true);
     setIsApplicationsLoading(true);
     setErrorMessage(null);
+    setEligibilityError(null);
     setApplicationsError(null);
     setRefreshCounter((prev) => prev + 1);
   }, []);
-
-  const uploadResume = useCallback(
-    async (file: File): Promise<UploadedResumeResult> => {
-      return uploadStudentResume(file);
-    },
-    []
-  );
-
-  const uploadCertificate = useCallback(
-    async (file: File): Promise<UploadedResumeResult> => {
-      return uploadStudentCertificate(file);
-    },
-    []
-  );
 
   const submitApplication = useCallback(
     async (payload: SubmitApplicationPayload): Promise<StudentApplicationItem> => {
@@ -214,6 +220,7 @@ export function useStudentCompanies() {
       try {
         const created = await submitInternshipApplication(payload);
         setIsLoading(true);
+        setIsEligibilityLoading(true);
         setIsApplicationsLoading(true);
         setRefreshCounter((prev) => prev + 1);
         return created;
@@ -230,6 +237,7 @@ export function useStudentCompanies() {
       try {
         const updated = await withdrawInternshipApplication(applicationId);
         setIsLoading(true);
+        setIsEligibilityLoading(true);
         setIsApplicationsLoading(true);
         setRefreshCounter((prev) => prev + 1);
         return updated;
@@ -246,6 +254,8 @@ export function useStudentCompanies() {
     filters,
     filterOptions,
     eligibility,
+    isEligibilityLoading,
+    eligibilityError,
     applications,
     totalApplicationsCount: allApplications.length,
     usedPriorities,
@@ -259,8 +269,6 @@ export function useStudentCompanies() {
     updateFilters,
     resetFilters,
     changeApplicationStatusFilter,
-    uploadResume,
-    uploadCertificate,
     submitApplication,
     withdrawApplication,
     refresh,

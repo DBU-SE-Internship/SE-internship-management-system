@@ -89,11 +89,104 @@ enum AcademicTitle {
   Mrs
 }
 
+enum CompanyVerificationStatus {
+  UNVERIFIED
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum CompanyAuditAction {
+  PROFILE_COMPLETED
+  PROFILE_UPDATED
+  VERIFICATION_STATUS_CHANGED
+  PARTNERSHIP_STATUS_CHANGED
+  REP_INVITED
+  REP_ACTIVATED
+}
+
+enum Semester {
+  FIRST
+  SECOND
+  SUMMER
+}
+
+enum CapacityHistoryAction {
+  CREATED
+  DRAFT_UPDATED
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+  RESUBMITTED
+}
+
+enum CriteriaRequirementType {
+  MANDATORY
+  PREFERRED
+}
+
+enum WorkModality {
+  ON_SITE
+  HYBRID
+  REMOTE
+}
+
+enum AllocationPreferenceType {
+  NONE
+  FEMALE_RESERVED_SLOTS
+}
+
+enum PolicyAuthorizationStatus {
+  NOT_APPLICABLE
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum CriteriaChangeSection {
+  ACADEMIC_ELIGIBILITY
+  TECHNICAL_SKILLS
+  CERTIFICATIONS
+  PREREQUISITE_COURSES
+  WORK_MODALITY
+  ALLOCATION_PREFERENCE
+}
+
+enum CriteriaChangeAction {
+  CREATED
+  UPDATED
+  REMOVED
+  POLICY_APPROVED
+  POLICY_REJECTED
+  PRESERVED_ON_RESUBMIT
+}
+
 enum PlacementStatus {
   ASSIGNED
   ACTIVE
   COMPLETED
   TERMINATED
+}
+
+enum InternshipApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum PlacementRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  FINALIZED
+}
+
+enum PlacementRunReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum StudentMentorAssignmentStatus {
@@ -118,6 +211,21 @@ enum SubmissionReviewStatus {
   PENDING_REVIEW
   APPROVED
   RETURNED
+}
+
+enum SupervisorServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum StudentSupervisorAssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+enum SupervisorAssignmentNotificationEvent {
+  STUDENT_ASSIGNED_TO_SUPERVISOR
+  STUDENT_REASSIGNED_TO_SUPERVISOR
 }
 
 enum EvaluationStatus {
@@ -159,6 +267,52 @@ enum DefensePanelRole {
   SECRETARY
 }
 
+enum ReportType {
+  WEEKLY
+  FINAL
+}
+
+enum ReportStatus {
+  SUBMITTED
+  REVISION_REQUESTED
+  APPROVED
+}
+
+enum TaskType {
+  WORKPLACE
+  ACADEMIC_REVIEW
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  SUBMITTED
+  COMPLETED
+}
+
+enum AppealCategory {
+  PLACEMENT
+  EVALUATION
+  ATTENDANCE
+  OTHER
+}
+
+enum AppealStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum NotificationType {
+  PLACEMENT
+  REPORT
+  TASK
+  DEFENSE
+  APPEAL
+  SYSTEM
+}
+
 // -----------------------------------------------------------------------------
 // BETTER AUTH & USER MANAGEMENT MODELS
 // -----------------------------------------------------------------------------
@@ -191,19 +345,40 @@ model User {
   provisionedUsers User[]  @relation("UserProvisioner")
 
   // Domain Profile Relations
-  studentProfile           StudentProfile?
-  mentorProfile            MentorProfile?
-  registeredCompanies      Company[]                 @relation("CompanyRegistrar")
-  createdCapacities        CompanyCapacity[]         @relation("CapacityCreator")
-  publishedCapacities      CompanyCapacity[]         @relation("CapacityPublisher")
-  approvedCapacities       CompanyCapacity[]         @relation("CapacityApprover")
-  studentPlacements        Placement[]               @relation("PlacementStudent")
-  mentorPlacements         Placement[]               @relation("PlacementMentor")
-  supervisedPlacements     Placement[]               @relation("PlacementSupervisor")
-  assignedPlacements       Placement[]               @relation("PlacementAssigner")
+  studentProfile                StudentProfile?
+  mentorProfile                 MentorProfile?
+  companyRepProfile             CompanyRepProfile?
+  industrySupervisorProfile     IndustrySupervisorProfile?
+  registeredCompanies           Company[]                        @relation("CompanyRegistrar")
+  verifiedCompanies             Company[]                        @relation("CompanyVerifier")
+  companyAuditLogs              CompanyAuditLog[]                @relation("CompanyAuditActor")
+  createdCapacities             CompanyCapacity[]                @relation("CapacityCreator")
+  publishedCapacities           CompanyCapacity[]                @relation("CapacityPublisher")
+  approvedCapacities            CompanyCapacity[]                @relation("CapacityApprover")
+  reviewedCapacities            CompanyCapacity[]                @relation("CapacityReviewer")
+  capacityHistoryActions        CompanyCapacityHistory[]         @relation("CapacityHistoryActor")
+  authorizedCriteriaAllocations CompanyCapacityCriteria[]        @relation("CriteriaAllocationAuthorizer")
+  criteriaHistoryActions        CompanyCapacityCriteriaHistory[] @relation("CriteriaHistoryActor")
+  studentPlacements               Placement[]                      @relation("PlacementStudent")
+  mentorPlacements                Placement[]                      @relation("PlacementMentor")
+  supervisedPlacements            Placement[]                      @relation("PlacementSupervisor")
+  assignedPlacements              Placement[]                      @relation("PlacementAssigner")
+  placementHistoryActions         PlacementHistory[]               @relation("PlacementHistoryActor")
+  studentPlacementNotifications   CompanyPlacementNotification[]   @relation("PlacementNotificationStudent")
+  readPlacementNotifications      CompanyPlacementNotification[]   @relation("PlacementNotificationReader")
+  studentSupervisorAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentStudent")
+  supervisorStudentAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentSupervisor")
+  createdSupervisorAssignments    StudentSupervisorAssignment[]    @relation("SupervisorAssignmentAssigner")
+  supervisorNotificationsReceived SupervisorAssignmentNotification[] @relation("SupervisorAssignmentNotifRecipient")
+  supervisorNotificationsStudent  SupervisorAssignmentNotification[] @relation("SupervisorAssignmentNotifStudent")
   studentMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentStudent")
   mentorStudentAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentMentor")
   createdMentorAssignments StudentMentorAssignment[] @relation("StudentMentorAssignmentAssigner")
+  internshipApplications   InternshipApplication[]  @relation("InternshipApplicationStudent")
+  reviewedApplications     InternshipApplication[]  @relation("InternshipApplicationReviewer")
+  createdPlacementRuns     PlacementRun[]            @relation("PlacementRunCreator")
+  reviewedPlacementRuns    PlacementRun[]            @relation("PlacementRunReviewer")
+  finalizedPlacementRuns   PlacementRun[]            @relation("PlacementRunFinalizer")
 
   // Supervisor Module Relations
   supervisorProjects            SupervisorProject[]     @relation("SupervisorOwnedProjects")
@@ -229,6 +404,21 @@ model User {
   defensePanelMemberships       DefensePanelMember[]    @relation("DefensePanelUser")
   defenseSchedules              DefenseSchedule[]       @relation("DefenseScheduleStudent")
   defenseEvaluations            DefenseEvaluation[]     @relation("DefenseEvaluationEvaluator")
+  reports                       Report[]                @relation("StudentReports")
+  reportComments                ReportComment[]         @relation("AuthoredReportComments")
+  reportFiles                   ReportFile[]            @relation("StudentReportFiles")
+  studentTasks                  Task[]                  @relation("StudentAssignedTasks")
+  createdTasks                  Task[]                  @relation("AssignedTasksCreator")
+  submittedAppeals              Appeal[]                @relation("AppealStudent")
+  reviewedAppeals               Appeal[]                @relation("AppealReviewer")
+  appealEvidenceFiles           AppealEvidenceFile[]    @relation("StudentAppealEvidenceFiles")
+  departmentalGrades            DepartmentalGrade[]     @relation("StudentDepartmentalGrades")
+  publishedDepartmentalGrades   DepartmentalGrade[]     @relation("DepartmentalGradePublisher")
+  updatedGradingWeights         GradingWeightConfig[]   @relation("GradingWeightUpdater")
+  mentorFinalEvaluations        MentorEvaluation[]      @relation("MentorFinalEvaluations")
+  studentFinalMentorEvaluations MentorEvaluation[]      @relation("StudentFinalMentorEvaluations")
+  notifications                 Notification[]          @relation("RecipientNotifications")
+  dismissedNotifications        StudentDismissedNotification[] @relation("StudentDismissedNotifications")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -331,6 +521,23 @@ model MentorProfile {
   @@map("mentor_profiles")
 }
 
+model CompanyRepProfile {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName   String
+  middleName  String?
+  lastName    String
+  jobTitle    String?
+  department  String?
+  invitedAt   DateTime?
+  activatedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("company_rep_profiles")
+}
+
 model StudentMentorAssignment {
   id           String                        @id @default(cuid())
   studentId    String
@@ -364,54 +571,227 @@ model Company {
   contactPhone      String?
   partnershipStatus PartnershipStatus @default(ACTIVE)
 
+  // Profile Completion & Extended Details (FR-01.3)
+  description        String?
+  companySize        String?
+  isProfileCompleted Boolean   @default(false)
+  profileCompletedAt DateTime?
+
+  // Profile Verification Workflow (FR-01.5 — distinct from completion)
+  verificationStatus CompanyVerificationStatus @default(UNVERIFIED)
+  verifiedById       String?
+  verifiedBy         User?                     @relation("CompanyVerifier", fields: [verifiedById], references: [id])
+  verifiedAt         DateTime?
+  verificationNote   String?
+
+  // Partnership / MoU Metadata
+  mouReferenceNumber String?
+  mouFileUrl         String?
+  mouStartDate       DateTime?
+  mouEndDate         DateTime?
+
   registeredById String?
   registeredBy   User?             @relation("CompanyRegistrar", fields: [registeredById], references: [id])
   members        User[]            @relation("CompanyMembers")
-  capacities     CompanyCapacity[]
-  placements     Placement[]
+  auditLogs      CompanyAuditLog[]
+  capacities             CompanyCapacity[]
+  placements             Placement[]
+  placementHistories     PlacementHistory[]
+  placementNotifications CompanyPlacementNotification[]
+  industrySupervisors    IndustrySupervisorProfile[]
+  supervisorAssignments  StudentSupervisorAssignment[]
+  supervisorNotifications SupervisorAssignmentNotification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([partnershipStatus])
+  @@index([verificationStatus])
   @@map("companies")
 }
 
 model CompanyCapacity {
   id                  String         @id @default(cuid())
   companyId           String
-  company             Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  title               String
-  description         String         @db.Text
-  specialization      String
+  company             Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title               String         @default("Internship Capacity")
+  description         String         @default("") @db.Text
+  specialization      String         @default("Software Engineering")
   internshipType      InternshipType @default(ACADEMIC)
   availablePositions  String[]       @default([])
   academicYear        String
+  semester            Semester?
   totalSlots          Int
   remainingSlots      Int
   maleCapacity        Int?
   femaleCapacity      Int?
   minimumGpa          Float?
   requiredSkills      String[]       @default([])
-  criteria            String         @db.Text
-  applicationDeadline DateTime
-  duration            String
-  location            String
+  criteria            String         @default("") @db.Text
+  applicationDeadline DateTime       @default(now())
+  duration            String         @default("16 weeks")
+  location            String         @default("On-site")
   status              CapacityStatus @default(DRAFT)
   createdById         String
   createdBy           User           @relation("CapacityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedAt         DateTime?
   publishedById       String?
   publishedBy         User?          @relation("CapacityPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
   approvedById        String?
   approvedBy          User?          @relation("CapacityApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedAt          DateTime?
+  reviewedById        String?
+  reviewedBy          User?          @relation("CapacityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt          DateTime?
+  reviewFeedback      String?
+  histories           CompanyCapacityHistory[]
+  selectionCriteria   CompanyCapacityCriteria?
+  technicalSkills     CompanyCapacitySkill[]
+  certifications      CompanyCapacityCertification[]
+  prerequisiteCourses CompanyCapacityPrerequisiteCourse[]
+  criteriaHistories   CompanyCapacityCriteriaHistory[]
+  applications        InternshipApplication[]
+  placements          Placement[]
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
   @@index([companyId, academicYear])
   @@index([status, academicYear])
   @@index([createdById])
+  @@index([academicYear, semester])
   @@map("company_capacities")
+}
+
+model CompanyAuditLog {
+  id             String             @id @default(cuid())
+  companyId      String
+  company        Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId        String?
+  actor          User?              @relation("CompanyAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action         CompanyAuditAction
+  changedFields  String[]
+  previousValues Json?
+  newValues      Json?
+  note           String?
+  createdAt      DateTime           @default(now())
+
+  @@index([companyId])
+  @@index([actorId])
+  @@index([action])
+  @@map("company_audit_logs")
+}
+
+model CompanyCapacityHistory {
+  id                    String                @id @default(cuid())
+  capacityId            String
+  capacity              CompanyCapacity       @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  actorId               String?
+  actor                 User?                 @relation("CapacityHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action                CapacityHistoryAction
+  fromStatus            CapacityStatus?
+  toStatus              CapacityStatus
+  totalCapacitySnapshot Int
+  feedback              String?
+  createdAt             DateTime              @default(now())
+
+  @@index([capacityId])
+  @@index([actorId])
+  @@index([action])
+  @@map("company_capacity_histories")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT SELECTION CRITERIA MODELS (FR-03 / #375)
+// -----------------------------------------------------------------------------
+
+model CompanyCapacityCriteria {
+  id                            String                    @id @default(cuid())
+  capacityId                    String                    @unique
+  capacity                      CompanyCapacity           @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  minimumCgpa                   Float?
+  gradingScaleMax               Float                     @default(4.0)
+  academicEligibilityNote       String?                   @db.Text
+  workModality                  WorkModality?
+  allocationPreferenceType      AllocationPreferenceType  @default(NONE)
+  reservedSlotsCount            Int?
+  allocationPolicyCode          String?
+  allocationPolicyJustification String?                   @db.Text
+  allocationAuthorizationStatus PolicyAuthorizationStatus @default(NOT_APPLICABLE)
+  allocationAuthorizedById      String?
+  allocationAuthorizedBy        User?                     @relation("CriteriaAllocationAuthorizer", fields: [allocationAuthorizedById], references: [id], onDelete: SetNull)
+  allocationAuthorizedAt        DateTime?
+  allocationAuthorizationNote   String?                   @db.Text
+  createdAt                     DateTime                  @default(now())
+  updatedAt                     DateTime                  @updatedAt
+
+  @@index([workModality])
+  @@index([allocationAuthorizationStatus])
+  @@map("company_capacity_criteria")
+}
+
+model CompanyCapacitySkill {
+  id              String                  @id @default(cuid())
+  capacityId      String
+  capacity        CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  skillName       String
+  category        String?
+  requirementType CriteriaRequirementType @default(MANDATORY)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([capacityId, skillName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_skills")
+}
+
+model CompanyCapacityCertification {
+  id                  String                  @id @default(cuid())
+  capacityId          String
+  capacity            CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  certificationName   String
+  issuingOrganization String?
+  requirementType     CriteriaRequirementType @default(MANDATORY)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([capacityId, certificationName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_certifications")
+}
+
+model CompanyCapacityPrerequisiteCourse {
+  id              String                  @id @default(cuid())
+  capacityId      String
+  capacity        CompanyCapacity         @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  courseCode      String?
+  courseName      String
+  requirementType CriteriaRequirementType @default(MANDATORY)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([capacityId, courseName])
+  @@index([capacityId, requirementType])
+  @@map("company_capacity_prerequisite_courses")
+}
+
+model CompanyCapacityCriteriaHistory {
+  id                     String                @id @default(cuid())
+  capacityId             String
+  capacity               CompanyCapacity       @relation(fields: [capacityId], references: [id], onDelete: Cascade)
+  actorId                String?
+  actor                  User?                 @relation("CriteriaHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  section                CriteriaChangeSection
+  action                 CriteriaChangeAction
+  capacityStatusAtChange CapacityStatus
+  summary                String
+  previousValue          Json?
+  newValue               Json?
+  createdAt              DateTime              @default(now())
+
+  @@index([capacityId, createdAt])
+  @@index([actorId])
+  @@index([section])
+  @@map("company_capacity_criteria_histories")
 }
 
 // -----------------------------------------------------------------------------
@@ -435,6 +815,8 @@ model Placement {
   assignmentLetterUrl String?
   assignedById        String
   assignedBy          User            @relation("PlacementAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  capacityId          String?
+  capacity            CompanyCapacity? @relation(fields: [capacityId], references: [id], onDelete: Restrict)
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 
@@ -445,14 +827,94 @@ model Placement {
   supervisorFinalReport SupervisorFinalReport?
   supervisionVisits     SupervisionVisit[]
   conversations         Conversation[]
+  reports               Report[]
+  tasks                 Task[]
+  departmentalGrade     DepartmentalGrade?
+  mentorEvaluation      MentorEvaluation?
+  applicationId         String?                          @unique
+  application           InternshipApplication?           @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  histories             PlacementHistory[]
+  companyNotification   CompanyPlacementNotification?
+  supervisorAssignments StudentSupervisorAssignment[]
+  supervisorNotifications SupervisorAssignmentNotification[]
 
   @@index([studentId])
   @@index([companyId])
   @@index([mentorId])
   @@index([supervisorId])
   @@index([status])
+  @@index([capacityId, status])
   @@index([mentorId, status, academicYear])
   @@map("placements")
+}
+
+model InternshipApplication {
+  id                  String                      @id @default(cuid())
+  studentId           String
+  student             User                        @relation("InternshipApplicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  capacityId          String
+  capacity            CompanyCapacity             @relation(fields: [capacityId], references: [id], onDelete: Restrict)
+  priority            Int
+  preferredPosition   String?
+  preferredLocation   String
+  skills              String[]                    @default([])
+  cgpaSnapshot        Float?
+  resumeUrl           String?
+  resumeFileName      String?
+  previousExperience  String?
+  certificateUrl      String?
+  certificateFileName String?
+  coverNote           String?                     @db.Text
+  status              InternshipApplicationStatus @default(PENDING)
+  reviewedById        String?
+  reviewedBy          User?                       @relation("InternshipApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt          DateTime?
+  reviewNote          String?                     @db.Text
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  placement           Placement?
+
+  @@unique([studentId, capacityId])
+  @@index([studentId, status])
+  @@index([capacityId, status, priority])
+  @@index([reviewedById])
+  @@map("internship_applications")
+}
+
+model InternshipApplicationCycleSetting {
+  id              String   @id @default("global")
+  isOpen          Boolean  @default(false)
+  eligibleBatches String[] @default([])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("internship_application_cycle_settings")
+}
+
+model PlacementRun {
+  id                 String                   @id @default(cuid())
+  academicYear       String
+  status             PlacementRunStatus       @default(PENDING)
+  createdById        String
+  createdBy          User                     @relation("PlacementRunCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  provisionalResults Json?
+  reviewStatus       PlacementRunReviewStatus @default(PENDING)
+  reviewedById       String?
+  reviewedBy         User?                    @relation("PlacementRunReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt         DateTime?
+  reviewNote         String?                  @db.Text
+  finalizedResults   Json?
+  finalizedById      String?
+  finalizedBy        User?                    @relation("PlacementRunFinalizer", fields: [finalizedById], references: [id], onDelete: SetNull)
+  createdAt          DateTime                 @default(now())
+  completedAt        DateTime?
+  finalizedAt        DateTime?
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([academicYear, status])
+  @@index([reviewStatus])
+  @@index([createdById, createdAt])
+  @@map("placement_runs")
 }
 
 model SupervisorProject {
@@ -682,16 +1144,27 @@ model Conversation {
 }
 
 model DirectMessage {
-  id             String    @id @default(cuid())
-  conversationId String
-  senderId       String
-  content        String    @db.Text
-  isRead         Boolean   @default(false)
-  readAt         DateTime?
-  createdAt      DateTime  @default(now())
+  id                String          @id @default(cuid())
+  conversationId    String
+  senderId          String
+  content           String          @db.Text
+  isRead            Boolean         @default(false)
+  readAt            DateTime?
+  editedAt          DateTime?
+  deletedForAllAt   DateTime?
+  deletedForUserIds String[]        @default([])
+  replyToId         String?
+  forwardedFromId   String?
+  attachmentName    String?
+  attachmentUrl     String?
+  attachmentType    String?
+  attachmentSize    Int?
+  createdAt         DateTime        @default(now())
 
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender       User         @relation("SentDirectMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  conversation Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User            @relation("SentDirectMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo      DirectMessage?  @relation("DirectMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      DirectMessage[] @relation("DirectMessageReplies")
 
   @@index([conversationId, createdAt])
   @@index([senderId])
@@ -804,4 +1277,438 @@ model DefenseEvaluationScore {
 
   @@unique([evaluationId, criterionId])
   @@map("defense_evaluation_scores")
+}
+
+// -----------------------------------------------------------------------------
+// COMPANY PLACEMENT HISTORY & ASSIGNMENT NOTIFICATIONS (FR-04)
+// -----------------------------------------------------------------------------
+
+model PlacementHistory {
+  id                      String           @id @default(cuid())
+  placementId             String
+  placement               Placement        @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId               String
+  company                 Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorId                 String?
+  actor                   User?            @relation("PlacementHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  eventType               String
+  previousStatus          PlacementStatus?
+  newStatus               PlacementStatus
+  assignedTechnicalArea String?
+  note                    String?
+  createdAt               DateTime         @default(now())
+
+  @@index([placementId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("placement_histories")
+}
+
+model CompanyPlacementNotification {
+  id                    String    @id @default(cuid())
+  companyId             String
+  company               Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  placementId           String    @unique
+  placement             Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  studentId             String
+  student               User      @relation("PlacementNotificationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  title                 String
+  message               String
+  academicYear          String
+  assignedTechnicalArea String?
+  isRead                Boolean   @default(false)
+  readAt                DateTime?
+  readById              String?
+  readBy                User?     @relation("PlacementNotificationReader", fields: [readById], references: [id], onDelete: SetNull)
+  createdAt             DateTime  @default(now())
+
+  @@index([companyId, isRead, createdAt])
+  @@index([studentId])
+  @@map("company_placement_notifications")
+}
+
+// -----------------------------------------------------------------------------
+// INDUSTRY SUPERVISOR PROFILES (FR-05)
+// -----------------------------------------------------------------------------
+
+model IndustrySupervisorProfile {
+  id                String                  @id @default(cuid())
+  userId            String                  @unique
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId         String
+  company           Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fullName          String
+  corporateEmail    String
+  technicalPosition String
+  department        String
+  serviceStatus     SupervisorServiceStatus @default(ACTIVE)
+  deactivatedAt     DateTime?
+  reactivatedAt     DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  assignments       StudentSupervisorAssignment[]
+
+  @@index([companyId, serviceStatus])
+  @@index([corporateEmail])
+  @@map("industry_supervisor_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT-SUPERVISOR ASSIGNMENTS & NOTIFICATIONS (FR-06)
+// -----------------------------------------------------------------------------
+
+model StudentSupervisorAssignment {
+  id                  String                            @id @default(cuid())
+  placementId         String
+  placement           Placement                         @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  studentId           String
+  student             User                              @relation("SupervisorAssignmentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  supervisorId        String
+  supervisor          User                              @relation("SupervisorAssignmentSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+  supervisorProfileId String?
+  supervisorProfile   IndustrySupervisorProfile?        @relation(fields: [supervisorProfileId], references: [id], onDelete: SetNull)
+  companyId           String
+  company             Company                           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignedById        String
+  assignedBy          User                              @relation("SupervisorAssignmentAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  academicYear        String
+  technicalArea       String?
+  groupBatchKey       String?
+  status              StudentSupervisorAssignmentStatus @default(ACTIVE)
+  reassignmentReason  String?
+  assignedAt          DateTime                          @default(now())
+  endedAt             DateTime?
+  createdAt           DateTime                          @default(now())
+  updatedAt           DateTime                          @updatedAt
+
+  notifications SupervisorAssignmentNotification[]
+
+  @@index([placementId, status])
+  @@index([companyId, status])
+  @@index([studentId, status])
+  @@index([supervisorId, status])
+  @@index([assignedById])
+  @@index([groupBatchKey])
+  @@map("student_supervisor_assignments")
+}
+
+model SupervisorAssignmentNotification {
+  id           String                                @id @default(cuid())
+  assignmentId String
+  assignment   StudentSupervisorAssignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  placementId  String
+  placement    Placement                             @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId    String
+  company      Company                               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supervisorId String
+  supervisor   User                                  @relation("SupervisorAssignmentNotifRecipient", fields: [supervisorId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User                                  @relation("SupervisorAssignmentNotifStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  eventType    SupervisorAssignmentNotificationEvent
+  title        String
+  message      String
+  isRead       Boolean                               @default(false)
+  readAt       DateTime?
+  createdAt    DateTime                              @default(now())
+
+  @@unique([assignmentId, supervisorId, eventType])
+  @@index([supervisorId, isRead, createdAt])
+  @@index([companyId, createdAt])
+  @@map("supervisor_assignment_notifications")
+}
+
+// STUDENT INTERNSHIP REPORTS, VERSIONS & FEEDBACK MODELS
+// -----------------------------------------------------------------------------
+
+model Report {
+  id                   String       @id @default(cuid())
+  placementId          String
+  studentId            String
+  reportType           ReportType
+  weekNumber           Int?
+  title                String
+  summary              String       @db.Text
+  fileUrl              String
+  fileName             String?
+  mimeType             String?
+  sizeBytes            Int?
+  weekStartDate        DateTime?
+  weekEndDate          DateTime?
+  mondayActivity       String?      @db.Text
+  tuesdayActivity      String?      @db.Text
+  wednesdayActivity    String?      @db.Text
+  thursdayActivity     String?      @db.Text
+  fridayActivity       String?      @db.Text
+  saturdayActivity     String?      @db.Text
+  sundayActivity       String?      @db.Text
+  acceptedByMentorName String?
+  acceptedByMentorAt   DateTime?
+  mentorSignature      String?
+  departmentComments   String?      @db.Text
+  status               ReportStatus @default(SUBMITTED)
+  currentVersion       Int          @default(1)
+  submittedAt          DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  placement Placement       @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student   User            @relation("StudentReports", fields: [studentId], references: [id], onDelete: Restrict)
+  versions  ReportVersion[]
+  comments  ReportComment[]
+
+  @@index([placementId])
+  @@index([studentId])
+  @@index([reportType])
+  @@index([status])
+  @@index([placementId, reportType, weekNumber])
+  @@map("reports")
+}
+
+model ReportVersion {
+  id                String    @id @default(cuid())
+  reportId          String
+  versionNumber     Int
+  title             String
+  summary           String    @db.Text
+  fileUrl           String
+  fileName          String?
+  mimeType          String?
+  sizeBytes         Int?
+  weekStartDate     DateTime?
+  weekEndDate       DateTime?
+  mondayActivity    String?   @db.Text
+  tuesdayActivity   String?   @db.Text
+  wednesdayActivity String?   @db.Text
+  thursdayActivity  String?   @db.Text
+  fridayActivity    String?   @db.Text
+  saturdayActivity  String?   @db.Text
+  sundayActivity    String?   @db.Text
+  submittedAt       DateTime  @default(now())
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, versionNumber])
+  @@index([reportId])
+  @@map("report_versions")
+}
+
+model ReportComment {
+  id        String   @id @default(cuid())
+  reportId  String
+  authorId  String
+  comment   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  author User   @relation("AuthoredReportComments", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([reportId, createdAt])
+  @@index([authorId])
+  @@map("report_comments")
+}
+
+model ReportFile {
+  id           String   @id @default(cuid())
+  studentId    String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  content      Bytes
+  createdAt    DateTime @default(now())
+
+  student User @relation("StudentReportFiles", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("report_files")
+}
+
+// -----------------------------------------------------------------------------
+// UNIFIED STUDENT ASSIGNED TASKS (WORKPLACE & ACADEMIC REVIEW - #235)
+// -----------------------------------------------------------------------------
+
+model Task {
+  id               String     @id @default(cuid())
+  placementId      String
+  studentId        String
+  assignedById     String
+  taskType         TaskType
+  title            String
+  description      String     @db.Text
+  dueDate          DateTime?
+  status           TaskStatus @default(PENDING)
+  requiresArtifact Boolean    @default(false)
+  studentNote      String?    @db.Text
+  attachmentUrl    String?
+  startedAt        DateTime?
+  submittedAt      DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student    User      @relation("StudentAssignedTasks", fields: [studentId], references: [id], onDelete: Restrict)
+  assignedBy User      @relation("AssignedTasksCreator", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([placementId, status])
+  @@index([studentId, taskType, status])
+  @@index([assignedById])
+  @@map("tasks")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT APPEALS & SUPPORTING EVIDENCE (#269)
+// -----------------------------------------------------------------------------
+
+model Appeal {
+  id                String         @id @default(cuid())
+  studentId         String
+  evidenceFileId    String?
+  category          AppealCategory
+  subject           String
+  description       String         @db.Text
+  evidenceUrl       String?
+  evidenceFileName  String?
+  evidenceMimeType  String?
+  evidenceSizeBytes Int?
+  status            AppealStatus   @default(OPEN)
+  resolutionNote    String?        @db.Text
+  reviewedById      String?
+  resolvedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  student      User                @relation("AppealStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  reviewedBy   User?               @relation("AppealReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  evidenceFile AppealEvidenceFile? @relation("AppealEvidenceAttachment", fields: [evidenceFileId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, status])
+  @@index([category, status])
+  @@index([reviewedById])
+  @@index([evidenceFileId])
+  @@map("appeals")
+}
+
+model AppealEvidenceFile {
+  id           String   @id @default(cuid())
+  studentId    String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  content      Bytes
+  createdAt    DateTime @default(now())
+
+  student User     @relation("StudentAppealEvidenceFiles", fields: [studentId], references: [id], onDelete: Cascade)
+  appeals Appeal[] @relation("AppealEvidenceAttachment")
+
+  @@index([studentId])
+  @@map("appeal_evidence_files")
+}
+
+// -----------------------------------------------------------------------------
+// STUDENT EVALUATION & CONSOLIDATED DEPARTMENTAL GRADES (#261)
+// -----------------------------------------------------------------------------
+
+model DepartmentalGrade {
+  id                 String    @id @default(cuid())
+  placementId        String    @unique
+  studentId          String
+  supervisorScore    Float?
+  supervisorMaxScore Float?
+  mentorScore        Float?
+  mentorMaxScore     Float?
+  defenseScore       Float?
+  defenseMaxScore    Float?
+  totalScore         Float
+  totalMaxScore      Float     @default(100)
+  letterGrade        String?
+  remarks            String?   @db.Text
+  isPublished        Boolean   @default(false)
+  publishedAt        DateTime?
+  publishedById      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  student     User      @relation("StudentDepartmentalGrades", fields: [studentId], references: [id], onDelete: Cascade)
+  publishedBy User?     @relation("DepartmentalGradePublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId, isPublished])
+  @@index([publishedById])
+  @@map("departmental_grades")
+}
+
+model GradingWeightConfig {
+  id               String   @id @default(cuid())
+  academicYear     String?  @unique
+  mentorWeight     Float    @default(25)
+  defenseWeight    Float    @default(25)
+  supervisorWeight Float    @default(50)
+  isActive         Boolean  @default(true)
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  updatedBy User? @relation("GradingWeightUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("grading_weight_configs")
+}
+
+model MentorEvaluation {
+  id           String           @id @default(cuid())
+  placementId  String           @unique
+  mentorId     String
+  studentId    String
+  awardedScore Float
+  maxScore     Float            @default(100)
+  comment      String?          @db.Text
+  status       EvaluationStatus @default(DRAFT)
+  submittedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  mentor    User      @relation("MentorFinalEvaluations", fields: [mentorId], references: [id], onDelete: Restrict)
+  student   User      @relation("StudentFinalMentorEvaluations", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([mentorId, status])
+  @@index([studentId])
+  @@map("mentor_evaluations")
+}
+
+// -----------------------------------------------------------------------------
+// SYSTEM NOTIFICATIONS & CROSS-MODULE EVENT STORE (#278)
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id          String           @id @default(cuid())
+  recipientId String
+  title       String
+  message     String           @db.Text
+  type        NotificationType
+  entityType  String?
+  entityId    String?
+  isRead      Boolean          @default(false)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  recipient User @relation("RecipientNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead])
+  @@index([recipientId, createdAt])
+  @@index([recipientId, entityType, entityId])
+  @@map("notifications")
+}
+
+model StudentDismissedNotification {
+  id          String   @id @default(cuid())
+  recipientId String
+  entityType  String
+  entityId    String
+  dismissedAt DateTime @default(now())
+
+  recipient User @relation("StudentDismissedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientId, entityType, entityId])
+  @@index([recipientId])
+  @@map("student_dismissed_notifications")
 }

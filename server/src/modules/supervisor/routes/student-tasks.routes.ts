@@ -5,6 +5,7 @@ import {
   submitStudentTaskHandler,
   uploadTaskAttachmentHandler,
 } from '../controllers/tasks.controller';
+import { getStudentOwnAttendanceHandler } from '../controllers/attendance.controller';
 import { getStudentEvaluationViewHandler } from '../controllers/evaluations.controller';
 import {
   listStudentTasksQuerySchema,
@@ -33,5 +34,6 @@ studentTasksRoutes.post(
 );
 
 studentTasksRoutes.get('/evaluation', getStudentEvaluationViewHandler);
+studentTasksRoutes.get('/attendance', getStudentOwnAttendanceHandler);
 
 export default studentTasksRoutes;

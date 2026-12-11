@@ -6,12 +6,27 @@ import {
 } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
+import {
+  getFlaggedAttendanceForDepartmentHeadHandler,
+  getMentorStudentProgressHandler,
+} from './controllers/attendance.controller';
+// TODO: Restore once supervisor final-reports files are committed to develop
+// import { listSubmittedFinalReportsForDepartmentHeadHandler } from './controllers/final-reports.controller';
+import { downloadSupervisorChatAttachmentHandler } from './controllers/messages.controller';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
+import attendanceRoutes from './routes/attendance.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import evaluationsRoutes from './routes/evaluations.routes';
+// import finalReportsRoutes from './routes/final-reports.routes';
+import messagesRoutes from './routes/messages.routes';
+import notificationsRoutes from './routes/notifications.routes';
 import studentTasksRoutes from './routes/student-tasks.routes';
 import studentsRoutes from './routes/students.routes';
 import tasksRoutes from './routes/tasks.routes';
+import visitsRoutes from './routes/visits.routes';
+// import { listSubmittedReportsQuerySchema } from './validations/final-reports.validation';
+import { chatAttachmentParamsSchema } from './validations/messages.validation';
+import { studentIdParamsSchema } from './validations/students.validation';
 import { attachmentIdParamsSchema } from './validations/tasks.validation';
 
 const supervisorRoutes = Router();
@@ -33,6 +48,14 @@ supervisorRoutes.get(
   downloadTaskAttachmentHandler
 );
 
+// Download supervisor-mentor chat attachments
+supervisorRoutes.get(
+  '/messages/attachments/:fileName',
+  requireRole([ROLES.SUPERVISOR, ROLES.MENTOR]),
+  validate({ params: chatAttachmentParamsSchema }),
+  downloadSupervisorChatAttachmentHandler
+);
+
 // FR-3.5 (#120, #121): Student-facing supervisor task retrieval & submissions
 supervisorRoutes.use(
   '/student',
@@ -40,6 +63,33 @@ supervisorRoutes.use(
   requireRole([ROLES.STUDENT]),
   studentTasksRoutes
 );
+
+// FR-7.1 & FR-5.5 (#156): Academic Advisor read-only workplace progress & attendance
+supervisorRoutes.get(
+  '/mentor/students/:studentId/progress',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.MENTOR]),
+  validate({ params: studentIdParamsSchema }),
+  getMentorStudentProgressHandler
+);
+
+// FR-5.4 (#154): Department Head flagged 5-day ABSENT students list
+supervisorRoutes.get(
+  '/department-head/attendance/flagged',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  getFlaggedAttendanceForDepartmentHeadHandler
+);
+
+// FR-6.4: Department Head read-only list of submitted Final Internship Reports
+// TODO: Restore once supervisor final-reports files are committed to develop
+// supervisorRoutes.get(
+//   '/final-reports/submitted',
+//   requirePortal(PORTAL_TYPES.INSIDER),
+//   requireRole([ROLES.DEPARTMENT_HEAD]),
+//   validate({ query: listSubmittedReportsQuerySchema }),
+//   listSubmittedFinalReportsForDepartmentHeadHandler
+// );
 
 // Workplace Supervisor portal routes
 const supervisorPortalRoutes = Router();
@@ -50,6 +100,11 @@ supervisorPortalRoutes.use('/dashboard', dashboardRoutes);
 supervisorPortalRoutes.use('/students', studentsRoutes);
 supervisorPortalRoutes.use('/tasks', tasksRoutes);
 supervisorPortalRoutes.use('/evaluations', evaluationsRoutes);
+supervisorPortalRoutes.use('/attendance', attendanceRoutes);
+supervisorPortalRoutes.use('/visits', visitsRoutes);
+supervisorPortalRoutes.use('/messages', messagesRoutes);
+// supervisorPortalRoutes.use('/final-reports', finalReportsRoutes);
+supervisorPortalRoutes.use('/notifications', notificationsRoutes);
 
 supervisorRoutes.use('/', supervisorPortalRoutes);
 

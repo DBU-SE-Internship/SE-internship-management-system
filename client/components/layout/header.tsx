@@ -1,8 +1,35 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
 import { signOut, useSession } from '@/lib/auth-client';
+import {
+  fetchMentorNotifications,
+  markAllMentorNotificationsRead,
+  markMentorNotificationRead,
+} from '@/features/mentor/api/mentor.api';
+import {
+  fetchStudentNotifications,
+  markAllStudentNotificationsRead,
+  markStudentNotificationRead,
+} from '@/features/student/api/student.api';
+import { STUDENT_NOTIFICATIONS_UPDATED_EVENT } from '@/features/student/hooks/useStudentNotifications';
+import {
+  fetchSupervisorNotifications,
+  getSupervisorNotificationsStreamUrl,
+  markAllSupervisorNotificationsRead,
+  markSupervisorNotificationRead,
+} from '@/features/supervisor/api/supervisor.api';
+
+interface HeaderBellItem {
+  id: string;
+  title: string;
+  message: string;
+  actionHref: string;
+  isRead: boolean;
+}
 
 const ROLE_LABELS: Record<Role, string> = {
   DEPARTMENT_HEAD:   'Department Head',
@@ -19,18 +46,115 @@ interface HeaderProps {
 }
 
 export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
+  const pathname = usePathname();
   const { data: session } = useSession();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [bellNotifications, setBellNotifications] = useState<HeaderBellItem[]>(
+    []
+  );
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [bellRefreshNonce, setBellRefreshNonce] = useState(0);
   const profileRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user as unknown as
     | { name: string; role: Role; email?: string; portalType?: string }
     | undefined;
 
+  const activeRole = user?.role;
+  const hasBellDrawer =
+    activeRole === 'MENTOR' ||
+    activeRole === 'STUDENT' ||
+    activeRole === 'SUPERVISOR';
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchBellData() {
+      if (!activeRole) return;
+      try {
+        if (activeRole === 'MENTOR') {
+          const data = await fetchMentorNotifications();
+          if (!active) return;
+          setBellNotifications(data.items.slice(0, 5));
+          setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'STUDENT') {
+          const data = await fetchStudentNotifications({ limit: 5 });
+          if (!active) return;
+          setBellNotifications(data.items.slice(0, 5));
+          setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'SUPERVISOR') {
+          const data = await fetchSupervisorNotifications({
+            unreadOnly: false,
+          });
+          if (!active) return;
+          setBellNotifications(
+            data.items.slice(0, 7).map((item) => ({
+              id: item.id,
+              title: item.title,
+              message: item.message,
+              actionHref: item.actionUrl,
+              isRead: item.isRead,
+            }))
+          );
+          setUnreadCount(data.unreadCount);
+        }
+      } catch {
+        // Ignore transient bell fetch errors
+      }
+    }
+
+    void fetchBellData();
+    return () => {
+      active = false;
+    };
+  }, [activeRole, bellRefreshNonce, pathname]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      setBellRefreshNonce((prev) => prev + 1);
+    };
+
+    window.addEventListener(STUDENT_NOTIFICATIONS_UPDATED_EVENT, handleSync);
+    window.addEventListener('supervisor:notifications-updated', handleSync);
+    window.addEventListener('focus', handleSync);
+
+    let source: EventSource | null = null;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
+
+    if (activeRole === 'SUPERVISOR') {
+      source = new EventSource(getSupervisorNotificationsStreamUrl(), {
+        withCredentials: true,
+      });
+      source.addEventListener('notification:new', handleSync as EventListener);
+      pollInterval = setInterval(handleSync, 20_000);
+    }
+
+    return () => {
+      window.removeEventListener(
+        STUDENT_NOTIFICATIONS_UPDATED_EVENT,
+        handleSync
+      );
+      window.removeEventListener(
+        'supervisor:notifications-updated',
+        handleSync
+      );
+      window.removeEventListener('focus', handleSync);
+      source?.close();
+      if (pollInterval) {
+        clearInterval(pollInterval);
+      }
+    };
+  }, [activeRole]);
+
   useEffect(() => {
     function onOutsideClick(e: MouseEvent) {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotificationsOpen(false);
       }
     }
     document.addEventListener('mousedown', onOutsideClick);
@@ -48,6 +172,12 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   }
 
   const initial = user.name?.charAt(0)?.toUpperCase() ?? 'U';
+  const notificationsPageHref =
+    activeRole === 'STUDENT'
+      ? '/student/notifications'
+      : activeRole === 'SUPERVISOR'
+        ? '/supervisor/notifications'
+        : '/mentor/notifications';
 
   return (
     /* Same bg-primary as the sidebar and landing page header */
@@ -77,16 +207,129 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
       <div className="flex items-center gap-2">
 
         {/* Bell */}
-        <button
-          aria-label="Notifications"
-          className="relative rounded-md p-1.5 text-white/60 transition hover:bg-white/10 hover:text-white"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-          </svg>
-          <span className="absolute right-1 top-1 h-2 w-2 rounded-full border-2 border-primary bg-secondary" aria-hidden="true" />
-        </button>
+        <div className="relative" ref={notifRef}>
+          <button
+            type="button"
+            aria-label="Notifications"
+            aria-expanded={notificationsOpen}
+            onClick={() => {
+              const next = !notificationsOpen;
+              setNotificationsOpen(next);
+              if (next) setBellRefreshNonce((prev) => prev + 1);
+            }}
+            className="relative rounded-md p-1.5 text-white/75 transition hover:bg-white/10 hover:text-white"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            {hasBellDrawer ? (
+              unreadCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-bold text-secondary-foreground">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )
+            ) : (
+              <span className="absolute right-1 top-1 h-2 w-2 rounded-full border-2 border-primary bg-secondary" aria-hidden="true" />
+            )}
+          </button>
+
+          {notificationsOpen && hasBellDrawer && (
+            <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg">
+              <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Notifications ({unreadCount} unread)
+                </span>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (user.role === 'MENTOR') {
+                        await markAllMentorNotificationsRead();
+                      } else if (user.role === 'STUDENT') {
+                        await markAllStudentNotificationsRead();
+                        window.dispatchEvent(
+                          new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+                        );
+                      } else if (user.role === 'SUPERVISOR') {
+                        await markAllSupervisorNotificationsRead();
+                      }
+                      setUnreadCount(0);
+                      setBellNotifications((prev) =>
+                        prev.map((n) => ({ ...n, isRead: true }))
+                      );
+                    }}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Mark all read
+                  </button>
+                )}
+              </div>
+
+              <div className="max-h-80 divide-y divide-border/60 overflow-y-auto">
+                {bellNotifications.length === 0 ? (
+                  <p className="p-4 text-center text-xs text-muted-foreground">
+                    No notifications yet.
+                  </p>
+                ) : (
+                  bellNotifications.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={item.actionHref}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        if (!item.isRead) {
+                          if (user.role === 'MENTOR') {
+                            void markMentorNotificationRead(item.id);
+                          } else if (user.role === 'STUDENT') {
+                            void markStudentNotificationRead(item.id).then(() => {
+                              window.dispatchEvent(
+                                new CustomEvent(
+                                  STUDENT_NOTIFICATIONS_UPDATED_EVENT
+                                )
+                              );
+                            });
+                          } else if (user.role === 'SUPERVISOR') {
+                            void markSupervisorNotificationRead(item.id);
+                          }
+                          setUnreadCount((c) => Math.max(0, c - 1));
+                          setBellNotifications((prev) =>
+                            prev.map((n) =>
+                              n.id === item.id ? { ...n, isRead: true } : n
+                            )
+                          );
+                        }
+                      }}
+                      className={`block px-4 py-3 transition hover:bg-muted/50 ${
+                        item.isRead ? 'opacity-75' : 'bg-primary/[0.03]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {!item.isRead && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                        )}
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {item.title}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                        {item.message}
+                      </p>
+                    </Link>
+                  ))
+                )}
+              </div>
+
+              <Link
+                href={notificationsPageHref}
+                onClick={() => setNotificationsOpen(false)}
+                className="block border-t border-border bg-muted/30 px-4 py-2 text-center text-xs font-semibold text-primary hover:bg-muted/60"
+              >
+                View all notifications
+              </Link>
+            </div>
+          )}
+        </div>
 
         {/* Divider */}
         <div className="h-4 w-px bg-white/20 mx-1" aria-hidden="true" />

@@ -17,10 +17,12 @@ export const ROLE_DASHBOARD_HOME: Record<Role, string> = {
 export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   DEPARTMENT_HEAD: [
     { label: 'Overview', href: '/department-head' },
+    { label: 'Notifications', href: '/department-head/notifications' },
     { label: 'Users & Stakeholders', href: '/department-head/users' },
     { label: 'Students', href: '/department-head/students' },
     { label: 'Companies & Partnerships', href: '/department-head/companies' },
     { label: 'Placements', href: '/department-head/placements' },
+    { label: 'Application Cycle', href: '/department-head/application-cycle' },
     { label: 'Attendance', href: '/department-head/attendance' },
     { label: 'Defense & Rooms', href: '/department-head/defense' },
     { label: 'Appeals', href: '/department-head/appeals' },
@@ -45,14 +47,19 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ],
   COMPANY_REP: [
     { label: 'Overview', href: '/company-rep' },
+    { label: 'Company Profile', href: '/company-rep/profile' },
     { label: 'Capacity & Criteria', href: '/company-rep/capacities' },
     { label: 'Supervisors', href: '/company-rep/supervisors' },
     { label: 'Assigned Students', href: '/company-rep/students' },
+    { label: 'Assignments', href: '/company-rep/assignments' },
+    { label: 'Reports', href: '/company-rep/reports' },
+    { label: 'Settings', href: '/company-rep/settings' },
   ],
   SUPERVISOR: [
     { label: 'Overview', href: '/supervisor' },
     { label: 'Assigned Students', href: '/supervisor/students' },
     { label: 'Tasks', href: '/supervisor/tasks' },
+    { label: 'Submissions', href: '/supervisor/submissions' },
     { label: 'Attendance', href: '/supervisor/attendance' },
     { label: 'Student Reports', href: '/supervisor/reports' },
     { label: 'Department Reports', href: '/supervisor/department-reports' },

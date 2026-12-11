@@ -46,6 +46,164 @@ export interface NextSupervisionVisitDTO {
   status: SupervisionVisitStatus;
 }
 
+export interface SupervisionVisitDTO extends NextSupervisionVisitDTO {
+  placementId: string;
+  supervisorId: string;
+  supervisorNote: string | null;
+  proposedRescheduleAt: string | null;
+  respondedAt: string | null;
+  observations: string | null;
+  recommendations: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisitSchedulableStudentDTO {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  companyName: string;
+  supervisorId: string | null;
+  supervisorName: string;
+}
+
+export interface ChatContactConversationDTO {
+  conversationId: string | null;
+  peerId: string;
+  peerName: string;
+  peerRole: 'SUPERVISOR' | 'STUDENT';
+  companyName: string;
+  studentNames: string[];
+  placementId: string;
+  isOnline: boolean;
+  lastSeenAt: string | null;
+  lastMessageText: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+}
+
+export interface ChatUploadedAttachmentDTO {
+  attachmentName: string;
+  attachmentUrl: string;
+  attachmentType: string;
+  attachmentSize: number;
+}
+
+export interface DirectMessageDTO {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  content: string;
+  isRead: boolean;
+  readAt: string | null;
+  editedAt: string | null;
+  deletedForAllAt: string | null;
+  replyToId: string | null;
+  replyToPreview: {
+    id: string;
+    senderName: string;
+    content: string;
+  } | null;
+  forwardedFromId: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  attachmentType: string | null;
+  attachmentSize: number | null;
+  createdAt: string;
+}
+
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+
+export interface AttendanceRecordDTO {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorId: string;
+  supervisorName: string;
+  date: string;
+  status: AttendanceStatus;
+  remark: string | null;
+}
+
+export interface AttendancePeriodSummaryDTO {
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  total: number;
+  attendanceRate: number;
+}
+
+export interface StudentAttendanceSummaryDTO {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorId: string | null;
+  supervisorName: string;
+  weekly: AttendancePeriodSummaryDTO;
+  monthly: AttendancePeriodSummaryDTO;
+  warningReasons: string[];
+}
+
+export interface MentorAttendanceOverviewDTO {
+  records: AttendanceRecordDTO[];
+  summaries: StudentAttendanceSummaryDTO[];
+  warningsCount: number;
+}
+
+export type ReportCategory = 'WEEKLY' | 'MIDTERM' | 'FINAL';
+
+export type ReportReviewStatus =
+  | 'SUBMITTED'
+  | 'REVISION_REQUESTED'
+  | 'APPROVED'
+  | 'SUBMITTED_TO_DEPARTMENT';
+
+export interface ReportCommentDTO {
+  id: string;
+  authorName: string;
+  comment: string;
+  action: 'COMMENT' | 'APPROVED' | 'REVISION_REQUESTED' | 'REOPENED' | 'SIGNED' | 'SUBMITTED_TO_DEPARTMENT';
+  createdAt: string;
+}
+
+export interface ReportDigitalSignatureDTO {
+  signedByName: string;
+  signedByIdentifier: string;
+  signedAt: string;
+}
+
+export interface MentorReportDTO {
+  id: string;
+  placementId: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  category: ReportCategory;
+  weekNumber: number | null;
+  dateFrom: string | null;
+  dateTo: string | null;
+  title: string;
+  abstract: string;
+  activitiesSummary: string | null;
+  challenges: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  status: ReportReviewStatus;
+  submittedAt: string;
+  reviewedAt: string | null;
+  comments: ReportCommentDTO[];
+  digitalSignature: ReportDigitalSignatureDTO | null;
+  submittedToDepartmentAt: string | null;
+}
+
 export interface MentorDashboardSummaryDTO {
   mentorId: string;
   assignedStudentsCount: number;
@@ -147,4 +305,57 @@ export interface StudentProgressDetailDTO extends StudentProgressOverviewItemDTO
   supervisorUpdates: SupervisorProgressUpdateDTO[];
   feedbackHistory: MentorProgressFeedbackDTO[];
   infoRequests: ProgressInfoRequestDTO[];
+}
+
+export type MentorNotificationCategory =
+  | 'REPORT'
+  | 'ATTENDANCE'
+  | 'VISIT'
+  | 'MESSAGE'
+  | 'ACTIVITY'
+  | 'DEFENSE';
+
+export type MentorNotificationSeverity = 'INFO' | 'WARNING' | 'ACTION_REQUIRED';
+
+export interface MentorNotificationItemDTO {
+  id: string;
+  category: MentorNotificationCategory;
+  severity: MentorNotificationSeverity;
+  title: string;
+  message: string;
+  studentId: string | null;
+  studentName: string | null;
+  actionHref: string;
+  actionLabel: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
+export interface MentorNotificationsResponseDTO {
+  items: MentorNotificationItemDTO[];
+  unreadCount: number;
+  totalCount: number;
+}
+
+export interface MentorDefenseScheduleSlotDTO {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  projectTitle: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  status: string;
+}
+
+export interface MentorDefenseRoomAssignmentDTO {
+  panelMemberId: string;
+  roomId: string;
+  roomName: string;
+  buildingLocation: string;
+  date: string;
+  sessionWindow: string;
+  panelRole: string;
+  assignedAt: string;
+  schedules: MentorDefenseScheduleSlotDTO[];
 }

@@ -21,6 +21,7 @@ export function formatDate(dateString: string | Date): string {
  * Capitalize string or format enum into title case.
  */
 export function formatEnum(value: string): string {
+  if (value === 'TERMINATED') return 'Unallocated';
   return value
     .toLowerCase()
     .split('_')

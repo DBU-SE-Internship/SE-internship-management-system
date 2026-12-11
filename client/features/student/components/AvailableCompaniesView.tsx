@@ -1,10 +1,13 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { useStudentCompanies } from '../hooks/useStudentCompanies';
 import type {
   AvailableCompanyCapacityItem,
@@ -15,16 +18,19 @@ import { CompanyCapacityCard } from './CompanyCapacityCard';
 import { CompanyFiltersBar } from './CompanyFiltersBar';
 import { EligibilityBanner } from './EligibilityBanner';
 import { MyApplicationsPanel } from './MyApplicationsPanel';
+import { SubmittedApplicationsTable } from './SubmittedApplicationsTable';
 
 type ActiveTab = 'browse' | 'applications';
 
 export function AvailableCompaniesView() {
+  const router = useRouter();
   const {
     companies,
     pagination,
     filters,
     filterOptions,
     eligibility,
+    eligibilityError,
     applications,
     totalApplicationsCount,
     usedPriorities,
@@ -38,8 +44,6 @@ export function AvailableCompaniesView() {
     updateFilters,
     resetFilters,
     changeApplicationStatusFilter,
-    uploadResume,
-    uploadCertificate,
     submitApplication,
     withdrawApplication,
     refresh,
@@ -49,6 +53,9 @@ export function AvailableCompaniesView() {
   const [selectedCompany, setSelectedCompany] =
     useState<AvailableCompanyCapacityItem | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const canBrowseOpportunities =
+    eligibility?.applicationCycle.canAccessOpportunities === true;
+  const visibleTab = canBrowseOpportunities ? activeTab : 'applications';
 
   const handleApplicationSubmit = async (payload: SubmitApplicationPayload) => {
     const created = await submitApplication(payload);
@@ -72,23 +79,28 @@ export function AvailableCompaniesView() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Internship Companies &amp; Applications
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Browse Department Head-approved industry partners, rank your placement preferences with skills &amp; optional CV, and track or withdraw pending requests.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-1">
+          {canBrowseOpportunities && (
+            <Button
+              size="sm"
+              variant={activeTab === 'browse' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('browse')}
+            >
+              Browse Companies
+            </Button>
+          )}
           <Button
             size="sm"
-            variant={activeTab === 'browse' ? 'primary' : 'ghost'}
-            onClick={() => setActiveTab('browse')}
-          >
-            Browse Companies
-          </Button>
-          <Button
-            size="sm"
-            variant={activeTab === 'applications' ? 'primary' : 'ghost'}
-            onClick={() => setActiveTab('applications')}
+            variant={visibleTab === 'applications' ? 'primary' : 'ghost'}
+            onClick={() => {
+              if (eligibility?.hasActivePlacement) {
+                router.push('/student/placement#submitted-applications');
+                return;
+              }
+              setActiveTab('applications');
+            }}
           >
             <span>My Applications</span>
             <Badge
@@ -100,7 +112,21 @@ export function AvailableCompaniesView() {
         </div>
       </div>
 
-      {eligibility && <EligibilityBanner eligibility={eligibility} />}
+      {eligibilityError && (
+        <EmptyState
+          title="Opportunity access could not be checked"
+          description={eligibilityError}
+          action={
+            <Button variant="outline" onClick={refresh}>
+              Retry
+            </Button>
+          }
+        />
+      )}
+
+      {eligibility && !eligibility.hasActivePlacement && (
+        <EligibilityBanner eligibility={eligibility} />
+      )}
 
       {successBanner && (
         <div
@@ -118,18 +144,46 @@ export function AvailableCompaniesView() {
         </div>
       )}
 
-      {activeTab === 'applications' ? (
-        <MyApplicationsPanel
-          applications={applications}
-          statusFilter={applicationStatusFilter}
-          isLoading={isApplicationsLoading}
-          withdrawingId={withdrawingId}
-          errorMessage={applicationsError}
-          onStatusFilterChange={changeApplicationStatusFilter}
-          onWithdraw={handleApplicationWithdraw}
-          onRetry={refresh}
-          onBrowseCompanies={() => setActiveTab('browse')}
-        />
+      {visibleTab === 'applications' ? (
+        eligibility?.hasActivePlacement ? (
+          <SubmittedApplicationsTable
+            applications={applications}
+            headerAction={
+              <Link href="/student/placement">
+                <Button size="sm" variant="outline">
+                  Check My Placement
+                </Button>
+              </Link>
+            }
+          />
+        ) : (
+          <MyApplicationsPanel
+            applications={applications}
+            statusFilter={applicationStatusFilter}
+            isLoading={isApplicationsLoading}
+            withdrawingId={withdrawingId}
+            errorMessage={applicationsError}
+            onStatusFilterChange={changeApplicationStatusFilter}
+            onWithdraw={handleApplicationWithdraw}
+            onRetry={refresh}
+            onBrowseCompanies={() => setActiveTab('browse')}
+          />
+        )
+      ) : eligibility?.hasActivePlacement ? (
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              title="You already have an assigned placement and application is closed."
+              action={
+                <Link href="/student/placement">
+                  <Button size="sm" variant="outline">
+                    Check My Placement
+                  </Button>
+                </Link>
+              }
+            />
+          </CardContent>
+        </Card>
       ) : (
         <>
           <CompanyFiltersBar
@@ -169,6 +223,7 @@ export function AvailableCompaniesView() {
                     key={company.capacityId}
                     company={company}
                     canApply={Boolean(eligibility?.canApply)}
+                    studentCgpa={eligibility?.cgpa ?? null}
                     onSelectApply={(item) => {
                       setSuccessBanner(null);
                       setSelectedCompany(item);
@@ -205,15 +260,13 @@ export function AvailableCompaniesView() {
         </>
       )}
 
-      {selectedCompany && eligibility && (
+      {selectedCompany && eligibility && canBrowseOpportunities && (
         <ApplicationSubmitModal
           company={selectedCompany}
           eligibility={eligibility}
           usedPriorities={usedPriorities}
           isSubmitting={isSubmitting}
           onClose={() => setSelectedCompany(null)}
-          onUploadResume={uploadResume}
-          onUploadCertificate={uploadCertificate}
           onSubmit={handleApplicationSubmit}
         />
       )}

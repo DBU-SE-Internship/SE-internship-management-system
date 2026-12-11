@@ -46,18 +46,6 @@ export interface TaskSubmissionDTO {
   submittedAt: string;
 }
 
-export interface TaskEvaluationDTO {
-  id: string;
-  taskId: string;
-  placementId: string;
-  supervisorId: string;
-  studentId: string;
-  awardedScore: number;
-  feedback: string;
-  evaluatedAt: string;
-  updatedAt: string;
-}
-
 export interface SupervisorTaskListItemDTO {
   id: string;
   placementId: string;
@@ -68,8 +56,6 @@ export interface SupervisorTaskListItemDTO {
   projectName: string | null;
   title: string;
   instructions: string;
-  maxScore: number;
-  awardedScore: number | null;
   dueDate: string | null;
   attachmentName: string | null;
   attachmentUrl: string | null;
@@ -79,7 +65,6 @@ export interface SupervisorTaskListItemDTO {
   submissionsCount: number;
   latestSubmissionVersion: number | null;
   latestSubmittedAt: string | null;
-  hasEvaluation: boolean;
   evaluationLocked: boolean;
   createdAt: string;
   updatedAt: string;
@@ -92,9 +77,7 @@ export interface SupervisorTaskDetailDTO extends SupervisorTaskListItemDTO {
   canHardDelete: boolean;
   canCancel: boolean;
   canReview: boolean;
-  canEditScore: boolean;
   submissions: TaskSubmissionDTO[];
-  activeEvaluation: TaskEvaluationDTO | null;
 }
 
 export interface CreateTasksResultDTO {
@@ -112,8 +95,6 @@ export interface StudentFacingTaskDTO {
   projectName: string | null;
   title: string;
   instructions: string;
-  maxScore: number;
-  awardedScore: number | null;
   dueDate: string | null;
   attachmentName: string | null;
   attachmentUrl: string | null;
@@ -122,7 +103,6 @@ export interface StudentFacingTaskDTO {
   status: SupervisorTaskStatus;
   canSubmit: boolean;
   submissions: TaskSubmissionDTO[];
-  activeEvaluation: TaskEvaluationDTO | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -132,6 +112,7 @@ export interface ListTasksQuery {
   limit: number;
   studentId?: string;
   status?: SupervisorTaskStatus;
+  hasSubmissions?: boolean;
   search?: string;
   sortBy: 'updatedAt' | 'createdAt' | 'dueDate' | 'title' | 'status' | 'studentName';
   order: 'asc' | 'desc';
@@ -144,7 +125,6 @@ export interface CreateTaskInput {
   projectName?: string | null;
   title: string;
   instructions: string;
-  maxScore: number;
   dueDate?: string | null;
   attachmentName?: string | null;
   attachmentUrl?: string | null;
@@ -157,7 +137,6 @@ export interface UpdateTaskInput {
   projectName?: string | null;
   title?: string;
   instructions?: string;
-  maxScore?: number;
   dueDate?: string | null;
   attachmentName?: string | null;
   attachmentUrl?: string | null;
@@ -172,12 +151,6 @@ export interface CancelTaskInput {
 export interface ReviewTaskInput {
   decision: 'REVIEWED' | 'RETURNED';
   feedback: string;
-  awardedScore?: number;
-}
-
-export interface UpdateTaskScoreInput {
-  awardedScore: number;
-  feedback?: string;
 }
 
 export interface ListStudentTasksQuery {

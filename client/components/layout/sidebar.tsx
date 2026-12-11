@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
 import { signOut } from '@/lib/auth-client';
+import { apiClient } from '@/lib/api-client';
 
 // ─── Inline SVG icon helper ───────────────────────────────────────────────────
 
@@ -121,6 +122,12 @@ const Icons = {
       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </SvgIcon>
   ),
+  settings: (
+    <SvgIcon>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1z" />
+    </SvgIcon>
+  ),
   logout: (
     <SvgIcon>
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -145,11 +152,13 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Students',             href: '/department-head/students',   icon: Icons.users },
     { label: 'Mentors',              href: '/department-head/mentors',    icon: Icons.users },
     { label: 'Companies',            href: '/department-head/companies',  icon: Icons.building },
-    { label: 'Placements',           href: '/department-head/placements', icon: Icons.clipboard },
+    { label: 'Placements', href: '/department-head/placements', icon: Icons.clipboard },
+    { label: 'Application Cycle',    href: '/department-head/application-cycle', icon: Icons.chart },
     { label: 'Defense',              href: '/department-head/defense',    icon: Icons.shield },
     { label: 'Attendance',           href: '/department-head/attendance', icon: Icons.calendar },
     { label: 'Appeals',              href: '/department-head/appeals',    icon: Icons.alert },
     { label: 'Reports',              href: '/department-head/reports',    icon: Icons.chart },
+    { label: 'Notifications',            href: '/department-head/notifications',            icon: Icons.bell },
   ],
  STUDENT: [
     { label: 'Dashboard',     href: '/student',               icon: Icons.home },
@@ -168,20 +177,27 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Reports',            href: '/mentor/reports',       icon: Icons.file },
     { label: 'Attendance',         href: '/mentor/attendance',    icon: Icons.calendar },
     { label: 'Supervision Visits', href: '/mentor/visits',        icon: Icons.map },
+    { label: 'Evaluations',        href: '/mentor/evaluations',   icon: Icons.star },
+    { label: 'Defense Schedule',   href: '/mentor/defense',       icon: Icons.calendar },
     { label: 'Messages',           href: '/mentor/messages',      icon: Icons.message },
     { label: 'Notifications',      href: '/mentor/notifications', icon: Icons.bell },
   ],
   COMPANY_REP: [
     { label: 'Dashboard',           href: '/company-rep',               icon: Icons.home },
-    { label: 'Register Supervisor', href: '/company-rep/register',      icon: Icons.plus },
+    { label: 'Company Profile',     href: '/company-rep/profile',       icon: Icons.building },
+    { label: 'Capacity & Criteria', href: '/company-rep/capacities',    icon: Icons.clipboard },
     { label: 'Supervisors',         href: '/company-rep/supervisors',   icon: Icons.users },
-    { label: 'Assigned Students',   href: '/company-rep/students',      icon: Icons.users },
+    { label: 'Students',            href: '/company-rep/students',      icon: Icons.users },
+    { label: 'Assignments',         href: '/company-rep/assignments',   icon: Icons.check },
+    { label: 'Reports',             href: '/company-rep/reports',       icon: Icons.chart },
     { label: 'Notifications',       href: '/company-rep/notifications', icon: Icons.bell },
+    { label: 'Settings',            href: '/company-rep/settings',      icon: Icons.settings },
   ],
   SUPERVISOR: [
     { label: 'Dashboard',     href: '/supervisor',               icon: Icons.home },
     { label: 'My Students',   href: '/supervisor/students',      icon: Icons.users },
     { label: 'Tasks',         href: '/supervisor/tasks',         icon: Icons.check },
+    { label: 'Submissions',   href: '/supervisor/submissions',   icon: Icons.clipboard },
     { label: 'Attendance',    href: '/supervisor/attendance',    icon: Icons.calendar },
     { label: 'Evaluations (Grading)', href: '/supervisor/evaluations', icon: Icons.star },
     { label: 'Reports',       href: '/supervisor/reports',       icon: Icons.file },
@@ -234,7 +250,39 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const baseItems = NAV_ITEMS[role] ?? [];
-  const items =
+  const [studentOpportunityAccess, setStudentOpportunityAccess] = useState<{
+    role: Role;
+    allowed: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (role !== 'STUDENT') return;
+
+    void apiClient<{
+      applicationCycle: { canAccessOpportunities: boolean };
+    }>('/student/eligibility')
+      .then((response) => {
+        if (active) {
+          setStudentOpportunityAccess({
+            role,
+            allowed: response.data.applicationCycle.canAccessOpportunities,
+          });
+        }
+      })
+      .catch(() => {
+        if (active) setStudentOpportunityAccess({ role, allowed: false });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [role]);
+  const canBrowseInternshipOpportunities =
+    studentOpportunityAccess?.role === role &&
+    studentOpportunityAccess.allowed;
+
+  const roleItems =
     role === 'MENTOR' && hasDefenseAccess
       ? [
           ...baseItems,
@@ -245,6 +293,10 @@ export function Sidebar({
           },
         ]
       : baseItems;
+  const items =
+    role === 'STUDENT' && !canBrowseInternshipOpportunities
+      ? roleItems.filter((item) => item.href !== '/student/companies')
+      : roleItems;
   const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {
@@ -319,7 +371,10 @@ export function Sidebar({
               const isOverview = item.href === roleBase;
               const isActive = isOverview
                 ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(item.href + '/');
+                : pathname === item.href ||
+                  pathname.startsWith(item.href + '/') ||
+                  (item.href === '/company-rep/supervisors' &&
+                    pathname.startsWith('/company-rep/register'));
 
               return (
                 <li key={item.href}>
