@@ -16,6 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/department-head/mentors':    'Mentors',
   '/department-head/companies':  'Companies',
   '/department-head/placements': 'Placements',
+  '/department-head/application-cycle': 'Application Cycle',
   '/department-head/defense':    'Defense Management',
   '/department-head/attendance': 'Attendance',
   '/department-head/appeals':    'Appeals',
@@ -48,7 +49,10 @@ const PAGE_TITLES: Record<string, string> = {
   '/company-rep/register':       'Register Supervisor',
   '/company-rep/supervisors':    'Supervisors',
   '/company-rep/students':       'Assigned Students',
+  '/company-rep/assignments':    'Student–Supervisor Assignments',
+  '/company-rep/reports':        'Reports',
   '/company-rep/notifications':  'Notifications',
+  '/company-rep/settings':       'Settings',
   // Supervisor
   '/supervisor':                 'Overview',
   '/supervisor/students':        'My Students',
@@ -218,7 +222,11 @@ export function DashboardShell({ children }: DashboardShellProps) {
       : pathname.startsWith('/company-rep/capacities/') &&
           pathname !== '/company-rep/capacities/new'
         ? 'Capacity & Selection Criteria'
-        : PAGE_TITLES[pathname] ?? 'Dashboard';
+        : pathname.startsWith('/company-rep/students/')
+          ? 'Placement Details'
+          : pathname.startsWith('/company-rep/supervisors/')
+            ? 'Supervisor Details'
+            : PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
     <DashboardLayout

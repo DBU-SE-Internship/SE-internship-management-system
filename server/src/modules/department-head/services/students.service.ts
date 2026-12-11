@@ -130,7 +130,8 @@ function mapStudentPlacement(
   const placement =
     placements.find(
       (record) => record.status === 'ASSIGNED' || record.status === 'ACTIVE'
-    ) ?? placements[0];
+    ) ??
+    placements.find((record) => record.status === 'COMPLETED');
   if (!placement) return null;
 
   return {

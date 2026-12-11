@@ -7,6 +7,7 @@ import type {
   AttendanceFilters,
   AttendanceRecord,
   AttendanceReportSummary,
+  MonthlyAttendanceRoster,
   PaginatedAttendance,
   StudentAttendanceSummary,
 } from '../types/attendance-management.types';
@@ -49,6 +50,22 @@ export async function fetchDepartmentHeadAttendanceReportSummary(
       from: filters.from,
       to: filters.to,
       status: filters.status,
+    })}`
+  );
+  return response.data;
+}
+
+export async function fetchDepartmentHeadMonthlyAttendanceRoster(
+  month: string,
+  search = ''
+): Promise<MonthlyAttendanceRoster> {
+  const response = await apiClient<
+    MonthlyAttendanceRoster,
+    ApiResponse<MonthlyAttendanceRoster>
+  >(
+    `/department-head/attendance/monthly-roster${buildQuery({
+      month,
+      search,
     })}`
   );
   return response.data;

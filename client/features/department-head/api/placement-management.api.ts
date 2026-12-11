@@ -44,6 +44,11 @@ export async function fetchPlacementApplications(
   return { items: response.data, pagination: response.pagination };
 }
 
+export async function fetchPlacementAcademicYears(): Promise<string[]> {
+  const response = await apiClient<string[]>('/department-head/placements/application-years');
+  return response.data;
+}
+
 export async function fetchPlacementApplicationStudentGroups(
   filters: PlacementApplicationStudentGroupsFilters
 ): Promise<PlacementApplicationStudentGroupsResult> {
@@ -110,6 +115,16 @@ export async function deletePlacementRun(runId: string): Promise<{ id: string }>
   const response = await apiClient<{ id: string }>(
     `/department-head/placements/runs/${encodeURIComponent(runId)}`,
     { method: 'DELETE' }
+  );
+  return response.data;
+}
+
+export async function reverseFinalizedPlacementRun(
+  runId: string
+): Promise<PlacementRun> {
+  const response = await apiClient<PlacementRun>(
+    `/department-head/placements/runs/${encodeURIComponent(runId)}/reverse-finalization`,
+    { method: 'POST' }
   );
   return response.data;
 }

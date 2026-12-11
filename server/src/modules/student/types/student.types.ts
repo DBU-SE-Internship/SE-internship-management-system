@@ -161,6 +161,8 @@ export interface AssignedSupervisorDTO {
   fullName: string;
   email: string;
   phoneNumber: string | null;
+  technicalPosition?: string | null;
+  department?: string | null;
 }
 
 export interface AssignedMentorDTO {
@@ -245,6 +247,11 @@ export interface StudentEligibilityDTO {
   isEligible: boolean;
   accountStatus: string;
   hasActivePlacement: boolean;
+  applicationCycle: {
+    isOpen: boolean;
+    batchEligible: boolean;
+    canAccessOpportunities: boolean;
+  };
   canApply: boolean;
   reasons: string[];
 }
@@ -277,7 +284,7 @@ export interface StudentApplicationDTO {
   updatedAt: string;
 }
 
-export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+export type ReportType = 'WEEKLY' | 'FINAL';
 
 export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
 
@@ -349,6 +356,8 @@ export interface StudentReportDTO {
   departmentComments: string | null;
   status: ReportStatus;
   currentVersion: number;
+  canEdit: boolean;
+  editDeadline: string | null;
   submittedAt: string;
   updatedAt: string;
   versions: ReportVersionDTO[];
@@ -397,6 +406,8 @@ export interface StudentReportContextDTO {
   companyName: string | null;
   mentorName: string | null;
   supervisorName: string | null;
+  hasAssignedMentor: boolean;
+  hasAssignedSupervisor: boolean;
   canSubmitReport: boolean;
 }
 

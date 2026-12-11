@@ -1,10 +1,17 @@
 import { z } from 'zod';
-
-const optionalPhoneSchema = z
-  .string()
-  .trim()
-  .optional()
-  .transform((val) => (val && val.length > 0 ? val : undefined));
+import {
+  optionalMeaningfulTextUndefined,
+  optionalNoDigitTextUndefined,
+  optionalPersonNameSchema,
+  optionalPhoneUndefined,
+  requiredMeaningfulTextSchema,
+  requiredNoDigitTextSchema,
+  requiredPersonNameSchema,
+  requiredPhoneSchema,
+  requiredTinNumberSchema,
+  requiredWebsiteUrlSchema,
+  isValidHttpUrl,
+} from './companies.validation.helpers';
 
 const optionalTextSchema = z
   .string()
@@ -32,17 +39,18 @@ export const listCompaniesQuerySchema = z.object({
 });
 
 export const registerExistingCompanyRepSchema = z.object({
-  repFirstName: z.string().trim().min(1, "Representative's first name is required"),
-  repMiddleName: optionalTextSchema,
-  repLastName: z.string().trim().min(1, "Representative's last name is required"),
+  repFirstName: requiredPersonNameSchema("Representative's first name", 1, 100),
+  repMiddleName: optionalPersonNameSchema("Representative's middle name", 1, 100),
+  repLastName: requiredPersonNameSchema("Representative's last name", 1, 100),
   repEmail: z
     .string()
     .trim()
+    .max(254, 'Representative email cannot exceed 254 characters')
     .email('Please provide a valid representative email address')
     .transform((val) => val.toLowerCase()),
-  repPhoneNumber: optionalPhoneSchema,
-  repJobTitle: optionalTextSchema,
-  repDepartment: optionalTextSchema,
+  repPhoneNumber: optionalPhoneUndefined('Representative phone number'),
+  repJobTitle: optionalNoDigitTextUndefined('Job title', 100),
+  repDepartment: optionalNoDigitTextUndefined('Department', 100),
 });
 
 const optionalDateSchema = z
@@ -87,34 +95,25 @@ export const updatePartnershipVerificationSchema = z
   );
 
 export const completeCompanyProfileSchema = z.object({
-  name: z.string().trim().min(2, 'Company name must be at least 2 characters'),
-  tinNumber: z
-    .string()
-    .trim()
-    .min(1, 'Commercial registration / TIN number is required')
-    .transform((val) => val.toUpperCase()),
-  industrySector: z.string().trim().min(2, 'Industry sector is required'),
-  city: z.string().trim().min(2, 'City is required'),
-  region: z.string().trim().min(2, 'Region is required'),
-  address: z.string().trim().min(2, 'Office address is required'),
-  website: z
-    .string()
-    .trim()
-    .url('Please provide a valid official website URL (including http:// or https://)'),
+  name: requiredNoDigitTextSchema('Company name', 2, 150),
+  tinNumber: requiredTinNumberSchema(),
+  industrySector: requiredNoDigitTextSchema('Industry sector', 2, 100),
+  city: requiredNoDigitTextSchema('City', 2, 100),
+  region: requiredNoDigitTextSchema('Region', 2, 100),
+  address: requiredMeaningfulTextSchema('Office address', 2, 255),
+  website: requiredWebsiteUrlSchema(),
   contactEmail: z
     .string()
     .trim()
+    .max(254, 'Company contact email cannot exceed 254 characters')
     .email('Please provide a valid company contact email')
     .transform((val) => val.toLowerCase()),
-  contactPhone: z
-    .string()
-    .trim()
-    .min(7, 'Company contact phone number is required'),
-  description: optionalTextSchema,
+  contactPhone: requiredPhoneSchema('Company contact phone number'),
+  description: optionalMeaningfulTextUndefined('Company overview', 2000),
   companySize: optionalTextSchema,
-  repPhoneNumber: optionalPhoneSchema,
-  repJobTitle: optionalTextSchema,
-  repDepartment: optionalTextSchema,
+  repPhoneNumber: optionalPhoneUndefined('Representative phone number'),
+  repJobTitle: optionalNoDigitTextUndefined('Job title', 100),
+  repDepartment: optionalNoDigitTextUndefined('Department', 100),
 });
 
 const optionalUrlSchema = z.preprocess(
@@ -122,7 +121,10 @@ const optionalUrlSchema = z.preprocess(
   z
     .string()
     .trim()
-    .url('Please provide a valid official website URL (including http:// or https://)')
+    .refine(
+      isValidHttpUrl,
+      'Please provide a valid official website URL (including http:// or https://)'
+    )
     .optional()
 );
 
@@ -131,6 +133,7 @@ const optionalEmailSchema = z.preprocess(
   z
     .string()
     .trim()
+    .max(254, 'Email address cannot exceed 254 characters')
     .email('Please provide a valid email address')
     .transform((val) => val.toLowerCase())
     .optional()
@@ -138,29 +141,20 @@ const optionalEmailSchema = z.preprocess(
 
 export const updateCompanyProfileSchema = z
   .object({
-    name: z.string().trim().min(2, 'Company name must be at least 2 characters').optional(),
-    tinNumber: z
-      .string()
-      .trim()
-      .min(1, 'TIN / business registration number cannot be empty')
-      .transform((val) => val.toUpperCase())
-      .optional(),
-    industrySector: z.string().trim().min(2, 'Industry sector is required').optional(),
-    city: z.string().trim().min(2, 'City is required').optional(),
-    region: z.string().trim().min(2, 'Region is required').optional(),
-    address: z.string().trim().min(2, 'Office address is required').optional(),
+    name: requiredNoDigitTextSchema('Company name', 2, 150).optional(),
+    tinNumber: requiredTinNumberSchema().optional(),
+    industrySector: requiredNoDigitTextSchema('Industry sector', 2, 100).optional(),
+    city: requiredNoDigitTextSchema('City', 2, 100).optional(),
+    region: requiredNoDigitTextSchema('Region', 2, 100).optional(),
+    address: requiredMeaningfulTextSchema('Office address', 2, 255).optional(),
     website: optionalUrlSchema,
     contactEmail: optionalEmailSchema,
-    contactPhone: z
-      .string()
-      .trim()
-      .min(7, 'Contact phone number must be at least 7 characters')
-      .optional(),
-    description: optionalTextSchema,
+    contactPhone: requiredPhoneSchema('Contact phone number').optional(),
+    description: optionalMeaningfulTextUndefined('Company overview', 2000),
     companySize: optionalTextSchema,
-    repPhoneNumber: optionalPhoneSchema,
-    repJobTitle: optionalTextSchema,
-    repDepartment: optionalTextSchema,
+    repPhoneNumber: optionalPhoneUndefined('Representative phone number'),
+    repJobTitle: optionalNoDigitTextUndefined('Job title', 100),
+    repDepartment: optionalNoDigitTextUndefined('Department', 100),
   })
   .strict()
   .refine((data) => Object.values(data).some((value) => value !== undefined), {

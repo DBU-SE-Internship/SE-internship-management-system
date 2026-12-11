@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { optionalMeaningfulTextUndefined } from './companies.validation.helpers';
+
 const academicYearSchema = z
   .string()
   .trim()
@@ -59,12 +61,7 @@ export const listCapacitiesQuerySchema = z.object({
 
 export const resubmitCapacitySchema = z
   .object({
-    note: z
-      .string()
-      .trim()
-      .max(500, 'Revision note cannot exceed 500 characters')
-      .optional()
-      .transform((val) => (val && val.length > 0 ? val : undefined)),
+    note: optionalMeaningfulTextUndefined('Revision note', 500),
   })
   .strict()
   .optional();

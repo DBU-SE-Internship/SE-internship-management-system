@@ -125,7 +125,7 @@ export function StudentTasksView() {
             variant={activeTab === 'placement_tasks' ? 'primary' : 'outline'}
             onClick={() => setActiveTab('placement_tasks')}
           >
-            Mentor &amp; Workplace Tasks (#235)
+            Mentor &amp; Workplace Tasks
             <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">
               {stats.placementTasksTotal}
             </span>

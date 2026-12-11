@@ -365,21 +365,19 @@ export function StudentManagementPage() {
                             </Button>
                           </>
                         )}
-                        {student.placement &&
-                          !hasActivePlacement(student) &&
-                          student.placement.status === 'TERMINATED' && (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                setSelectedPlacementAdjustment({
-                                  student,
-                                  mode: 'assign',
-                                })
-                              }
-                            >
-                              Assign Internship
-                            </Button>
-                          )}
+                        {!hasActivePlacement(student) && (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              setSelectedPlacementAdjustment({
+                                student,
+                                mode: 'assign',
+                              })
+                            }
+                          >
+                            Assign Internship
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -72,7 +72,7 @@ export interface StudentPlacementCapacityOptionDTO {
 
 export interface StudentPlacementMutationDTO {
   placementId: string;
-  status: PrismaPlacementStatus;
+  status: PrismaPlacementStatus | 'UNALLOCATED';
 }
 
 export interface DepartmentHeadStudentProfileDTO

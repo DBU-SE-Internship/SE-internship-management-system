@@ -11,11 +11,13 @@ import {
   resubmitStudentReport,
   saveUploadedReportFile,
   submitStudentReport,
+  updateStudentReport,
 } from '../services/report.service';
 import {
   reportFilterQuerySchema,
   resubmitReportSchema,
   submitReportSchema,
+  updateReportSchema,
   weeklyTemplatePdfSchema,
   type ReportFileIdParamDTO,
   type ReportIdParamDTO,
@@ -130,6 +132,26 @@ export async function getReportByIdHandler(
     const { reportId } = req.params as unknown as ReportIdParamDTO;
     const report = await getStudentReportById(user.id, reportId);
     ApiResponse.success(res, report);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateReportHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const user = requireAuthenticatedUser(req);
+    const { reportId } = req.params as unknown as ReportIdParamDTO;
+    const payload = updateReportSchema.parse(req.body);
+    const updated = await updateStudentReport(user, reportId, payload);
+    ApiResponse.success(
+      res,
+      updated,
+      'Internship report updated successfully.'
+    );
   } catch (error) {
     next(error);
   }

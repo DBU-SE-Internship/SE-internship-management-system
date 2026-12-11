@@ -24,6 +24,7 @@ import {
   unassignStudentPlacementHandler,
 } from '../controllers/student-placement-adjustments.controller';
 import {
+  getDepartmentHeadMonthlyAttendanceRosterHandler,
   getDepartmentHeadAttendanceRecordHandler,
   getDepartmentHeadAttendanceReportSummaryHandler,
   getDepartmentHeadStudentAttendanceSummaryHandler,
@@ -36,6 +37,11 @@ import {
   listDepartmentHeadAppealsHandler,
   reviewDepartmentHeadAppealHandler,
 } from '../controllers/appeals.controller';
+import {
+  listDepartmentHeadNotificationsHandler,
+  markAllDepartmentHeadNotificationsAsReadHandler,
+  markDepartmentHeadNotificationAsReadHandler,
+} from '../controllers/notifications.controller';
 import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
@@ -89,6 +95,7 @@ import {
 } from '../validations/defense-management.validation';
 import placementManagementRoutes from './placement-management.routes';
 import {
+  attendanceMonthlyRosterQuerySchema,
   attendanceIdParamsSchema,
   attendanceManagementFilterQuerySchema,
   attendanceManagementListQuerySchema,
@@ -100,12 +107,60 @@ import {
   departmentHeadAppealListQuerySchema,
   updateAppealReviewSchema,
 } from '../validations/appeals.validation';
+import { departmentHeadNotificationIdParamSchema } from '../validations/notifications.validation';
+import {
+  getDepartmentHeadReportHandler,
+  getDepartmentHeadReportsOverviewHandler,
+} from '../controllers/reports.controller';
+import {
+  getInternshipApplicationCycleHandler,
+  updateInternshipApplicationCycleHandler,
+} from '../controllers/application-cycle.controller';
+import {
+  departmentHeadReportQuerySchema,
+  departmentHeadReportsOverviewQuerySchema,
+} from '../validations/reports.validation';
+import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
 
 const departmentHeadRoutes = Router();
 
 departmentHeadRoutes.use(
   authenticateSession,
   requireRole([ROLES.DEPARTMENT_HEAD])
+);
+
+departmentHeadRoutes.get(
+  '/application-cycle',
+  getInternshipApplicationCycleHandler
+);
+departmentHeadRoutes.put(
+  '/application-cycle',
+  validate({ body: updateInternshipApplicationCycleSchema }),
+  updateInternshipApplicationCycleHandler
+);
+
+departmentHeadRoutes.get(
+  '/reports/overview',
+  validate({ query: departmentHeadReportsOverviewQuerySchema }),
+  getDepartmentHeadReportsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/reports',
+  validate({ query: departmentHeadReportQuerySchema }),
+  getDepartmentHeadReportHandler
+);
+departmentHeadRoutes.get(
+  '/notifications',
+  listDepartmentHeadNotificationsHandler
+);
+departmentHeadRoutes.patch(
+  '/notifications/read-all',
+  markAllDepartmentHeadNotificationsAsReadHandler
+);
+departmentHeadRoutes.patch(
+  '/notifications/:notificationId/read',
+  validate({ params: departmentHeadNotificationIdParamSchema }),
+  markDepartmentHeadNotificationAsReadHandler
 );
 
 departmentHeadRoutes.get(
@@ -293,6 +348,11 @@ departmentHeadRoutes.get(
   '/attendance/report-summary',
   validate({ query: attendanceManagementFilterQuerySchema }),
   getDepartmentHeadAttendanceReportSummaryHandler
+);
+departmentHeadRoutes.get(
+  '/attendance/monthly-roster',
+  validate({ query: attendanceMonthlyRosterQuerySchema }),
+  getDepartmentHeadMonthlyAttendanceRosterHandler
 );
 departmentHeadRoutes.get(
   '/attendance/students/:studentId/summary',

@@ -41,3 +41,8 @@ export {
   markCompanyRepActivatedIfApplicable,
   validateVerifiedCompanyPartnership,
 } from './companies.service';
+export { recordFinalizedCompanyPlacements } from './placements.service';
+export {
+  assertSupervisorEligibleForAssignment,
+  listEligibleActiveSupervisorsForCompany,
+} from './supervisors.service';

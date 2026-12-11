@@ -192,7 +192,7 @@ export function PlacementTasksPanel({
               description={
                 typeFilter || statusFilter || searchQuery.trim()
                   ? 'No tasks match your current filters.'
-                  : 'Tasks assigned by your Academic Mentor or Industry Supervisor will appear here.'
+                  : undefined
               }
             />
           </CardContent>

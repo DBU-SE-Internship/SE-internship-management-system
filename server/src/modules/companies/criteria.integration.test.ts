@@ -13,6 +13,10 @@ let unverifiedRepCookie = '';
 let repACookie = '';
 let repBCookie = '';
 let studentCookie = '';
+let previousApplicationCycle: {
+  isOpen: boolean;
+  eligibleBatches: string[];
+} | null = null;
 
 const UNVERIFIED_COMP = 'Criteria Unverified PLC';
 const UNVERIFIED_TIN = 'CRIT-TIN-UNV-389';
@@ -143,6 +147,11 @@ async function provisionActivateAndComplete(
 
 describe('Student Selection Criteria Management (#376–#385, #389)', () => {
   before(async () => {
+    previousApplicationCycle =
+      await prisma.internshipApplicationCycleSetting.findUnique({
+        where: { id: 'global' },
+        select: { isOpen: true, eligibleBatches: true },
+      });
     await cleanup();
 
     await new Promise<void>((resolve) => {
@@ -209,6 +218,18 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
       }),
     });
     assert.equal(studRegRes.status, 201);
+    await prisma.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: true,
+        eligibleBatches: ['2023'],
+      },
+      update: {
+        isOpen: true,
+        eligibleBatches: ['2023'],
+      },
+    });
 
     const studLoginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
@@ -250,6 +271,17 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
 
   after(async () => {
     await cleanup();
+    if (previousApplicationCycle) {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: { id: 'global', ...previousApplicationCycle },
+        update: previousApplicationCycle,
+      });
+    } else {
+      await prisma.internshipApplicationCycleSetting.deleteMany({
+        where: { id: 'global' },
+      });
+    }
     await prisma.$disconnect();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
@@ -363,6 +395,33 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
   });
 
   it('adds, updates, removes, and rejects duplicate technical skills (#377)', async () => {
+    const numericSkillRes = await fetch(
+      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/skills`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          skillName: 'React 18',
+          category: 'Frontend 2',
+          requirementType: 'MANDATORY',
+        }),
+      }
+    );
+    assert.equal(numericSkillRes.status, 422);
+
+    const numericNoteRes = await fetch(
+      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/academic`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          minimumCgpa: 2.85,
+          academicEligibilityNote: '123456',
+        }),
+      }
+    );
+    assert.equal(numericNoteRes.status, 422);
+
     const batchDup = await fetch(
       `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/skills`,
       {
@@ -463,6 +522,34 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
   });
 
   it('adds, updates, and removes certifications and prerequisite courses (#378, #379)', async () => {
+    const numericCertRes = await fetch(
+      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/certifications`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          certificationName: 'ISO 27001',
+          issuingOrganization: 'Org 99',
+          requirementType: 'PREFERRED',
+        }),
+      }
+    );
+    assert.equal(numericCertRes.status, 422);
+
+    const numericCourseRes = await fetch(
+      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/courses`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          courseCode: 'SE-301',
+          courseName: 'Software Engineering 2',
+          requirementType: 'MANDATORY',
+        }),
+      }
+    );
+    assert.equal(numericCourseRes.status, 422);
+
     const certAdd = await fetch(
       `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/certifications`,
       {

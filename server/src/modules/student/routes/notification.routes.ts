@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
 import {
+  clearAllNotificationsHandler,
+  clearNotificationHandler,
   getUnreadNotificationCountHandler,
   listStudentNotificationsHandler,
   markAllNotificationsReadHandler,
@@ -30,6 +32,15 @@ notificationRoutes.patch(
   '/notifications/:notificationId/read',
   validate({ params: notificationIdParamSchema }),
   markNotificationReadHandler
+);
+notificationRoutes.delete(
+  '/notifications',
+  clearAllNotificationsHandler
+);
+notificationRoutes.delete(
+  '/notifications/:notificationId',
+  validate({ params: notificationIdParamSchema }),
+  clearNotificationHandler
 );
 
 export default notificationRoutes;

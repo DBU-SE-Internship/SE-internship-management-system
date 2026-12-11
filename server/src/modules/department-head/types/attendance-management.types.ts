@@ -86,6 +86,39 @@ export interface DepartmentHeadStudentAttendanceSummaryDTO
   records: DepartmentHeadAttendanceRecordDTO[];
 }
 
+export interface DepartmentHeadMonthlyAttendanceCalendarRecordDTO {
+  id: string;
+  date: string;
+  status: DepartmentHeadAttendanceStatus;
+  remark: string | null;
+}
+
+export interface DepartmentHeadMonthlyAttendanceStudentDTO {
+  placementId: string;
+  student: {
+    userId: string;
+    studentId: string;
+    fullName: string;
+    department: string | null;
+    program: string | null;
+  };
+  company: {
+    id: string;
+    name: string;
+  };
+  supervisor: {
+    id: string;
+    name: string;
+  } | null;
+  records: DepartmentHeadMonthlyAttendanceCalendarRecordDTO[];
+}
+
+export interface DepartmentHeadMonthlyAttendanceRosterDTO {
+  month: string;
+  monthLabel: string;
+  students: DepartmentHeadMonthlyAttendanceStudentDTO[];
+}
+
 export interface DepartmentHeadAttendanceReportSummaryDTO
   extends DepartmentHeadAttendanceTotalsDTO {
   studentsWithRecords: number;

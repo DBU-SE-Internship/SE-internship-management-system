@@ -6,6 +6,7 @@ import type {
   StudentPlacementCapacityOptionDTO,
   StudentPlacementMutationDTO,
 } from '../types/department-head.types';
+import { addCalendarMonths } from './placement-runs.service';
 
 type PlacementTransaction = Prisma.TransactionClient;
 
@@ -32,6 +33,21 @@ const placementAdjustmentInclude = {
 type PlacementAdjustmentRecord = Prisma.PlacementGetPayload<{
   include: typeof placementAdjustmentInclude;
 }>;
+
+export function getManualPlacementDates(
+  previousPlacement: Pick<PlacementAdjustmentRecord, 'startDate' | 'endDate'> | null,
+  assignedAt: Date
+): { startDate: Date; endDate: Date } {
+  return previousPlacement
+    ? {
+        startDate: previousPlacement.startDate,
+        endDate: previousPlacement.endDate,
+      }
+    : {
+        startDate: assignedAt,
+        endDate: addCalendarMonths(assignedAt, 4),
+      };
+}
 
 async function findStudentUserId(
   transaction: PlacementTransaction,
@@ -111,7 +127,7 @@ function getPlacementCapacityId(
 async function findStudentPlacement(
   transaction: PlacementTransaction,
   userId: string
-): Promise<PlacementAdjustmentRecord> {
+): Promise<PlacementAdjustmentRecord | null> {
   const activePlacements = await transaction.placement.findMany({
     where: {
       studentId: userId,
@@ -135,13 +151,6 @@ async function findStudentPlacement(
     include: placementAdjustmentInclude,
     orderBy: [{ updatedAt: 'desc' }],
   });
-  if (!previousPlacement) {
-    throw new AppError(
-      'Manual placement adjustments are available after a student has been allocated.',
-      409,
-      'CONFLICT'
-    );
-  }
   return previousPlacement;
 }
 
@@ -211,8 +220,10 @@ export async function listStudentPlacementOptions(
   return prisma.$transaction(async (transaction) => {
     const userId = await findStudentUserId(transaction, studentId);
     const placement = await findStudentPlacement(transaction, userId);
-    const currentCapacityId = getPlacementCapacityId(placement);
-    if (!currentCapacityId) {
+    const currentCapacityId = placement
+      ? getPlacementCapacityId(placement)
+      : null;
+    if (placement && !currentCapacityId) {
       throw new AppError(
         'This placement is not linked to an internship capacity and cannot be adjusted safely.',
         409,
@@ -222,10 +233,12 @@ export async function listStudentPlacementOptions(
 
     const capacities = await transaction.companyCapacity.findMany({
       where: {
-        academicYear: placement.academicYear,
         status: 'APPROVED',
         company: { is: { partnershipStatus: 'ACTIVE' } },
-        ...(isAllocatedPlacement(placement)
+        ...(placement ? { academicYear: placement.academicYear } : {}),
+        ...(placement &&
+        currentCapacityId &&
+        isAllocatedPlacement(placement)
           ? { id: { not: currentCapacityId } }
           : {}),
       },
@@ -292,8 +305,10 @@ export async function assignStudentPlacement(
           transaction,
           userId
         );
-        const previousCapacityId = getPlacementCapacityId(previousPlacement);
-        if (!previousCapacityId) {
+        const previousCapacityId = previousPlacement
+          ? getPlacementCapacityId(previousPlacement)
+          : null;
+        if (previousPlacement && !previousCapacityId) {
           throw new AppError(
             'This placement is not linked to an internship capacity and cannot be adjusted safely.',
             409,
@@ -301,6 +316,7 @@ export async function assignStudentPlacement(
           );
         }
         if (
+          previousPlacement &&
           isAllocatedPlacement(previousPlacement) &&
           previousCapacityId === capacityId
         ) {
@@ -311,10 +327,12 @@ export async function assignStudentPlacement(
           );
         }
 
-        await lockCapacities(transaction, [
-          previousCapacityId,
-          capacityId,
-        ]);
+        await lockCapacities(
+          transaction,
+          previousCapacityId
+            ? [previousCapacityId, capacityId]
+            : [capacityId]
+        );
         const targetCapacity = await transaction.companyCapacity.findUnique({
           where: { id: capacityId },
           include: { company: { select: { name: true, partnershipStatus: true } } },
@@ -325,7 +343,8 @@ export async function assignStudentPlacement(
         if (
           targetCapacity.status !== 'APPROVED' ||
           targetCapacity.company.partnershipStatus !== 'ACTIVE' ||
-          targetCapacity.academicYear !== previousPlacement.academicYear
+          (previousPlacement &&
+            targetCapacity.academicYear !== previousPlacement.academicYear)
         ) {
           throw new AppError(
             'The selected internship is not approved and available for this placement year.',
@@ -346,7 +365,17 @@ export async function assignStudentPlacement(
           );
         }
 
-        if (isAllocatedPlacement(previousPlacement)) {
+        if (
+          previousPlacement &&
+          isAllocatedPlacement(previousPlacement)
+        ) {
+          if (!previousCapacityId) {
+            throw new AppError(
+              'This placement is not linked to an internship capacity and cannot be adjusted safely.',
+              409,
+              'CONFLICT'
+            );
+          }
           const ended = await transaction.placement.updateMany({
             where: {
               id: previousPlacement.id,
@@ -362,7 +391,7 @@ export async function assignStudentPlacement(
             );
           }
           await refreshRemainingCapacity(transaction, previousCapacityId);
-        } else if (!previousPlacement.capacityId) {
+        } else if (previousPlacement && !previousPlacement.capacityId) {
           await reconcileUnassignedLegacyPlacement(
             transaction,
             previousPlacement
@@ -387,16 +416,18 @@ export async function assignStudentPlacement(
           },
         });
 
+        const assignedAt = new Date();
+        const dates = getManualPlacementDates(previousPlacement, assignedAt);
         const placement = await transaction.placement.create({
           data: {
             studentId: userId,
             companyId: targetCapacity.companyId,
             capacityId,
-            mentorId: previousPlacement.mentorId,
+            mentorId: previousPlacement?.mentorId ?? null,
             supervisorId: null,
             academicYear: targetCapacity.academicYear,
-            startDate: previousPlacement.startDate,
-            endDate: previousPlacement.endDate,
+            startDate: dates.startDate,
+            endDate: dates.endDate,
             status: 'ASSIGNED',
             assignedById,
           },
@@ -430,7 +461,7 @@ export async function unassignStudentPlacement(
         const userId = await findStudentUserId(transaction, studentId);
         await lockStudent(transaction, userId);
         const placement = await findStudentPlacement(transaction, userId);
-        if (!isAllocatedPlacement(placement)) {
+        if (!placement || !isAllocatedPlacement(placement)) {
           throw new AppError(
             'The student does not have an active internship placement.',
             409,
@@ -463,7 +494,7 @@ export async function unassignStudentPlacement(
         }
 
         await refreshRemainingCapacity(transaction, capacityId);
-        return { placementId: placement.id, status: 'TERMINATED' };
+        return { placementId: placement.id, status: 'UNALLOCATED' };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );

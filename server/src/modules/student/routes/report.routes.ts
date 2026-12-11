@@ -9,6 +9,7 @@ import {
   listReportsHandler,
   resubmitReportHandler,
   submitReportHandler,
+  updateReportHandler,
   uploadReportFileHandler,
 } from '../controllers/report.controller';
 import {
@@ -17,6 +18,7 @@ import {
   reportIdParamSchema,
   resubmitReportSchema,
   submitReportSchema,
+  updateReportSchema,
   weeklyTemplatePdfSchema,
 } from '../validations/report.validation';
 
@@ -55,6 +57,11 @@ reportRoutes.post(
   '/reports',
   validate({ body: submitReportSchema }),
   submitReportHandler
+);
+reportRoutes.patch(
+  '/reports/:reportId',
+  validate({ params: reportIdParamSchema, body: updateReportSchema }),
+  updateReportHandler
 );
 reportRoutes.patch(
   '/reports/:reportId/resubmit',

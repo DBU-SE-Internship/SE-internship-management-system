@@ -159,9 +159,17 @@ export interface PlacementApplicationStudentGroupDTO {
 
 export interface PlacementApplicationSummaryDTO {
   academicYear: string;
+  eligibleBatches: string[];
   totalActiveStudents: number;
   studentsWithApplications: number;
   studentsWithoutApplications: number;
+}
+
+export interface PlacementRunStudentSummaryDTO {
+  totalStudentsProcessed: number;
+  allocatedStudents: number;
+  manualReviewStudents: number;
+  unallocatedStudents: number;
 }
 
 export interface PlacementRunDTO {
@@ -194,7 +202,9 @@ export interface PlacementRunDTO {
 export type PlacementRunSummaryDTO = Omit<
   PlacementRunDTO,
   'provisionalResults' | 'finalizedResults'
->;
+> & {
+  studentSummary: PlacementRunStudentSummaryDTO | null;
+};
 
 export interface PaginatedResult<T> {
   items: T[];

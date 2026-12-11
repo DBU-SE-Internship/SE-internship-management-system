@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  clearAllStudentNotifications,
+  clearStudentNotification,
   fetchStudentNotifications,
   markAllStudentNotificationsRead,
   markStudentNotificationRead,
@@ -25,6 +27,7 @@ export function useStudentNotifications() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
+  const [isClearingAll, setIsClearingAll] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshCounter, setRefreshCounter] = useState<number>(0);
 
@@ -133,6 +136,36 @@ export function useStudentNotifications() {
     }
   }, []);
 
+  const clearNotification = useCallback(async (notificationId: string) => {
+    setMutatingId(notificationId);
+    try {
+      const result = await clearStudentNotification(notificationId);
+      setUnreadCount(result.unreadCount);
+      setTotalCount(result.totalCount);
+      setItems((prev) => prev.filter((item) => item.id !== notificationId));
+      window.dispatchEvent(
+        new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+      );
+    } finally {
+      setMutatingId(null);
+    }
+  }, []);
+
+  const clearAllNotifications = useCallback(async () => {
+    setIsClearingAll(true);
+    try {
+      await clearAllStudentNotifications();
+      setUnreadCount(0);
+      setTotalCount(0);
+      setItems([]);
+      window.dispatchEvent(
+        new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+      );
+    } finally {
+      setIsClearingAll(false);
+    }
+  }, []);
+
   return {
     items,
     unreadCount,
@@ -142,11 +175,14 @@ export function useStudentNotifications() {
     isLoading,
     mutatingId,
     isMarkingAll,
+    isClearingAll,
     errorMessage,
     updateTypeFilter,
     toggleUnreadOnly,
     markAsRead,
     markAllAsRead,
+    clearNotification,
+    clearAllNotifications,
     refresh,
   };
 }

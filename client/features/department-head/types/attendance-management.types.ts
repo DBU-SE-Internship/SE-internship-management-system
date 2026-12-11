@@ -75,6 +75,39 @@ export interface StudentAttendanceSummary extends AttendanceTotals {
   records: AttendanceRecord[];
 }
 
+export interface MonthlyAttendanceCalendarRecord {
+  id: string;
+  date: string;
+  status: AttendanceStatus;
+  remark: string | null;
+}
+
+export interface MonthlyAttendanceStudent {
+  placementId: string;
+  student: {
+    userId: string;
+    studentId: string;
+    fullName: string;
+    department: string | null;
+    program: string | null;
+  };
+  company: {
+    id: string;
+    name: string;
+  };
+  supervisor: {
+    id: string;
+    name: string;
+  } | null;
+  records: MonthlyAttendanceCalendarRecord[];
+}
+
+export interface MonthlyAttendanceRoster {
+  month: string;
+  monthLabel: string;
+  students: MonthlyAttendanceStudent[];
+}
+
 export interface AttendanceReportSummary extends AttendanceTotals {
   studentsWithRecords: number;
   byStatus: Record<AttendanceStatus, number>;

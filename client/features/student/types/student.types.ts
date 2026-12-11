@@ -79,6 +79,11 @@ export interface StudentEligibility {
   isEligible: boolean;
   accountStatus: string;
   hasActivePlacement: boolean;
+  applicationCycle: {
+    isOpen: boolean;
+    batchEligible: boolean;
+    canAccessOpportunities: boolean;
+  };
   canApply: boolean;
   reasons: string[];
 }
@@ -167,7 +172,7 @@ export interface StudentPlacementDetails {
   updatedAt: string;
 }
 
-export type ReportType = 'WEEKLY' | 'INTERIM' | 'FINAL';
+export type ReportType = 'WEEKLY' | 'FINAL';
 
 export type ReportStatus = 'SUBMITTED' | 'REVISION_REQUESTED' | 'APPROVED';
 
@@ -239,6 +244,8 @@ export interface StudentReportItem {
   departmentComments: string | null;
   status: ReportStatus;
   currentVersion: number;
+  canEdit: boolean;
+  editDeadline: string | null;
   submittedAt: string;
   updatedAt: string;
   versions: ReportVersionItem[];
@@ -254,6 +261,8 @@ export interface StudentReportContext {
   companyName: string | null;
   mentorName: string | null;
   supervisorName: string | null;
+  hasAssignedMentor: boolean;
+  hasAssignedSupervisor: boolean;
   canSubmitReport: boolean;
 }
 
@@ -282,6 +291,14 @@ export interface ResubmitReportPayload extends WeeklyLogFieldsPayload {
   title: string;
   summary: string;
   fileUrl: string;
+  fileName?: string;
+}
+
+export interface UpdateReportPayload extends WeeklyLogFieldsPayload {
+  weekNumber?: number;
+  title: string;
+  summary: string;
+  fileUrl?: string;
   fileName?: string;
 }
 

@@ -40,6 +40,7 @@ import type {
   SubmitTaskWorkPayload,
   SupervisorTaskStatus,
   UpdateAppealPayload,
+  UpdateReportPayload,
   UpdateStudentTaskProgressPayload,
   UploadedAppealEvidenceResult,
   UploadedReportFileResult,
@@ -196,6 +197,20 @@ export async function resubmitStudentReportRequest(
 ): Promise<StudentReportItem> {
   const response = await apiClient<StudentReportItem>(
     `/student/reports/${encodeURIComponent(reportId)}/resubmit`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return response.data;
+}
+
+export async function updateStudentReportRequest(
+  reportId: string,
+  payload: UpdateReportPayload
+): Promise<StudentReportItem> {
+  const response = await apiClient<StudentReportItem>(
+    `/student/reports/${encodeURIComponent(reportId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -455,6 +470,36 @@ export async function markAllStudentNotificationsRead(): Promise<{
     unreadCount: number;
   }>('/student/notifications/read-all', {
     method: 'PATCH',
+  });
+  return response.data;
+}
+
+export async function clearStudentNotification(notificationId: string): Promise<{
+  deletedId: string;
+  unreadCount: number;
+  totalCount: number;
+}> {
+  const response = await apiClient<{
+    deletedId: string;
+    unreadCount: number;
+    totalCount: number;
+  }>(`/student/notifications/${encodeURIComponent(notificationId)}`, {
+    method: 'DELETE',
+  });
+  return response.data;
+}
+
+export async function clearAllStudentNotifications(): Promise<{
+  deletedCount: number;
+  unreadCount: number;
+  totalCount: number;
+}> {
+  const response = await apiClient<{
+    deletedCount: number;
+    unreadCount: number;
+    totalCount: number;
+  }>('/student/notifications', {
+    method: 'DELETE',
   });
   return response.data;
 }

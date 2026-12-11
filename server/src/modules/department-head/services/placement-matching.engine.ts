@@ -26,7 +26,7 @@ interface FlowEdge {
   reverseEdgeIndex: number;
   capacity: number;
   cost: LexicographicCost;
-  applicationId?: string;
+  candidateId?: string;
 }
 
 interface FlowQueueEntry {
@@ -104,31 +104,56 @@ function calculateScore(
     const requiredSkills = normalizeSkills(opportunity.requiredSkills);
     if (requiredSkills.length === 0) {
       unavailableCriteria.push('OPPORTUNITY_REQUIRED_SKILLS_NOT_RECORDED');
+      skillMatchScore = 0;
     } else {
       const studentSkills = new Set(normalizeSkills(application.skills));
       const matchingSkills = requiredSkills.filter((skill) =>
         studentSkills.has(skill)
       );
       skillMatchScore = (matchingSkills.length / requiredSkills.length) * 100;
+      if (studentSkills.size === 0) {
+        unavailableCriteria.push('STUDENT_SKILLS_NOT_RECORDED');
+      }
     }
 
     const studentLocation = normalizeText(application.preferredLocation);
     const opportunityLocation = normalizeText(opportunity.location);
     if (!studentLocation || !opportunityLocation) {
       unavailableCriteria.push('LOCATION_NOT_RECORDED');
+      locationMatchScore = 0;
     } else {
       locationMatchScore =
         studentLocation === opportunityLocation ? 100 : 0;
     }
   } else {
     unavailableCriteria.push('OPPORTUNITY_NOT_AVAILABLE');
+    if (application.status === 'NOT_SUBMITTED') {
+      skillMatchScore = 0;
+      locationMatchScore = 0;
+    }
   }
 
-  if (
-    gpaScore === null ||
-    skillMatchScore === null ||
-    locationMatchScore === null
-  ) {
+  if (gpaScore === null) {
+    return {
+      gpaScore,
+      skillMatchScore,
+      locationMatchScore,
+      finalScore: null,
+      unavailableCriteria,
+    };
+  }
+
+  if (application.status === 'NOT_SUBMITTED') {
+    return {
+      gpaScore,
+      skillMatchScore: 0,
+      locationMatchScore: 0,
+      finalScore: 0,
+      unavailableCriteria,
+    };
+  }
+
+  if (skillMatchScore === null || locationMatchScore === null) {
     return {
       gpaScore,
       skillMatchScore,
@@ -207,7 +232,11 @@ function evaluateApplication(
     markIneligible('The student enrollment is not active.');
   }
 
-  if (input.status !== 'PENDING' && input.status !== 'APPROVED') {
+  if (
+    input.status !== 'NOT_SUBMITTED' &&
+    input.status !== 'PENDING' &&
+    input.status !== 'APPROVED'
+  ) {
     markIneligible(`Application status ${input.status} is not eligible.`);
   }
 
@@ -217,14 +246,15 @@ function evaluateApplication(
 
   if (existingPlacementStudentIds.has(input.student.userId)) {
     markIneligible(
-      'The student already has a non-terminated placement in this academic year.'
+      'The student already has an active placement or a non-terminated placement in this academic year.'
     );
   }
 
-  if (!opportunity) {
+  if (!opportunity && input.status !== 'NOT_SUBMITTED') {
     markIneligible('The referenced internship opportunity is unavailable.');
     return { status, reasons };
   }
+  if (!opportunity) return { status, reasons };
 
   if (opportunity.academicYear !== academicYear) {
     markIneligible('The opportunity does not belong to this placement run academic year.');
@@ -350,7 +380,7 @@ class MinCostFlowNetwork {
     to: number,
     capacity: number,
     cost: LexicographicCost,
-    applicationId?: string
+    candidateId?: string
   ): number {
     const forwardIndex = this.edges[from].length;
     const reverseIndex = this.edges[to].length;
@@ -359,7 +389,7 @@ class MinCostFlowNetwork {
       reverseEdgeIndex: reverseIndex,
       capacity,
       cost,
-      ...(applicationId ? { applicationId } : {}),
+      ...(candidateId ? { candidateId } : {}),
     });
     this.edges[to].push({
       to: from,
@@ -684,7 +714,7 @@ function allocate(
         left.input.student.userId.localeCompare(right.input.student.userId) ||
         left.input.preferenceRank - right.input.preferenceRank ||
         left.input.capacityId.localeCompare(right.input.capacityId) ||
-        left.input.applicationId.localeCompare(right.input.applicationId)
+        left.input.candidateId.localeCompare(right.input.candidateId)
     );
 
   for (const { input, result } of flowCandidates) {
@@ -713,9 +743,9 @@ function allocate(
         preferenceRank: input.preferenceRank,
         scorePenalty: 100 - result.score.finalScore!,
       },
-      input.applicationId
+      input.candidateId
     );
-    candidateEdges.set(input.applicationId, {
+    candidateEdges.set(input.candidateId, {
       from: studentNode,
       edgeIndex,
     });
@@ -723,7 +753,7 @@ function allocate(
 
   const flow = network.maximizeFlowWithMinimumCost(source, sink);
   for (const { input, result } of evaluated) {
-    const candidateEdge = candidateEdges.get(input.applicationId);
+    const candidateEdge = candidateEdges.get(input.candidateId);
     if (!candidateEdge) continue;
     const edge = network.edge(candidateEdge.from, candidateEdge.edgeIndex);
     if (edge.capacity === 0) {
@@ -833,7 +863,7 @@ export function generatePlacementMatching(
         left.student.userId.localeCompare(right.student.userId) ||
         left.preferenceRank - right.preferenceRank ||
         left.capacityId.localeCompare(right.capacityId) ||
-        left.applicationId.localeCompare(right.applicationId)
+        left.candidateId.localeCompare(right.candidateId)
     )
     .map((application) => {
       const opportunity = opportunityInputs.find(
@@ -878,6 +908,7 @@ export function generatePlacementMatching(
       return {
         input: application,
         result: {
+          candidateId: application.candidateId,
           applicationId: application.applicationId,
           student: application.student,
           opportunity: applicationOpportunity(opportunity),
@@ -887,7 +918,10 @@ export function generatePlacementMatching(
           skills: application.skills,
           applicationStatus: application.status,
           sourceSnapshot: {
-            applicationUpdatedAt: application.updatedAt,
+            applicationUpdatedAt:
+              application.applicationId === null
+                ? null
+                : application.updatedAt,
             studentUserUpdatedAt: application.student.userUpdatedAt,
             studentProfileUpdatedAt: application.student.profileUpdatedAt,
             capacityUpdatedAt: opportunity?.capacityUpdatedAt ?? '',
@@ -906,7 +940,34 @@ export function generatePlacementMatching(
 
   applyManualPreferenceHolds(evaluated);
   const flow = allocate(evaluated, opportunityResults);
-  const applications = evaluated.map(({ result }) => result);
+  const submittedApplications = evaluated.filter(
+    ({ input: application }) => application.applicationId !== null
+  );
+  const nonApplicantGroups = new Map<string, EvaluatedApplication[]>();
+  for (const candidate of evaluated) {
+    if (candidate.input.applicationId !== null) continue;
+    const candidates =
+      nonApplicantGroups.get(candidate.input.student.userId) ?? [];
+    candidates.push(candidate);
+    nonApplicantGroups.set(candidate.input.student.userId, candidates);
+  }
+  const applications = [
+    ...submittedApplications.map(({ result }) => result),
+    ...Array.from(nonApplicantGroups.values()).map((candidates) => {
+      const selected =
+        candidates.find(
+          ({ result }) =>
+            result.allocation.status === 'ALLOCATED' &&
+            result.allocation.selected
+        ) ??
+        candidates.find(
+          ({ result }) => result.allocation.status === 'MANUAL_REVIEW'
+        ) ??
+        candidates.find(({ result }) => result.eligibility.status === 'ELIGIBLE') ??
+        candidates[0];
+      return selected.result;
+    }),
+  ];
   const eligibleApplicationCount = applications.filter(
     (result) => result.eligibility.status === 'ELIGIBLE'
   ).length;
@@ -929,6 +990,23 @@ export function generatePlacementMatching(
       .filter((result) => result.allocation.status === 'ALLOCATED')
       .map((result) => result.student.userId)
   );
+  const manualReviewStudentIds = new Set(
+    applications
+      .filter(
+        (result) =>
+          result.eligibility.status === 'MANUAL_REVIEW' ||
+          result.allocation.status === 'MANUAL_REVIEW'
+      )
+      .map((result) => result.student.userId)
+  );
+  const processedStudentIds = new Set(
+    applications.map((result) => result.student.userId)
+  );
+  const studentsWithApplications = new Set(
+    applications
+      .filter((result) => result.applicationId !== null)
+      .map((result) => result.student.userId)
+  );
 
   return {
     schemaVersion: 1,
@@ -949,7 +1027,7 @@ export function generatePlacementMatching(
       'DETERMINISTIC_SORTED_ID_TIE_BREAK',
     ],
     summary: {
-      applicationCount: applications.length,
+      applicationCount: submittedApplications.length,
       eligibleApplicationCount,
       ineligibleApplicationCount,
       manualReviewApplicationCount,
@@ -957,6 +1035,17 @@ export function generatePlacementMatching(
       unallocatedEligibleStudentCount: Math.max(
         0,
         eligibleStudentIds.size - allocatedStudentIds.size
+      ),
+      totalStudentsProcessed: processedStudentIds.size,
+      studentsWithApplications: studentsWithApplications.size,
+      studentsWithoutApplications:
+        processedStudentIds.size - studentsWithApplications.size,
+      manualReviewStudentCount: manualReviewStudentIds.size,
+      unallocatedStudentCount: Math.max(
+        0,
+        processedStudentIds.size -
+          allocatedStudentIds.size -
+          manualReviewStudentIds.size
       ),
     },
     opportunities: [...opportunityResults.values()].map(({ result }) => result),

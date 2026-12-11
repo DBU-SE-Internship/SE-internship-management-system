@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,16 +16,14 @@ import { formatDate, formatEnum } from '@/lib/utils';
 import { STUDENT_API_ORIGIN } from '../api/student.api';
 import type {
   ReportStatus,
-  ReportType,
   StudentReportItem,
 } from '../types/student.types';
 
+type HistoryTabKey = 'ALL' | 'WEEKLY' | 'FINAL' | 'REVISION_REQUESTED' | 'APPROVED';
+
 interface ReportHistoryPanelProps {
   reports: StudentReportItem[];
-  typeFilter: ReportType | undefined;
-  statusFilter: ReportStatus | undefined;
-  onTypeFilterChange: (value?: ReportType) => void;
-  onStatusFilterChange: (value?: ReportStatus) => void;
+  onSelectForEdit: (report: StudentReportItem) => void;
   onSelectForRevision: (report: StudentReportItem) => void;
   onSwitchToSubmit: () => void;
 }
@@ -35,20 +33,6 @@ const REPORT_STATUS_VARIANTS: Record<ReportStatus, BadgeVariant> = {
   REVISION_REQUESTED: 'warning',
   APPROVED: 'success',
 };
-
-const TYPE_FILTERS: Array<{ label: string; value: ReportType | undefined }> = [
-  { label: 'All Types', value: undefined },
-  { label: 'Weekly', value: 'WEEKLY' },
-  { label: 'Interim', value: 'INTERIM' },
-  { label: 'Final', value: 'FINAL' },
-];
-
-const STATUS_FILTERS: Array<{ label: string; value: ReportStatus | undefined }> = [
-  { label: 'All Statuses', value: undefined },
-  { label: 'Submitted', value: 'SUBMITTED' },
-  { label: 'Revision Requested', value: 'REVISION_REQUESTED' },
-  { label: 'Approved', value: 'APPROVED' },
-];
 
 function formatRoleLabel(role: string): string {
   if (role === 'MENTOR') return 'Academic Mentor';
@@ -70,61 +54,74 @@ function formatDateTime(iso: string): string {
 
 export function ReportHistoryPanel({
   reports,
-  typeFilter,
-  statusFilter,
-  onTypeFilterChange,
-  onStatusFilterChange,
+  onSelectForEdit,
   onSelectForRevision,
   onSwitchToSubmit,
 }: ReportHistoryPanelProps) {
+  const [activeTab, setActiveTab] = useState<HistoryTabKey>('ALL');
   const [expandedActivitiesId, setExpandedActivitiesId] = useState<string | null>(
     null
   );
 
+  const historyTabs: Array<{ key: HistoryTabKey; label: string; count: number }> = [
+    { key: 'ALL', label: 'All Reports', count: reports.length },
+    {
+      key: 'WEEKLY',
+      label: 'Weekly',
+      count: reports.filter((r) => r.reportType === 'WEEKLY').length,
+    },
+    {
+      key: 'FINAL',
+      label: 'Final',
+      count: reports.filter((r) => r.reportType === 'FINAL').length,
+    },
+    {
+      key: 'REVISION_REQUESTED',
+      label: 'Revision Requested',
+      count: reports.filter((r) => r.status === 'REVISION_REQUESTED').length,
+    },
+    {
+      key: 'APPROVED',
+      label: 'Approved',
+      count: reports.filter((r) => r.status === 'APPROVED').length,
+    },
+  ];
+
+  const filteredReports = useMemo(() => {
+    if (activeTab === 'ALL') return reports;
+    if (activeTab === 'WEEKLY' || activeTab === 'FINAL') {
+      return reports.filter((r) => r.reportType === activeTab);
+    }
+    return reports.filter((r) => r.status === activeTab);
+  }, [reports, activeTab]);
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Type:</span>
-          {TYPE_FILTERS.map((item) => (
-            <Button
-              key={item.label}
-              type="button"
-              size="sm"
-              variant={typeFilter === item.value ? 'primary' : 'outline'}
-              onClick={() => onTypeFilterChange(item.value)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            Status:
-          </span>
-          {STATUS_FILTERS.map((item) => (
-            <Button
-              key={item.label}
-              type="button"
-              size="sm"
-              variant={statusFilter === item.value ? 'primary' : 'outline'}
-              onClick={() => onStatusFilterChange(item.value)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        {historyTabs.map((tab) => (
+          <Button
+            key={tab.key}
+            type="button"
+            variant={activeTab === tab.key ? 'primary' : 'outline'}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+            <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">
+              {tab.count}
+            </span>
+          </Button>
+        ))}
       </div>
 
-      {reports.length === 0 ? (
+      {filteredReports.length === 0 ? (
         <Card>
           <CardContent className="p-6">
             <EmptyState
               title="No Internship Reports Found"
               description={
-                typeFilter || statusFilter
-                  ? 'No reports match the selected type or status filter.'
-                  : 'You have not submitted any weekly, interim, or final internship reports yet.'
+                activeTab !== 'ALL'
+                  ? 'No reports match the selected tab.'
+                  : 'You have not submitted any weekly or final internship reports yet.'
               }
               action={
                 <Button size="sm" onClick={onSwitchToSubmit}>
@@ -136,7 +133,7 @@ export function ReportHistoryPanel({
         </Card>
       ) : (
         <div className="space-y-4">
-          {reports.map((report) => {
+          {filteredReports.map((report) => {
             const hasWeeklyLogs =
               report.reportType === 'WEEKLY' &&
               Boolean(
@@ -383,24 +380,39 @@ export function ReportHistoryPanel({
                   </div>
                 </CardContent>
 
-                <CardFooter className="flex items-center justify-between border-t border-border bg-muted/20 py-3">
+                <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/20 py-3">
                   <span className="text-xs text-muted-foreground">
                     {report.status === 'APPROVED'
                       ? 'Approved — report is finalized and locked.'
                       : report.status === 'REVISION_REQUESTED'
-                        ? 'Revision requested — upload a revised PDF or DOCX.'
-                        : 'Awaiting Academic Mentor / Industry Supervisor review.'}
+                        ? 'Revision requested — upload a revised PDF or PNG/JPG.'
+                        : report.canEdit
+                          ? report.editDeadline
+                            ? `Editable until ${formatDate(report.editDeadline)} (pending review).`
+                            : 'Editable while pending review.'
+                          : 'Submission period closed — awaiting review.'}
                   </span>
 
-                  {report.status === 'REVISION_REQUESTED' && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => onSelectForRevision(report)}
-                    >
-                      Submit Revised Version
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {report.canEdit && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onSelectForEdit(report)}
+                      >
+                        Edit Report
+                      </Button>
+                    )}
+                    {report.status === 'REVISION_REQUESTED' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onSelectForRevision(report)}
+                      >
+                        Submit Revised Version
+                      </Button>
+                    )}
+                  </div>
                 </CardFooter>
               </Card>
             );

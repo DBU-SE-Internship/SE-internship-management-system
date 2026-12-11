@@ -203,9 +203,11 @@ export function PlacementAdjustmentDialog({
                     Current assignment
                   </p>
                   <p className="mt-1 font-medium text-foreground">
-                    {isAllocated(student)
-                      ? currentAssignmentLabel(student)
-                      : 'Unassigned'}
+                    {!student.placement
+                      ? 'No previous placement'
+                      : isAllocated(student)
+                        ? currentAssignmentLabel(student)
+                        : 'Unassigned'}
                   </p>
                 </div>
                 <div className="rounded-lg border border-border bg-card p-4">
@@ -214,7 +216,7 @@ export function PlacementAdjustmentDialog({
                   </p>
                   <p className="mt-1 font-medium text-foreground">
                     {selectedOption
-                      ? `${selectedOption.companyName} — ${selectedOption.title}`
+                      ? `${selectedOption.companyName} — ${selectedOption.title} (${selectedOption.academicYear})`
                       : 'Select an internship below'}
                   </p>
                 </div>
@@ -243,7 +245,11 @@ export function PlacementAdjustmentDialog({
               ) : options.length === 0 ? (
                 <EmptyState
                   title="No internships with remaining capacity"
-                  description={`There are no approved internships with open places for academic year ${student.placement?.academicYear ?? 'this placement'}.`}
+                  description={
+                    student.placement
+                      ? `There are no approved internships with open places for academic year ${student.placement.academicYear}.`
+                      : 'There are no approved internships with open places.'
+                  }
                 />
               ) : (
                 <div className="max-h-80 space-y-2 overflow-y-auto">
@@ -299,7 +305,8 @@ export function PlacementAdjustmentDialog({
                       ? `${currentAssignmentLabel(student)} will be closed and `
                       : ''}
                     {student.fullName} will be assigned to{' '}
-                    {selectedOption.companyName} — {selectedOption.title}.
+                    {selectedOption.companyName} — {selectedOption.title} (
+                    {selectedOption.academicYear}).
                   </p>
                 </div>
               )}

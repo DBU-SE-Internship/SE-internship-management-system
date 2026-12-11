@@ -18,6 +18,10 @@ import { resetStudentStoreForTests, seedStudentTestState } from '../services/stu
 
 let server: Server;
 let baseUrl = '';
+let previousApplicationCycle: {
+  isOpen: boolean;
+  eligibleBatches: string[];
+} | null = null;
 
 const TEST_PASSWORD = 'PlacementTest@1234';
 const TEST_COMPANY_NAME = 'Placement Integration Tech PLC';
@@ -44,6 +48,7 @@ const COOKIES = {
   studentA: '',
   studentB: '',
   mentor: '',
+  deptHead: '',
 };
 
 function extractSessionCookie(setCookieHeaders: string[]): string {
@@ -108,6 +113,9 @@ async function cleanupTestRecords(): Promise<void> {
   const userIds = users.map((user) => user.id);
 
   if (userIds.length > 0) {
+    await prisma.notification.deleteMany({
+      where: { recipientId: { in: userIds } },
+    });
     await prisma.defenseSchedule.deleteMany({
       where: { studentId: { in: userIds } },
     });
@@ -119,12 +127,29 @@ async function cleanupTestRecords(): Promise<void> {
         OR: [{ studentId: { in: userIds } }, { assignedById: { in: userIds } }],
       },
     });
+    await prisma.internshipApplication.deleteMany({
+      where: { studentId: { in: userIds } },
+    });
+    await prisma.placementRun.deleteMany({
+      where: {
+        OR: [{ createdById: { in: userIds } }, { academicYear: '2098' }],
+      },
+    });
     await prisma.studentMentorAssignment.deleteMany({
       where: {
         OR: [{ studentId: { in: userIds } }, { mentorId: { in: userIds } }],
       },
     });
+    await prisma.studentProfile.deleteMany({
+      where: { userId: { in: userIds } },
+    });
   }
+
+  await prisma.companyCapacity.deleteMany({
+    where: {
+      company: { name: TEST_COMPANY_NAME },
+    },
+  });
 
   await prisma.user.deleteMany({
     where: {
@@ -139,6 +164,11 @@ async function cleanupTestRecords(): Promise<void> {
 describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
   before(async () => {
     resetStudentStoreForTests();
+    previousApplicationCycle =
+      await prisma.internshipApplicationCycleSetting.findUnique({
+        where: { id: 'global' },
+        select: { isOpen: true, eligibleBatches: true },
+      });
     await cleanupTestRecords();
 
     server = app.listen(0);
@@ -180,6 +210,43 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
       portalType: PORTAL_TYPES.INSIDER,
     });
 
+    await prisma.studentProfile.createMany({
+      data: [
+        {
+          userId: IDS.studentA,
+          studentId: 'DBU-PLC-901',
+          firstName: 'Placement',
+          lastName: 'Student A',
+          department: 'SE',
+          program: 'REGULAR',
+          batch: '2015',
+          enrollmentStatus: 'ACTIVE',
+        },
+        {
+          userId: IDS.studentB,
+          studentId: 'DBU-PLC-902',
+          firstName: 'Placement',
+          lastName: 'Student B',
+          department: 'SE',
+          program: 'REGULAR',
+          batch: '2015',
+          enrollmentStatus: 'ACTIVE',
+        },
+      ],
+    });
+    await prisma.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: true,
+        eligibleBatches: ['2015'],
+      },
+      update: {
+        isOpen: true,
+        eligibleBatches: ['2015'],
+      },
+    });
+
     IDS.mentor = await createProvisionedUser({
       name: 'Abebe Kebede',
       email: EMAILS.mentor,
@@ -219,11 +286,26 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
     COOKIES.studentA = await loginInsider(EMAILS.studentA);
     COOKIES.studentB = await loginInsider(EMAILS.studentB);
     COOKIES.mentor = await loginInsider(EMAILS.mentor);
+    COOKIES.deptHead = await loginInsider(EMAILS.deptHead);
   });
 
   after(async () => {
     resetStudentStoreForTests();
     await cleanupTestRecords();
+    if (previousApplicationCycle) {
+      await prisma.internshipApplicationCycleSetting.upsert({
+        where: { id: 'global' },
+        create: {
+          id: 'global',
+          ...previousApplicationCycle,
+        },
+        update: previousApplicationCycle,
+      });
+    } else {
+      await prisma.internshipApplicationCycleSetting.deleteMany({
+        where: { id: 'global' },
+      });
+    }
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
@@ -555,5 +637,222 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
     assert.ok(
       runStatusBody.data === null || typeof runStatusBody.data.id === 'string'
     );
+  });
+
+  it('runs automated matching without env flag and reflects approved placement + applications in My Placement', async () => {
+    const previousFlag = process.env.PLACEMENT_APPLICATIONS_PERSISTED;
+    delete process.env.PLACEMENT_APPLICATIONS_PERSISTED;
+
+    try {
+      await prisma.studentProfile.upsert({
+        where: { userId: IDS.studentB },
+        update: {
+          studentId: 'DBU-PLC-902',
+          firstName: 'Placement',
+          lastName: 'Student B',
+          department: 'SE',
+          program: 'REGULAR',
+          batch: '2016',
+          gender: 'FEMALE',
+          enrollmentStatus: 'ACTIVE',
+          cgpa: 3.75,
+        },
+        create: {
+          userId: IDS.studentB,
+          studentId: 'DBU-PLC-902',
+          firstName: 'Placement',
+          lastName: 'Student B',
+          department: 'SE',
+          program: 'REGULAR',
+          batch: '2016',
+          gender: 'FEMALE',
+          enrollmentStatus: 'ACTIVE',
+          cgpa: 3.75,
+        },
+      });
+
+      const cap1 = await prisma.companyCapacity.create({
+        data: {
+          companyId: IDS.company,
+          createdById: IDS.deptHead,
+          academicYear: '2098',
+          title: 'Backend Engineering Intern',
+          totalSlots: 2,
+          remainingSlots: 2,
+          minimumGpa: 3.0,
+          requiredSkills: ['TypeScript', 'PostgreSQL'],
+          location: 'Addis Ababa',
+          applicationDeadline: new Date('2099-12-31T23:59:59.000Z'),
+          status: 'APPROVED',
+        },
+      });
+
+      const cap2 = await prisma.companyCapacity.create({
+        data: {
+          companyId: IDS.company,
+          createdById: IDS.deptHead,
+          academicYear: '2098',
+          title: 'Cloud Infrastructure Intern',
+          totalSlots: 2,
+          remainingSlots: 2,
+          minimumGpa: 2.5,
+          requiredSkills: ['Linux'],
+          location: 'Addis Ababa',
+          applicationDeadline: new Date('2099-12-31T23:59:59.000Z'),
+          status: 'APPROVED',
+        },
+      });
+
+      const app1Res = await fetch(`${baseUrl}/api/student/applications`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: COOKIES.studentB,
+        },
+        body: JSON.stringify({
+          capacityId: cap1.id,
+          priority: 1,
+          preferredPosition: 'Backend Intern',
+          preferredLocation: 'Addis Ababa',
+          skills: ['TypeScript'],
+        }),
+      });
+      assert.equal(app1Res.status, 201);
+
+      const app2Res = await fetch(`${baseUrl}/api/student/applications`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: COOKIES.studentB,
+        },
+        body: JSON.stringify({
+          capacityId: cap2.id,
+          priority: 2,
+          preferredPosition: 'Cloud Intern',
+          preferredLocation: 'Addis Ababa',
+          skills: ['Linux'],
+        }),
+      });
+      assert.equal(app2Res.status, 201);
+
+      // Department Head creates run, runs matching, and approves it
+      const createRunRes = await fetch(
+        `${baseUrl}/api/department-head/placements/runs`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: COOKIES.deptHead,
+          },
+          body: JSON.stringify({ academicYear: '2098' }),
+        }
+      );
+      assert.equal(createRunRes.status, 201);
+      const createRunBody = (await createRunRes.json()) as {
+        data: { id: string; status: string };
+      };
+      const runId = createRunBody.data.id;
+
+      const matchRes = await fetch(
+        `${baseUrl}/api/department-head/placements/runs/${runId}/match`,
+        {
+          method: 'POST',
+          headers: { Cookie: COOKIES.deptHead },
+        }
+      );
+      assert.equal(matchRes.status, 200);
+      const matchBody = (await matchRes.json()) as {
+        data: { status: string; reviewStatus: string };
+      };
+      assert.equal(matchBody.data.status, 'COMPLETED');
+      assert.equal(matchBody.data.reviewStatus, 'PENDING');
+
+      const approveRes = await fetch(
+        `${baseUrl}/api/department-head/placements/runs/${runId}/review`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: COOKIES.deptHead,
+          },
+          body: JSON.stringify({
+            status: 'APPROVED',
+            note: 'Approved 2098 cohort placements',
+          }),
+        }
+      );
+      assert.equal(approveRes.status, 200);
+      const approveBody = (await approveRes.json()) as {
+        data: { status: string; reviewStatus: string };
+      };
+      assert.equal(approveBody.data.status, 'FINALIZED');
+      assert.equal(approveBody.data.reviewStatus, 'APPROVED');
+
+      // Student B views My Placement, applications, run status, assignment letter, and notification
+      const myPlacementRes = await fetch(`${baseUrl}/api/student/placement`, {
+        headers: { Cookie: COOKIES.studentB },
+      });
+      assert.equal(myPlacementRes.status, 200);
+      const myPlacementBody = (await myPlacementRes.json()) as {
+        data: StudentPlacementDTO;
+      };
+      assert.ok(myPlacementBody.data);
+      assert.equal(myPlacementBody.data.status, 'ASSIGNED');
+      assert.equal(myPlacementBody.data.academicYear, '2098');
+      assert.equal(myPlacementBody.data.company.name, TEST_COMPANY_NAME);
+      assert.equal(myPlacementBody.data.mentor?.fullName, 'Dr Abebe Kebede');
+      assert.equal(
+        myPlacementBody.data.assignmentLetterUrl,
+        `/api/student/placements/${myPlacementBody.data.id}/assignment-letter`
+      );
+
+      const letterRes = await fetch(
+        `${baseUrl}${myPlacementBody.data.assignmentLetterUrl}`,
+        { headers: { Cookie: COOKIES.studentB } }
+      );
+      assert.equal(letterRes.status, 200);
+      assert.match(letterRes.headers.get('content-type') ?? '', /application\/pdf/);
+
+      const myAppsRes = await fetch(`${baseUrl}/api/student/applications`, {
+        headers: { Cookie: COOKIES.studentB },
+      });
+      assert.equal(myAppsRes.status, 200);
+      const myAppsBody = (await myAppsRes.json()) as {
+        data: Array<{ priority: number; status: string; reviewNote: string | null }>;
+      };
+      const approvedChoice = myAppsBody.data.find((a) => a.priority === 1);
+      const otherChoice = myAppsBody.data.find((a) => a.priority === 2);
+      assert.equal(approvedChoice?.status, 'APPROVED');
+      assert.equal(approvedChoice?.reviewNote, 'Approved 2098 cohort placements');
+      assert.equal(otherChoice?.status, 'REJECTED');
+
+      const myRunStatusRes = await fetch(
+        `${baseUrl}/api/student/placement/run-status`,
+        { headers: { Cookie: COOKIES.studentB } }
+      );
+      assert.equal(myRunStatusRes.status, 200);
+      const myRunStatusBody = (await myRunStatusRes.json()) as {
+        data: StudentPlacementRunSummaryDTO;
+      };
+      assert.equal(myRunStatusBody.data.status, 'FINALIZED');
+      assert.equal(myRunStatusBody.data.reviewStatus, 'APPROVED');
+
+      const notifRes = await fetch(`${baseUrl}/api/student/notifications`, {
+        headers: { Cookie: COOKIES.studentB },
+      });
+      assert.equal(notifRes.status, 200);
+      const notifBody = (await notifRes.json()) as {
+        data: { items: Array<{ entityType: string | null; title: string }> };
+      };
+      assert.ok(
+        notifBody.data.items.some((n) => n.entityType === 'PLACEMENT_ASSIGNED')
+      );
+    } finally {
+      if (previousFlag !== undefined) {
+        process.env.PLACEMENT_APPLICATIONS_PERSISTED = previousFlag;
+      } else {
+        delete process.env.PLACEMENT_APPLICATIONS_PERSISTED;
+      }
+    }
   });
 });

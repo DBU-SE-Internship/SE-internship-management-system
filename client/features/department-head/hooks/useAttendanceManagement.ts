@@ -5,12 +5,14 @@ import {
   fetchDepartmentHeadAttendance,
   fetchDepartmentHeadAttendanceRecord,
   fetchDepartmentHeadAttendanceReportSummary,
+  fetchDepartmentHeadMonthlyAttendanceRoster,
   fetchDepartmentHeadStudentAttendanceSummary,
 } from '../api/attendance-management.api';
 import type {
   AttendanceFilters,
   AttendanceRecord,
   AttendanceReportSummary,
+  MonthlyAttendanceRoster,
   PaginatedAttendance,
   StudentAttendanceSummary,
 } from '../types/attendance-management.types';
@@ -164,6 +166,58 @@ export function useDepartmentHeadStudentAttendanceSummary(studentId: string) {
   const isCurrentRequest = state.key === studentId;
   return {
     summary:
+      isCurrentRequest && state.status === 'success' ? state.data ?? null : null,
+    isLoading: !isCurrentRequest || state.status === 'loading',
+    errorMessage:
+      isCurrentRequest && state.status === 'error'
+        ? state.errorMessage ?? null
+        : null,
+    refresh,
+  };
+}
+
+export function useDepartmentHeadMonthlyAttendanceRoster(
+  month: string,
+  search: string
+) {
+  const requestKey = `${month}|${search}`;
+  const [state, setState] = useState<QueryState<MonthlyAttendanceRoster>>({
+    key: '',
+    status: 'loading',
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const refresh = useCallback(() => {
+    setState({ key: requestKey, status: 'loading' });
+    setReloadKey((current) => current + 1);
+  }, [requestKey]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchDepartmentHeadMonthlyAttendanceRoster(month, search)
+      .then((roster) => {
+        if (active) {
+          setState({ key: requestKey, status: 'success', data: roster });
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setState({
+            key: requestKey,
+            status: 'error',
+            errorMessage: getErrorMessage(error),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [month, requestKey, reloadKey, search]);
+
+  const isCurrentRequest = state.key === requestKey;
+  return {
+    roster:
       isCurrentRequest && state.status === 'success' ? state.data ?? null : null,
     isLoading: !isCurrentRequest || state.status === 'loading',
     errorMessage:

@@ -43,6 +43,8 @@ export {
   listStudentFinalizedDefenseEvaluations,
 } from './services/grades.service';
 export {
+  clearAllStudentNotifications,
+  clearStudentNotification,
   getUnreadNotificationCount,
   listStudentNotifications,
   markAllStudentNotificationsAsRead,
@@ -58,6 +60,7 @@ export {
   resubmitStudentReport,
   saveUploadedReportFile,
   submitStudentReport,
+  updateStudentReport,
 } from './services/report.service';
 export {
   getStudentTaskById,

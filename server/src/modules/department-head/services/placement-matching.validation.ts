@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 const matchingApplicationSnapshotSchema = z
   .object({
-    applicationId: z.string(),
+    candidateId: z.string().optional(),
+    applicationId: z.string().nullable(),
     student: z
       .object({
         userId: z.string(),
@@ -44,9 +45,15 @@ const matchingApplicationSnapshotSchema = z
     preferredPosition: z.string().nullable(),
     preferredLocation: z.string(),
     skills: z.array(z.string()),
-    applicationStatus: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN']),
+    applicationStatus: z.enum([
+      'PENDING',
+      'APPROVED',
+      'REJECTED',
+      'WITHDRAWN',
+      'NOT_SUBMITTED',
+    ]),
     sourceSnapshot: z.object({
-      applicationUpdatedAt: z.string().datetime(),
+      applicationUpdatedAt: z.string().datetime().nullable(),
       studentUserUpdatedAt: z.string().datetime(),
       studentProfileUpdatedAt: z.string().datetime().nullable(),
       capacityUpdatedAt: z.string().datetime(),

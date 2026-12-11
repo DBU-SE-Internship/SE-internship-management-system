@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../../shared/utils/apiResponse';
 import { AppError } from '../../../shared/utils/AppError';
+import { assertStudentCanAccessApplicationCycle } from '../../../shared/utils/internship-application-cycle';
 import {
   getApprovedCapacitySelectionCriteria,
   getApprovedSelectionCriteriaByCapacityIds,
@@ -40,8 +41,8 @@ export async function getCompanyFiltersHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    requireAuthenticatedUser(req);
-    const filters = await getAvailableCompanyFilters();
+    const user = requireAuthenticatedUser(req);
+    const filters = await getAvailableCompanyFilters(user.id);
     ApiResponse.success(res, filters);
   } catch (error) {
     next(error);
@@ -100,7 +101,8 @@ export async function getAvailableCompanyCriteriaHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    requireAuthenticatedUser(req);
+    const user = requireAuthenticatedUser(req);
+    await assertStudentCanAccessApplicationCycle(user.id);
     const { capacityId } = req.params as unknown as CapacityIdParamDTO;
     const selectionCriteria = await getApprovedCapacitySelectionCriteria(capacityId);
     if (!selectionCriteria) {
