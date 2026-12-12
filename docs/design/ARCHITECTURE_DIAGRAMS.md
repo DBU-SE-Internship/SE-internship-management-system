@@ -4,7 +4,7 @@
 
 **Deliverable:** `docs/design/ARCHITECTURE_DIAGRAMS.md` (Issue #684, parent #681)
 **Companion documents:** [`SDD.md`](./SDD.md) (#682), [`UML_DIAGRAMS.md`](./UML_DIAGRAMS.md) (#683), [`../ARCHITECTURE.md`](../ARCHITECTURE.md)
-**Design baseline:** `develop` branch, commit `ecb0296` (2026-12-07)
+**Design baseline:** `develop` branch, commit `2dde0ca` (2026-12-13)
 **Notation:** C4-style context and container views plus UML component and deployment views, drawn in Mermaid. Dashed grey elements are planned and not yet implemented.
 
 ---
@@ -33,12 +33,12 @@ Who uses SEIMS and which external systems it touches.
 
 ```mermaid
 flowchart TB
-    DH["Department Head<br/>[Person, INSIDER]<br/>Provisions users, approves opportunities,<br/>assigns mentors, runs defense"]
-    ST["Student<br/>[Person, INSIDER]<br/>Applies, submits tasks,<br/>views placement and grades"]
-    MN["Academic Mentor<br/>[Person, INSIDER]<br/>Monitors progress, schedules visits,<br/>sits on defense panels"]
+    DH["Department Head<br/>[Person, INSIDER]<br/>Provisions users, approves capacities,<br/>runs placement, assigns mentors,<br/>runs defense, publishes grades, reviews appeals"]
+    ST["Student<br/>[Person, INSIDER]<br/>Applies, submits tasks and reports,<br/>views placement and grades, files appeals"]
+    MN["Academic Mentor<br/>[Person, INSIDER]<br/>Monitors progress, reviews reports,<br/>schedules visits, evaluates,<br/>sits on defense panels"]
     DC["Defense Committee<br/>[Person, INSIDER]<br/>Scores candidates on rubric"]
-    CR["Company Representative<br/>[Person, OUTSIDER]<br/>Publishes opportunities"]
-    SP["Workplace Supervisor<br/>[Person, OUTSIDER]<br/>Tasks, attendance, evaluation"]
+    CR["Company Representative<br/>[Person, OUTSIDER]<br/>Publishes capacities, provisions<br/>supervisors, assigns students"]
+    SP["Workplace Supervisor<br/>[Person, OUTSIDER]<br/>Tasks, attendance, evaluation,<br/>final report"]
 
     SEIMS["SEIMS<br/>[Software System]<br/>Internship lifecycle management"]
 
@@ -82,12 +82,12 @@ flowchart LR
     subgraph API["API Server [Container: Node.js 20 + Express 5 + TypeScript]"]
         BA["Better Auth handler<br/>/api/auth/*"]
         RT["REST router /api/*<br/>role & auth modules"]
-        SSE["SSE streams<br/>/api/mentor/messages/stream<br/>/api/supervisor/messages/stream"]
+        SSE["SSE streams<br/>/api/mentor/messages/stream<br/>/api/supervisor/messages/stream<br/>/api/supervisor/notifications/stream"]
         KR["Shared kernel<br/>middleware, errors, envelope"]
     end
 
-    DB[("PostgreSQL 15+/16<br/>[Container: Database]<br/>26 tables via Prisma")]
-    FILES[("Upload storage<br/>[Container: File system]<br/>server/uploads/")]
+    DB[("PostgreSQL 15+/16<br/>[Container: Database]<br/>54 tables via Prisma")]
+    FILES[("Upload storage<br/>[Container: File system]<br/>server/uploads/, server/data/")]
     MAIL["SMTP<br/>(planned)"]
 
     U -->|"HTTPS (pages)"| NX
@@ -111,7 +111,7 @@ flowchart LR
 | Web Client | Next.js 16.4, React 19.3, Tailwind CSS 4, React Hook Form, Zod 4, Better Auth React | Role dashboards and forms; calls the API from the browser | 3000 |
 | API Server | Node 20, Express 5, TypeScript 5, Better Auth 1.x, Prisma 6, Zod 3 | REST API, authentication, authorization, business rules, SSE, file I/O | 5000 |
 | Database | PostgreSQL 15+/16 | Persistent relational data, ACID transactions | 5432 |
-| Upload storage | Local disk (`server/uploads/`) | Task briefs, task submissions, chat attachments | — |
+| Upload storage | Local disk (`server/uploads/`, `server/data/`) | Task briefs, task submissions, chat attachments; JSON stores for supervisor monthly/final-report assessments and mentor notification read state (SDD §7.8). Student report files and appeal evidence are stored in PostgreSQL | — |
 
 ---
 
@@ -174,23 +174,24 @@ flowchart TB
         direction LR
         M_AUTH["«component» auth<br/>◯ /api/portal-auth"]
         M_USERS["«component» users<br/>◯ /api/users"]
-        M_DH["«component» department-head<br/>◯ /api/department-head<br/>◯ /api/companies/:id/opportunities"]
+        M_DH["«component» department-head<br/>◯ /api/department-head<br/>◯ /api/department-head/placements<br/>◯ /api/companies/:id/opportunities"]
+        M_CO["«component» companies<br/>◯ /api/companies (CR portal,<br/>capacity review)"]
         M_ST["«component» student<br/>◯ /api/student"]
         M_MN["«component» mentor<br/>◯ /api/mentor"]
         M_SP["«component» supervisor<br/>◯ /api/supervisor"]
         M_DC["«component» defense-committee<br/>◯ /api/defense-committee"]
+        M_GR["«component» grading<br/>◯ /api/grading"]
     end
 
     subgraph PLANNED["«subsystem» Planned modules"]
         direction LR
-        M_NOT["«component» notifications"]
-        M_REP["«component» reports, appeals,<br/>company-rep"]
+        M_NOT["«component» notifications<br/>(shared hub + email)"]
     end
 
     subgraph KERNEL["«subsystem» Shared kernel"]
         direction LR
         MW["«component» shared/middleware<br/>authenticateSession · requireActiveAccount<br/>requireRole · requirePortal · requireCompanyAccess<br/>validate · loginRateLimiter · errorHandler"]
-        UT["«component» shared/utils<br/>AppError · ApiResponse"]
+        UT["«component» shared/utils<br/>AppError · ApiResponse<br/>publishNotification · application cycle"]
         CONST["«component» shared/constants<br/>ROLES · PORTAL_TYPES · USER_STATUSES"]
         AUTHLIB["«component» lib/auth<br/>Better Auth"]
         PRISMA["«component» config/prisma"]
@@ -203,16 +204,21 @@ flowchart TB
     ROUTES -->|"mounts /api/*"| MODULES
     APPTS -->|"/api/auth/*"| AUTHLIB
     MODULES -->|"uses"| KERNEL
-    M_SP -->|"attachments, chat files"| FS
+    M_SP -->|"attachments, chat files,<br/>JSON assessments"| FS
     M_MN -->|"chat files"| FS
-    M_SP -.->|"attendance events"| M_NOT
+    M_CO -->|"index.ts: provision supervisor"| M_USERS
+    M_USERS -->|"index.ts"| M_CO
+    M_AUTH -->|"index.ts"| M_CO
+    M_ST -->|"index.ts: criteria, eligibility"| M_CO
+    M_DH -->|"index.ts: criteria summaries,<br/>record finalized placements"| M_CO
+    MODULES -.->|"per-role notifications<br/>to consolidate"| M_NOT
     MW --> AUTHLIB
     AUTHLIB --> PRISMA
     AUTHLIB --> ENV
     PRISMA --> DB
 
     classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
-    class M_NOT,M_REP planned
+    class M_NOT planned
 ```
 
 ### 4.1 Supervisor Module — Internal Components
@@ -231,6 +237,8 @@ flowchart LR
             r6["visits"]
             r7["messages"]
             r8["student-tasks"]
+            r9["final-reports"]
+            r10["notifications"]
         end
         CT["controllers/"]
         SV["services/<br/>class-based, DI"]
@@ -241,12 +249,15 @@ flowchart LR
             d4["attendance.events<br/>«Observer»"]
             d5["attendance.policy"]
             d6["chat.realtime<br/>SSE hub"]
+            d7["notifications.events<br/>«Observer» + SSE hub"]
+            d8["dbu-evaluation.policy<br/>final-report.builder"]
         end
         subgraph RP["repositories/"]
             p1["I*Repository interfaces"]
             p2["Prisma*Repository classes"]
             p3["attachment-storage"]
             p4["placement.mapper"]
+            p5["monthly-evaluation.store<br/>final-report-assessment.store<br/>(JSON files)"]
         end
         GD["shared/placement-access.guard"]
     end
@@ -265,12 +276,14 @@ flowchart LR
 | :--- | :--- | :--- |
 | `auth` | `POST /login`, `POST /logout`, `GET /me`, `POST /change-password` | Better Auth API, Prisma, rate limiter |
 | `users` | `POST /students`, `/mentors`, `/companies` | Prisma, `better-auth/crypto.hashPassword` |
-| `department-head` | Students, mentors, assignments, companies, opportunities, defense setup and score review | Prisma, `requireCompanyAccess` |
-| `student` | Opportunities, eligibility, documents, applications, placement, assignment letter | Prisma (profile, company, users), in-memory store |
-| `mentor` | Dashboard, progress, visits, messages (REST + SSE) | Prisma, in-memory store, fs |
-| `supervisor` | Dashboard, students, tasks, evaluations, attendance, visits, messages (REST + SSE); cross-role student/mentor/DH views | Prisma (via repositories), fs, event bus |
+| `department-head` | Students, mentors, assignments, companies, opportunities, application cycle, placement runs and manual placement, attendance, reports oversight, appeals review, notifications, defense setup and score review | Prisma, `requireCompanyAccess`, `publishNotification`, `companies` index |
+| `companies` | CR portal: profile, verification, capacities and criteria, placements and letters, supervisors, assignments, reports, settings, notifications; DH capacity review and representatives; approved capacities for insiders | Prisma, `users` index (supervisor provisioning) |
+| `student` | Opportunities, eligibility, documents, applications, placement, assignment letter, tasks, reports, schedule, grades, appeals, notifications | Prisma, `companies` index, `publishNotification`, in-memory résumé store |
+| `mentor` | Dashboard, progress, report review, attendance, defense schedule, visits, messages (REST + SSE), notifications | Prisma, in-memory feedback store, JSON read-state file, fs |
+| `supervisor` | Dashboard, students, tasks, evaluations (weighted, monthly), final reports, attendance, visits, messages and notifications (REST + SSE); cross-role student/mentor/DH views | Prisma (via repositories), fs, event buses |
+| `grading` | Weights, mentor evaluations, departmental grade calculation, publish/unpublish | Prisma |
 | `defense-committee` | Access, rooms, schedules, deliverables, attendance, rubric, evaluation | Prisma |
-| Shared kernel | Middleware, `AppError`, `ApiResponse`, constants, `prisma`, `auth`, `env` | PostgreSQL, environment |
+| Shared kernel | Middleware, `AppError`, `ApiResponse`, `publishNotification`, constants, `prisma`, `auth`, `env` | PostgreSQL, environment |
 
 ---
 
@@ -292,7 +305,7 @@ flowchart TB
             P_MN["mentor/*"]
             P_SP["supervisor/*"]
             P_DC["defense-committee/*"]
-            P_CR["company-rep/ (placeholder)"]
+            P_CR["company-rep/*"]
         end
     end
 
@@ -303,6 +316,8 @@ flowchart TB
         F_MN["mentor"]
         F_SP["supervisor"]
         F_DC["defense-committee"]
+        F_CO["companies"]
+        F_GR["grading"]
     end
 
     subgraph SHARED["«subsystem» shared UI"]
@@ -328,6 +343,9 @@ flowchart TB
     P_MN --> F_MN
     P_SP --> F_SP
     P_DC --> F_DC
+    P_CR --> F_CO
+    P_MN --> F_GR
+    F_DH --> F_GR
     DASH --> C_LAY
     FEAT --> C_UI & C_FB
     C_AUTH --> AC
@@ -339,7 +357,7 @@ flowchart TB
     AC -->|"/api/auth/*"| BACKEND
 ```
 
-Each `features/<role>/` slice holds `api/` (calls through `apiClient`), `hooks/` (React state: loading, error, data, pagination), `components/` and `types/`.
+Each `features/<slice>/` folder (role slices plus `companies` for the CR portal and `grading`) holds `api/` (calls through `apiClient`), `hooks/` (React state: loading, error, data, pagination), `components/` and `types/`.
 
 ---
 
@@ -422,7 +440,8 @@ flowchart LR
 flowchart LR
     subgraph Browsers
         BM["Mentor<br/>EventSource"]
-        BS["Supervisor<br/>EventSource"]
+        BS["Supervisor<br/>EventSource (chat)"]
+        BN["Supervisor header<br/>EventSource (notifications)"]
     end
     subgraph API["API Server process"]
         subgraph MENTOR["mentor module"]
@@ -434,6 +453,10 @@ flowchart LR
             SC["messages.controller<br/>GET /messages/stream"]
             SSVC["messages.service"]
             SH["domain/chat.realtime<br/>Map userId → Set of Response<br/>presence map (45 s)"]
+            NC["notifications.controller<br/>GET /notifications/stream"]
+            NB["domain/notifications.events<br/>supervisorNotificationEventBus"]
+            AB["domain/attendance.events<br/>supervisorAttendanceEventBus"]
+            NSV["tasks · evaluations · visits ·<br/>final-reports services"]
         end
     end
     DB[("conversations<br/>direct_messages")]
@@ -446,11 +469,17 @@ flowchart LR
     SSVC --> DB
     MSVC -->|"emitSseEvent"| MH
     SSVC -->|"emitSseEvent"| SH
+    BN <-->|"text/event-stream<br/>ping"| NC
+    NC --> NB
+    AB -->|"subscribe: absence warnings"| NB
+    NSV -->|"emit"| NB
 ```
 
-Events: `ping`, `message:new`, `message:updated`, `message:deleted`, `read`, `typing`. Both hubs live in process memory, so the design assumes **one API instance**. Each module pushes only to streams opened through that module (SDD deviation D-13).
+Chat events: `ping`, `message:new`, `message:updated`, `message:deleted`, `read`, `typing`. Notification stream events: `connected`, `ping`, `notification:new`. All three hubs live in process memory, so the design assumes **one API instance**. Other roles (student, mentor, DH, CR) fetch their notifications over REST (SDD §10.5). Each module pushes only to streams opened through that module (SDD deviation D-13).
 
 ### 8.2 Planned Consolidation (from approved plan: one real-time manager + notifications module)
+
+The `notifications` table and the shared `publishNotification` helper now exist and are used by `student`, `grading` and `department-head`. The shared hub, the consolidation of the per-role notification endpoints and the email adapter are still planned.
 
 ```mermaid
 flowchart LR
@@ -459,15 +488,16 @@ flowchart LR
     BUS["attendance event bus"] -->|"subscribe"| NOTI
     subgraph NOTI["notifications module (planned)"]
         HUB["Shared real-time hub<br/>one stream per user"]
-        STORE[("notifications table")]
         MAILA["Email adapter (SMTP)"]
     end
+    STORE[("notifications table<br/>(exists)")]
+    PUB["publishNotification<br/>(shared/utils, exists)"] --> STORE
     HUB --> B["All role dashboards"]
     NOTI --> STORE
     NOTI --> MAILA
 
     classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
-    class HUB,STORE,MAILA planned
+    class HUB,MAILA planned
 ```
 
 ---
@@ -476,16 +506,18 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    subgraph PrismaSchema["server/prisma/schema.prisma — 26 models, 15 migrations"]
+    subgraph PrismaSchema["server/prisma/schema.prisma — 54 models, 33 migrations"]
         G1["Identity & auth<br/>users, sessions, accounts, verifications"]
-        G2["Profiles<br/>student_profiles, mentor_profiles"]
-        G3["Organisation<br/>companies, company_capacities"]
-        G4["Placement & mentoring<br/>placements, student_mentor_assignments"]
+        G2["Profiles<br/>student, mentor, company_rep,<br/>industry_supervisor profiles"]
+        G3["Organisation<br/>companies, company_audit_logs,<br/>company_capacities + criteria + histories"]
+        G4["Applications, placement & assignment<br/>internship_applications, cycle settings,<br/>placement_runs, placements, placement_histories,<br/>student_mentor / student_supervisor assignments,<br/>assignment and CR placement notifications"]
         G5["Workplace tasks<br/>supervisor_projects, supervisor_tasks,<br/>task_submissions, task_evaluations"]
         G6["Monitoring<br/>attendances, supervisor_evaluations,<br/>supervisor_final_reports, supervision_visits"]
         G7["Messaging<br/>conversations, direct_messages"]
         G8["Defense<br/>defense_rooms, defense_panel_members,<br/>defense_schedules, defense_rubric_criteria,<br/>defense_evaluations, defense_evaluation_scores"]
-        G9["Planned<br/>placement_applications, reports, report_comments,<br/>appeals, notifications, academic tasks"]
+        G9["Reports & academic tasks<br/>reports, report_versions,<br/>report_comments, report_files, tasks"]
+        G10["Grading & appeals<br/>grading_weight_configs, mentor_evaluations,<br/>departmental_grades, appeals,<br/>appeal_evidence_files"]
+        G11["Notifications<br/>notifications,<br/>student_dismissed_notifications"]
     end
     G1 --> G2
     G1 --> G3
@@ -495,22 +527,25 @@ flowchart TB
     G4 --> G6
     G4 --> G7
     G1 --> G8
-    G4 -.-> G9
+    G4 --> G9
+    G4 --> G10
+    G8 --> G10
+    G1 --> G11
 
-    MEM["Temporary in-memory stores<br/>student: capacities, applications, placements, uploaded documents<br/>mentor: progress reports, feedback, info requests"]
+    MEM["Temporary in-memory stores<br/>student: uploaded résumés/documents<br/>mentor: progress feedback, info requests"]
+    JSON[("JSON file stores<br/>uploads/supervisor-evaluations<br/>uploads/supervisor-final-reports<br/>data/mentor-notifications.json")]
     FILES[("server/uploads/<br/>supervisor · mentor-chat")]
 
-    classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
     classDef temp fill:#fff4e5,stroke:#e6a23c,color:#8a5a00
-    class G9 planned
-    class MEM temp
+    class MEM,JSON temp
 ```
 
 | Store | Contents | Durability |
 | :--- | :--- | :--- |
-| PostgreSQL | All persistent domain data | Durable; migrations via `prisma migrate` |
-| `server/uploads/` | Binary attachments; metadata on DB rows | Durable on one host; must move to object storage before running more than one instance (`TECH_STACK.md`: local disk in dev, S3 in prod) |
-| In-memory maps | Student applications and uploaded documents, mentor progress, SSE clients, presence, rate-limit counters | Lost on restart; to be replaced (SDD D-12) |
+| PostgreSQL | All persistent domain data, including student report files and appeal evidence (`Bytes`) | Durable; migrations via `prisma migrate` |
+| `server/uploads/` | Binary attachments (task briefs, submissions, chat); metadata on DB rows | Durable on one host; must move to object storage before running more than one instance (`TECH_STACK.md`: local disk in dev, S3 in prod) |
+| JSON files (`server/uploads/supervisor-*`, `server/data/`) | Supervisor monthly evaluations and final-report assessments; mentor notification read state | Durable on one host only; to be moved to Prisma (SDD D-12) |
+| In-memory maps | Student résumés/documents, mentor feedback and info requests, SSE clients, presence, rate-limit counters | Lost on restart; to be replaced (SDD D-12) |
 
 ---
 
@@ -555,7 +590,7 @@ These follow from the current design and need no new architecture:
 
 | Constraint | Reason |
 | :--- | :--- |
-| Run **one** API instance (or add a shared store first) | SSE hubs, presence, rate-limit counters and in-memory stores live in process memory |
+| Run **one** API instance (or add a shared store first) | SSE hubs, presence, rate-limit counters and in-memory stores live in process memory; JSON stores live on the local disk |
 | Serve over HTTPS; `NODE_ENV=production` | Enables `Secure` cookies (`__Secure-` prefix) and hides internal error messages |
 | `CLIENT_URL` = public client origin; `BETTER_AUTH_URL` = public API origin | CORS and Better Auth trusted origins |
 | Persistent volume or object storage for `server/uploads/` | Attachments must survive redeploys |
@@ -583,7 +618,7 @@ flowchart TB
     KER -.-x|"forbidden: kernel must not import modules"| MODA
 ```
 
-Verified on `develop`: no file in `server/src/modules/<A>/` imports a private file of another module. Cross-role screens (mentor progress, DH flagged attendance, student tasks) are served by the **owning** module (`supervisor`) through separately guarded routes, not by importing its services.
+Verified on `develop`: no file in `server/src/modules/<A>/` imports a private file of another module. The allowed `index.ts` calls in use are `users` ↔ `companies`, `auth` → `companies`, `student` → `companies` and `department-head` → `companies` (SDD §9.2). Cross-role screens (mentor progress, DH flagged attendance, student tasks) are served by the **owning** module (`supervisor`) through separately guarded routes, not by importing its services.
 
 ---
 
@@ -596,33 +631,39 @@ SE-internship-management-system/
 │   ├── app/
 │   │   ├── (auth)/               login/, insider/login/, change-password/, forgot-password/
 │   │   ├── (dashboard)/          department-head/, student/, mentor/, supervisor/,
-│   │   │                         defense-committee/, company-rep/
+│   │   │                         defense-committee/, company-rep/ (all implemented)
 │   │   ├── layout.tsx, page.tsx, globals.css, not-found.tsx
 │   ├── components/               ui/, layout/, feedback/, auth/, register/, createopportinuty/
 │   ├── features/                 auth/, department-head/, student/, mentor/,
-│   │                             supervisor/, defense-committee/
-│   │                             (appeals/, attendance/, companies/, defense/, notifications/,
+│   │                             supervisor/, defense-committee/, companies/, grading/
+│   │                             (appeals/, attendance/, defense/, notifications/,
 │   │                              placements/, reports/, tasks/, users/ = empty placeholders)
 │   ├── lib/                      api-client.ts, auth-client.ts, utils.ts
 │   ├── types/                    api.types.ts, auth.types.ts, common.types.ts
 │   └── proxy.ts
 ├── server/
-│   ├── prisma/                   schema.prisma, migrations/ (15), seed.ts
+│   ├── prisma/                   schema.prisma, migrations/ (33), seed.ts
 │   └── src/
 │       ├── app.ts, routes.ts, server.ts
 │       ├── config/               env.ts, prisma.ts
 │       ├── lib/                  auth.ts
-│       ├── shared/               constants/, middleware/, types/, utils/
+│       ├── shared/               constants/, middleware/, types/, utils/ (incl. notifications.ts)
 │       └── modules/
 │           ├── auth/             routes, controller, service, validation, types, index
 │           ├── users/            routes, controller, service, validation, types, index
-│           ├── department-head/  routes/, controllers/, services/, validations/, types/
-│           ├── student/          routes/, controllers/, services/, validations/, types/, test/
-│           ├── mentor/           routes, controller, service, chat.*, progress.store, validation
+│           ├── department-head/  routes/, controllers/, services/, validations/, types/, test/
+│           ├── companies/        companies.routes + <feature>.controller/service/validation/types
+│           │                     (capacity, criteria, placements, supervisors, assignments,
+│           │                      reports-settings)
+│           ├── student/          routes/, controllers/, services/, validations/, types/, utils/, test/
+│           ├── mentor/           routes, controller, service, chat.*, reports, attendance,
+│           │                     defense, notifications, progress.store, validation
 │           ├── supervisor/       routes/, controllers/, services/, domain/, repositories/,
 │           │                     shared/, types/, validations/
 │           ├── defense-committee/ routes, controller, service, validation, types, index
-│           └── notifications/    (placeholder)
+│           ├── grading/          routes, controller, service, validation, types, index
+│           ├── notifications/    (placeholder)
+│           └── defenseCommite/   (empty duplicate folder, SDD D-3)
 └── docs/                         ARCHITECTURE.md, TECH_STACK.md, …, requirements/SRS.md,
                                   design/SDD.md, design/UML_DIAGRAMS.md, design/ARCHITECTURE_DIAGRAMS.md
 ```
@@ -635,10 +676,11 @@ SE-internship-management-system/
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Authentication | `auth` | `/api/portal-auth`, `/api/auth/*` | `features/auth` | `(auth)/login`, `insider/login`, `change-password`, `forgot-password` | Implemented |
 | Provisioning | `users` | `/api/users` | `features/department-head` (registration) | `department-head/register` | Implemented |
-| Department Head | `department-head` | `/api/department-head`, `/api/companies/:id/opportunities` | `features/department-head` | `department-head/{students, mentors, companies, defense}` | Implemented |
-| Student | `student` (+ `supervisor` student routes) | `/api/student`, `/api/supervisor/student` | `features/student` | `student/{companies, placement}` | Partial |
-| Mentor | `mentor` (+ `supervisor` mentor route) | `/api/mentor`, `/api/supervisor/mentor` | `features/mentor` | `mentor/{students, visits, messages}` | Partial |
-| Supervisor | `supervisor` | `/api/supervisor` | `features/supervisor` | `supervisor/{students, tasks, evaluations, attendance, visits, messages}` | Implemented |
+| Department Head | `department-head` (+ `companies` capacity review, `grading`) | `/api/department-head` (incl. `/placements`), `/api/companies`, `/api/grading` | `features/department-head`, `features/grading` (grade card) | `department-head/{students, mentors, companies, placements, application-cycle, attendance, reports, appeals, notifications, defense}` | Implemented |
+| Student | `student` (+ `supervisor` student routes, `companies` approved capacities) | `/api/student`, `/api/supervisor/student`, `/api/companies/approved-capacities` | `features/student` | `student/{companies, placement, tasks, reports, schedule, grades, appeals, notifications}` | Implemented (résumé uploads in memory) |
+| Mentor | `mentor` (+ `supervisor` mentor route, `grading`) | `/api/mentor`, `/api/supervisor/mentor`, `/api/grading/mentor` | `features/mentor`, `features/grading` | `mentor/{students, reports, evaluations, attendance, visits, messages, defense, notifications}` | Implemented (feedback and info requests in memory) |
+| Supervisor | `supervisor` | `/api/supervisor` | `features/supervisor` | `supervisor/{students, tasks, submissions, evaluations, reports, attendance, visits, messages, notifications}` | Implemented |
 | Defense Committee | `defense-committee` | `/api/defense-committee` | `features/defense-committee` | `defense-committee/{schedule, candidates, evaluations}` | Implemented |
-| Company Rep | — | `/api/companies/:id/opportunities` (shared) | — | `company-rep/` (placeholder) | Planned |
-| Notifications, reports, appeals | — | — | placeholders | — | Planned |
+| Company Rep | `companies` (+ `department-head` opportunities) | `/api/companies/me/*`, `/api/companies/:id/opportunities` | `features/companies` | `company-rep/{register, profile, capacities, students, supervisors, assignments, reports, settings, notifications}` | Implemented (placement history/notifications on finalization Partial, SDD D-16) |
+| Grading | `grading` | `/api/grading` | `features/grading` | `mentor/evaluations`, grade card in `department-head/students/:id` | Implemented |
+| Notifications (shared module, email) | — (per-role endpoints today) | — | placeholder | — | Planned |

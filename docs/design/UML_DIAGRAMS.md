@@ -4,7 +4,7 @@
 
 **Deliverable:** `docs/design/UML_DIAGRAMS.md` (Issue #683, parent #681)
 **Companion documents:** [`SDD.md`](./SDD.md) (#682), [`ARCHITECTURE_DIAGRAMS.md`](./ARCHITECTURE_DIAGRAMS.md) (#684), [`../requirements/SRS.md`](../requirements/SRS.md) (#678)
-**Design baseline:** `develop` branch, commit `ecb0296` (2026-12-07)
+**Design baseline:** `develop` branch, commit `2dde0ca` (2026-12-13)
 **Notation:** UML 2.5 drawn with Mermaid (renders on GitHub). Every diagram is drawn from the code on `develop`. Elements that the SRS requires but that are not built yet are marked *planned* (dashed lines or grey boxes).
 
 ---
@@ -24,7 +24,7 @@
 
 ### 1.1 System Use Case Diagrams
 
-The system use cases are shown in three views, one per group of actors. Solid boxes are implemented; dashed grey boxes are planned. UC-01 (log in / log out / change password) applies to every actor.
+The system use cases are shown in three views, one per group of actors. All use cases shown are implemented on the baseline; remaining gaps (email delivery, the shared notifications module, a few in-memory stores) are listed in §1.2 and in SDD §16–17. UC-01 (log in / log out / change password) applies to every actor.
 
 #### 1.1.1 Administration & Partnership (Department Head, Company Representative)
 
@@ -38,11 +38,16 @@ flowchart LR
         UC02["UC-02 Provision students,<br/>mentors, companies"]
         UC03["UC-03 Publish & approve<br/>internship opportunities"]
         UC04b["UC-04b Assign mentor to student"]
-        UC04c["UC-04c Assign placement"]
+        UC04c["UC-04c Open application cycle,<br/>run placement matching,<br/>assign placement"]
         UC08a["UC-08a Set up defense rooms,<br/>panels, rubric, schedule"]
         UC08c["UC-08c Review / unlock<br/>defense scores"]
-        UC11["UC-11 View flagged attendance"]
+        UC11["UC-11 View & manage attendance"]
+        UC06o["UC-06o Oversee report submissions"]
+        UC09r["UC-09r Review appeals"]
+        UC12["UC-12 Calculate & publish<br/>departmental grades"]
         UC02b["UC-02b Provision supervisors &<br/>assign students to them"]
+        UC04e["UC-04e View placed students<br/>& assignment letters"]
+        UC10["UC-10 Receive notifications"]
     end
     DH --- UC01
     DH --- UC02
@@ -52,11 +57,15 @@ flowchart LR
     DH --- UC08a
     DH --- UC08c
     DH --- UC11
+    DH --- UC06o
+    DH --- UC09r
+    DH --- UC12
+    DH --- UC10
     CR --- UC01
     CR --- UC03
     CR --- UC02b
-    classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
-    class UC04c,UC02b planned
+    CR --- UC04e
+    CR --- UC10
 ```
 
 #### 1.1.2 Internship Execution (Workplace Supervisor, Student)
@@ -69,29 +78,32 @@ flowchart LR
         direction TB
         UC05a["UC-05a Assign, review &<br/>score workplace tasks"]
         UC05c["UC-05c Record daily attendance"]
-        UC05d["UC-05d Submit weighted<br/>final evaluation"]
+        UC05d["UC-05d Submit weighted &<br/>monthly evaluation"]
+        UC05e["UC-05e Submit final report"]
         UC07r["UC-07 Respond to<br/>supervision visit"]
         UC07b["UC-07b Direct messaging"]
         UC05b["UC-05b Submit task work"]
         UC04a["UC-04a Browse & apply<br/>for opportunities"]
         UC04d["UC-04d View placement &<br/>assignment letter"]
-        UC06["UC-06 Submit weekly /<br/>final reports"]
+        UC06["UC-06 Submit, edit & resubmit<br/>weekly / final reports"]
         UC09["UC-09 Submit & track appeals"]
+        UC12s["UC-12s View published grades"]
         UC10["UC-10 Receive notifications"]
     end
     SP --- UC05a
     SP --- UC05c
     SP --- UC05d
+    SP --- UC05e
     SP --- UC07r
     SP --- UC07b
+    SP --- UC10
     ST --- UC05b
     ST --- UC04a
     ST --- UC04d
     ST --- UC06
     ST --- UC09
-    ST -.- UC10
-    classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
-    class UC06,UC09,UC10 planned
+    ST --- UC12s
+    ST --- UC10
 ```
 
 #### 1.1.3 Academic Supervision & Defense (Academic Mentor, Defense Committee)
@@ -105,7 +117,9 @@ flowchart LR
         UC07c["UC-07c Monitor student progress"]
         UC07["UC-07 Schedule, reschedule &<br/>complete supervision visits"]
         UC07b["UC-07b Direct messaging"]
-        UC06r["UC-06 Review student reports"]
+        UC06r["UC-06r Review & comment on<br/>student reports"]
+        UC12m["UC-12m Submit mentor evaluation"]
+        UC10["UC-10 Receive notifications"]
         UC08b["UC-08b Mark candidate attendance<br/>& score defense rubric"]
         UC08d["UC-08d View assigned rooms<br/>& candidate deliverables"]
     end
@@ -113,12 +127,12 @@ flowchart LR
     MN --- UC07
     MN --- UC07b
     MN --- UC06r
+    MN --- UC12m
+    MN --- UC10
     MN -- "if assigned to a panel" --- UC08b
     MN -- "if assigned to a panel" --- UC08d
     DC --- UC08b
     DC --- UC08d
-    classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
-    class UC06r planned
 ```
 
 ### 1.2 Use Case Summary
@@ -127,21 +141,28 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | UC-01 | Log in / log out / change password | All | `auth` | Implemented |
 | UC-02 | Provision students, mentors, companies | DH | `users` | Implemented |
-| UC-02b | Provision supervisors & assign students | CR | — | Planned |
-| UC-03 | Publish & approve opportunities | CR, DH | `department-head` (capacities) | Implemented (DH UI; CR via API) |
-| UC-04a | Browse & apply | ST | `student` | Partial (in-memory) |
+| UC-02b | Provision supervisors & assign students | CR | `companies` (via `users`) | Implemented |
+| UC-03 | Publish & approve opportunities (capacities, selection criteria) | CR, DH | `companies`, `department-head` (capacities) | Implemented |
+| UC-04a | Browse & apply | ST | `student`, `companies` (approved capacities) | Implemented (résumé uploads in memory) |
 | UC-04b | Assign mentor | DH | `department-head` | Implemented |
-| UC-04c | Assign placement | DH | — | Planned |
-| UC-04d | View placement & letter | ST | `student` | Partial |
-| UC-05a–d | Tasks, submissions, attendance, evaluation | SP, ST | `supervisor` | Implemented |
-| UC-06 | Weekly/final reports | ST, MN, SP | — | Planned |
+| UC-04c | Application cycle, placement runs, manual placement | DH | `department-head` | Implemented |
+| UC-04d | View placement & letter | ST | `student` | Implemented |
+| UC-04e | View placed students & letters | CR | `companies` | Implemented (placement history/notifications on finalization Partial, SDD D-16) |
+| UC-05a–e | Tasks, submissions, attendance, evaluation, final report | SP, ST | `supervisor` | Implemented |
+| UC-06 | Weekly/final reports: submit, edit, resubmit | ST | `student` | Implemented |
+| UC-06r | Review and comment on reports | MN | `mentor` | Implemented |
+| UC-06o | Report submission oversight & archive | DH | `department-head` | Implemented |
 | UC-07 | Supervision visits | MN, SP | `mentor`, `supervisor` | Implemented |
 | UC-07b | Direct messaging | MN, SP | `mentor`, `supervisor` | Implemented |
-| UC-07c | Monitor progress | MN | `mentor`, `supervisor` | Partial |
+| UC-07c | Monitor progress | MN | `mentor`, `supervisor` | Partial (feedback and info requests in memory) |
 | UC-08a–d | Defense setup, scoring, unlock, panel view | DH, DC, MN | `department-head`, `defense-committee` | Implemented |
-| UC-09 | Appeals | ST | — | Planned |
-| UC-10 | Notifications | All | `notifications` | Planned |
-| UC-11 | View flagged attendance | DH | `supervisor` (DH route) | Implemented |
+| UC-09 | Submit & track appeals | ST | `student` | Implemented |
+| UC-09r | Review appeals | DH | `department-head` | Implemented |
+| UC-10 | In-app notifications | All except DC | `student`, `mentor`, `supervisor`, `department-head`, `companies` (per role) | Implemented (email and shared `notifications` module Planned) |
+| UC-11 | View & manage attendance | DH | `supervisor` (DH route), `department-head` | Implemented |
+| UC-12 | Calculate & publish departmental grades | DH | `grading` | Implemented |
+| UC-12m | Submit mentor evaluation | MN | `grading` | Implemented |
+| UC-12s | View published grades | ST | `student` | Implemented |
 
 ---
 
@@ -235,6 +256,51 @@ classDiagram
         +PlacementStatus status
         +String assignmentLetterUrl
     }
+    class CompanyRepProfile {
+        +String firstName
+        +String lastName
+        +String jobTitle
+        +DateTime activatedAt
+    }
+    class IndustrySupervisorProfile {
+        +String fullName
+        +String corporateEmail
+        +String technicalPosition
+        +SupervisorServiceStatus serviceStatus
+    }
+    class InternshipApplication {
+        +Int priority
+        +String preferredLocation
+        +String[] skills
+        +Float cgpaSnapshot
+        +InternshipApplicationStatus status
+        +DateTime reviewedAt
+    }
+    class InternshipApplicationCycleSetting {
+        +String id = global
+        +Boolean isOpen
+        +String[] eligibleBatches
+    }
+    class PlacementRun {
+        +String academicYear
+        +PlacementRunStatus status
+        +Json provisionalResults
+        +PlacementRunReviewStatus reviewStatus
+        +Json finalizedResults
+        +DateTime finalizedAt
+    }
+    class PlacementHistory {
+        +String eventType
+        +PlacementStatus previousStatus
+        +PlacementStatus newStatus
+    }
+    class StudentSupervisorAssignment {
+        +String academicYear
+        +String technicalArea
+        +StudentSupervisorAssignmentStatus status
+        +String reassignmentReason
+        +DateTime assignedAt
+    }
 
     User "1" *-- "0..*" Session
     User "1" *-- "0..*" Account
@@ -253,6 +319,17 @@ classDiagram
     Placement "0..*" --> "0..1" User : supervisor
     Placement "0..*" --> "1" User : assignedBy
     Company "1" --> "0..*" Placement : hosts
+    User "1" *-- "0..1" CompanyRepProfile
+    User "1" *-- "0..1" IndustrySupervisorProfile
+    Company "1" *-- "0..*" IndustrySupervisorProfile : provisions
+    InternshipApplication "0..*" --> "1" User : student
+    InternshipApplication "0..*" --> "1" CompanyCapacity : one per student
+    Placement "0..1" --> "0..1" InternshipApplication : from
+    Placement "0..*" --> "0..1" CompanyCapacity : fills
+    PlacementRun "0..*" --> "1" User : createdBy / reviewedBy
+    Placement "1" *-- "0..*" PlacementHistory
+    Placement "1" *-- "0..*" StudentSupervisorAssignment
+    StudentSupervisorAssignment "0..*" --> "0..1" IndustrySupervisorProfile
 ```
 
 ### 2.2 Domain Model — Internship Execution, Messaging & Defense
@@ -464,9 +541,51 @@ classDiagram
         MEMBER
         SECRETARY
     }
+    class InternshipApplicationStatus {
+        <<enumeration>>
+        PENDING
+        APPROVED
+        REJECTED
+        WITHDRAWN
+    }
+    class PlacementRunStatus {
+        <<enumeration>>
+        PENDING
+        RUNNING
+        COMPLETED
+        FAILED
+        FINALIZED
+    }
+    class ReportType {
+        <<enumeration>>
+        WEEKLY
+        FINAL
+    }
+    class ReportStatus {
+        <<enumeration>>
+        SUBMITTED
+        REVISION_REQUESTED
+        APPROVED
+    }
+    class AppealStatus {
+        <<enumeration>>
+        OPEN
+        UNDER_REVIEW
+        RESOLVED
+        DISMISSED
+    }
+    class NotificationType {
+        <<enumeration>>
+        PLACEMENT
+        REPORT
+        TASK
+        DEFENSE
+        APPEAL
+        SYSTEM
+    }
 ```
 
-Other enums in `schema.prisma`: `PartnershipStatus`, `Gender`, `Department`, `Program`, `EnrollmentStatus`, `InternshipType`, `AcademicTitle`, `StudentMentorAssignmentStatus`, `SupervisorTaskType`, `SubmissionReviewStatus`, `EvaluationStatus`, `FinalReportStatus`.
+Other enums in `schema.prisma` (45 in total): `PartnershipStatus`, `Gender`, `Department`, `Program`, `EnrollmentStatus`, `InternshipType`, `AcademicTitle`, `CompanyVerificationStatus`, `CompanyAuditAction`, `Semester`, `CapacityHistoryAction`, `CriteriaRequirementType`, `WorkModality`, `AllocationPreferenceType`, `PolicyAuthorizationStatus`, `CriteriaChangeSection`, `CriteriaChangeAction`, `PlacementRunReviewStatus`, `StudentMentorAssignmentStatus`, `SupervisorTaskType`, `SubmissionReviewStatus`, `SupervisorServiceStatus`, `StudentSupervisorAssignmentStatus`, `SupervisorAssignmentNotificationEvent`, `EvaluationStatus`, `FinalReportStatus`, `TaskType`, `TaskStatus`, `AppealCategory`.
 
 ### 2.4 Design Class Diagram — Backend Shared Kernel
 
@@ -531,6 +650,11 @@ classDiagram
     class PrismaClient {
         <<singleton>>
     }
+    class NotificationsUtil {
+        <<module shared/utils/notifications>>
+        +NOTIFICATION_EVENT_ACTION_ROUTES
+        +publishNotification(event) Promise
+    }
     class Env {
         <<singleton>>
         +PORT
@@ -550,6 +674,7 @@ classDiagram
     RateLimiter ..> ApiResponse : 429
     BetterAuth ..> PrismaClient : prismaAdapter
     BetterAuth ..> Env
+    NotificationsUtil ..> PrismaClient : notifications
 ```
 
 ### 2.5 Design Class Diagram — Supervisor Module (reference layering)
@@ -570,7 +695,6 @@ classDiagram
         +cancelTask(supervisorId, taskId, dto)
         +deleteTask(supervisorId, taskId)
         +reviewTaskSubmission(supervisorId, taskId, dto)
-        +updateTaskScore(supervisorId, taskId, dto)
         +submitTaskByStudent(studentId, taskId, dto)
         +saveUploadedAttachment(input)
     }
@@ -646,8 +770,15 @@ classDiagram
         +subscribe(listener) unsubscribe
         +emit(event)
     }
-    class NotificationsModule {
-        <<planned subscriber>>
+    class SupervisorNotificationEventBus {
+        <<Observer subscriber + subject / singleton>>
+        +subscribe(listener) unsubscribe
+        +emit(event)
+        +getRecentEvents(supervisorId)
+    }
+    class NotificationSseClients {
+        <<SSE clients>>
+        +pushNotificationNewEvent()
     }
 
     class VisitsController {
@@ -678,7 +809,10 @@ classDiagram
     SupervisorAttendanceService --> IAttendanceRepository
     SupervisorAttendanceService ..> ATTENDANCE_POLICY
     SupervisorAttendanceService ..> SupervisorAttendanceEventBus : emit
-    NotificationsModule ..> SupervisorAttendanceEventBus : subscribe
+    SupervisorNotificationEventBus ..> SupervisorAttendanceEventBus : subscribe
+    SupervisorTasksService ..> SupervisorNotificationEventBus : emit
+    SupervisorEvaluationsService ..> SupervisorNotificationEventBus : emit
+    SupervisorNotificationEventBus ..> NotificationSseClients : push
 
     VisitsController ..> VISIT_STATE_POLICY
 ```
@@ -740,6 +874,121 @@ classDiagram
     supervisorApi --> apiClient
     apiClient ..> ApiResponse_T
     RoleGuard ..> authClient
+```
+
+### 2.7 Domain Model — Reports, Academic Tasks, Grading, Appeals & Notifications
+
+Added since the previous baseline (`ecb0296`). File contents (`ReportFile`, `AppealEvidenceFile`) are stored as `Bytes` in PostgreSQL.
+
+```mermaid
+classDiagram
+    direction LR
+    class Placement
+    class User
+    class Report {
+        +ReportType reportType
+        +Int weekNumber
+        +String title
+        +String summary
+        +DateTime weekStartDate
+        +DateTime weekEndDate
+        +ReportStatus status
+        +Int currentVersion
+        +DateTime submittedAt
+    }
+    class ReportVersion {
+        +Int versionNumber
+        +String title
+        +String summary
+        +DateTime submittedAt
+    }
+    class ReportComment {
+        +String comment
+        +DateTime createdAt
+    }
+    class ReportFile {
+        +String originalName
+        +String mimeType
+        +Int sizeBytes
+        +Bytes content
+    }
+    class Task {
+        +TaskType taskType
+        +String title
+        +DateTime dueDate
+        +TaskStatus status
+        +Boolean requiresArtifact
+        +String studentNote
+    }
+    class MentorEvaluation {
+        +Float awardedScore
+        +Float maxScore
+        +String comment
+        +EvaluationStatus status
+        +DateTime submittedAt
+    }
+    class GradingWeightConfig {
+        +String academicYear
+        +Float supervisorWeight
+        +Float mentorWeight
+        +Float defenseWeight
+        +Boolean isActive
+    }
+    class DepartmentalGrade {
+        +Float supervisorScore
+        +Float mentorScore
+        +Float defenseScore
+        +Float totalScore
+        +String letterGrade
+        +Boolean isPublished
+        +DateTime publishedAt
+    }
+    class Appeal {
+        +AppealCategory category
+        +String subject
+        +String description
+        +AppealStatus status
+        +String resolutionNote
+        +DateTime resolvedAt
+    }
+    class AppealEvidenceFile {
+        +String originalName
+        +String mimeType
+        +Int sizeBytes
+        +Bytes content
+    }
+    class Notification {
+        +String title
+        +String message
+        +NotificationType type
+        +String entityType
+        +String entityId
+        +Boolean isRead
+    }
+    class StudentDismissedNotification {
+        +String entityType
+        +String entityId
+        +DateTime dismissedAt
+    }
+
+    Placement "1" *-- "0..*" Report
+    Report "0..*" --> "1" User : student
+    Report "1" *-- "1..*" ReportVersion : versions
+    Report "1" *-- "0..*" ReportComment
+    ReportComment "0..*" --> "1" User : author
+    ReportFile "0..*" --> "1" User : uploadedBy student
+    Placement "1" *-- "0..*" Task
+    Task "0..*" --> "1" User : assignedBy
+    Placement "1" *-- "0..1" MentorEvaluation
+    MentorEvaluation "0..*" --> "1" User : mentor
+    Placement "1" *-- "0..1" DepartmentalGrade
+    DepartmentalGrade "0..*" --> "0..1" User : publishedBy
+    GradingWeightConfig "0..*" --> "0..1" User : updatedBy
+    Appeal "0..*" --> "1" User : student
+    Appeal "0..*" --> "0..1" User : reviewedBy
+    Appeal "0..*" --> "0..1" AppealEvidenceFile
+    Notification "0..*" --> "1" User : recipient
+    StudentDismissedNotification "0..*" --> "1" User : recipient
 ```
 
 ---
@@ -889,6 +1138,8 @@ sequenceDiagram
     end
 ```
 
+Since the `companies` module was added, the CR portal uses its own routes for the same workflow: `POST /api/companies/me/capacities` (draft or submit, with selection criteria under `/me/capacities/:id/criteria/*`), `POST /me/capacities/:id/submit` or `/resubmit`, and the DH decides with `PATCH /api/companies/capacities/:id/review` (`APPROVED` or `REVISION_REQUESTED`). The transitions are shown in §4.2.
+
 ### 3.5 Student Submits Task Work and Supervisor Reviews It (FR-SP 3.x)
 
 ```mermaid
@@ -979,7 +1230,7 @@ sequenceDiagram
     participant REPO as AttendanceRepository
     participant POL as attendance.policy
     participant BUS as supervisorAttendanceEventBus
-    participant SUB as Notifications (planned subscriber)
+    participant SUB as supervisorNotificationEventBus
     actor DH as Department Head
     actor MN as Mentor
 
@@ -991,7 +1242,8 @@ sequenceDiagram
     loop each saved record
         SVC->>POL: countStrictAbsentDays(before), countStrictAbsentDays(after)
         SVC->>BUS: emit(event: ATTENDANCE_RECORDED or ATTENDANCE_WARNING_5_ABSENT)
-        BUS-->>SUB: notify listeners (none registered yet)
+        BUS-->>SUB: notify subscriber (absence warnings)
+        SUB-->>SP: SSE notification:new on /api/supervisor/notifications/stream
     end
     SVC-->>SP: 201 saved records + triggered warnings
     DH->>R: GET /api/supervisor/department-head/attendance/flagged
@@ -1125,6 +1377,48 @@ sequenceDiagram
     MS-->>MN: messages
 ```
 
+### 3.11 Student Edits, Mentor Reviews and Student Resubmits a Report (FR-ST-12, 13, 15, FR-MN 4.x)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor ST as Student
+    participant SR as /api/student/reports
+    participant RS as student report.service
+    actor MN as Mentor
+    participant MR as /api/mentor/reports
+    participant MRS as mentor-reports.service
+    participant DB as PostgreSQL
+
+    ST->>SR: POST /reports (WEEKLY or FINAL, optional report-files)
+    SR->>RS: submitStudentReport(user, dto)
+    RS->>DB: insert reports (SUBMITTED, currentVersion 1) + report_versions v1
+    RS-->>ST: 201 report
+    ST->>SR: PATCH /reports/:id (edit)
+    SR->>RS: updateStudentReport(user, id, dto)
+    alt status is SUBMITTED and before edit deadline
+        RS->>DB: transaction - update current report_versions row and reports
+        RS-->>ST: 200 report (same version)
+    else APPROVED, REVISION_REQUESTED or deadline passed
+        RS-->>ST: 409 or 403 envelope
+    end
+    MN->>MR: POST /reports/:id/comments
+    MR->>MRS: add comment
+    MRS->>DB: insert report_comments
+    MN->>MR: PATCH /reports/:id/review (action REQUEST_REVISION)
+    MRS->>DB: reports.status = REVISION_REQUESTED
+    ST->>SR: GET /feedback
+    SR-->>ST: mentor comments and review status
+    ST->>SR: PATCH /reports/:id/resubmit
+    SR->>RS: resubmitStudentReport(user, id, dto)
+    RS->>DB: transaction - insert report_versions v(n+1), status = SUBMITTED, currentVersion = n+1
+    RS-->>ST: 200 report
+    MN->>MR: PATCH /reports/:id/review (action APPROVE)
+    MRS->>DB: reports.status = APPROVED
+    MN->>MR: PATCH /reports/:id/final-action (SIGN or submit to department)
+    MRS->>DB: reports.status = APPROVED, signature / department submission recorded
+```
+
 ---
 
 ## 4. State Machine Diagrams
@@ -1133,7 +1427,7 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING_PASSWORD_CHANGE : provisioned by DH (or CR, planned)
+    [*] --> PENDING_PASSWORD_CHANGE : provisioned by DH (or CR for supervisors)
     PENDING_PASSWORD_CHANGE --> ACTIVE : change-password succeeds
     ACTIVE --> INACTIVE : deactivated by manager
     PENDING_PASSWORD_CHANGE --> INACTIVE : deactivated by manager
@@ -1156,10 +1450,10 @@ stateDiagram-v2
     [*] --> DRAFT : SAVE_DRAFT (DH or CR)
     [*] --> SUBMITTED : PUBLISH by CR
     [*] --> APPROVED : PUBLISH by DH
-    DRAFT --> SUBMITTED : status change
-    SUBMITTED --> APPROVED : DH approves
-    SUBMITTED --> REVISION_REQUESTED : DH requests revision
-    REVISION_REQUESTED --> SUBMITTED : resubmitted
+    DRAFT --> SUBMITTED : CR submits (me/capacities/id/submit)
+    SUBMITTED --> APPROVED : DH review decision APPROVED
+    SUBMITTED --> REVISION_REQUESTED : DH review decision REVISION_REQUESTED
+    REVISION_REQUESTED --> SUBMITTED : CR edits and resubmits
     APPROVED --> CLOSED : DH closes
     note right of APPROVED
         Visible to students (FR-ST-05)
@@ -1167,7 +1461,7 @@ stateDiagram-v2
     end note
 ```
 
-*As built:* the status endpoint (DH only) accepts any of the five values with an optimistic-lock check; the transition rules above are the intended policy and are not yet enforced in code (SDD §17, item 8).
+*As built:* the CR path in the `companies` module enforces these transitions. A CR may edit only in `DRAFT` or `REVISION_REQUESTED`, submit only from `DRAFT` and resubmit only from `REVISION_REQUESTED`; `PATCH /companies/capacities/:id/review` (DH) accepts only a `SUBMITTED` capacity and decides `APPROVED` or `REVISION_REQUESTED`. The older DH status endpoint `PATCH /companies/:companyId/opportunities/:id/status` still accepts any of the five values with an optimistic-lock check (SDD §17, item 6).
 
 ### 4.3 Workplace Task (`SupervisorTaskStatus`) — State pattern (`TASK_STATE_POLICY`)
 
@@ -1270,6 +1564,66 @@ stateDiagram-v2
     end note
 ```
 
+### 4.9 Student Report (`ReportStatus`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> SUBMITTED : student submits WEEKLY or FINAL (version 1)
+    SUBMITTED --> SUBMITTED : student edits before edit deadline (current version updated)
+    SUBMITTED --> REVISION_REQUESTED : mentor requests revision
+    REVISION_REQUESTED --> SUBMITTED : student resubmits (new version)
+    SUBMITTED --> APPROVED : mentor approves (or signs a final report)
+    APPROVED --> SUBMITTED : mentor reopens (not after submission to department)
+    APPROVED --> [*] : mentor submits to department
+    note right of SUBMITTED
+        Direct edit allowed only while SUBMITTED and
+        before the end of the report week
+        (or the placement end date for FINAL)
+    end note
+    note right of APPROVED
+        Locked for the student (edit and resubmit refused)
+    end note
+```
+
+### 4.10 Appeal (`AppealStatus`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN : student files appeal (optional evidence)
+    OPEN --> OPEN : student edits
+    OPEN --> [*] : student deletes
+    OPEN --> UNDER_REVIEW : DH starts review
+    OPEN --> RESOLVED : DH resolves
+    OPEN --> DISMISSED : DH dismisses
+    UNDER_REVIEW --> RESOLVED : DH resolves
+    UNDER_REVIEW --> DISMISSED : DH dismisses
+    RESOLVED --> [*]
+    DISMISSED --> [*]
+    note right of UNDER_REVIEW
+        Student can no longer edit or delete,
+        notified of every status change
+    end note
+```
+
+### 4.11 Placement Run (`PlacementRunStatus` / `PlacementRunReviewStatus`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : DH creates run
+    PENDING --> RUNNING : match
+    FAILED --> RUNNING : match again
+    PENDING --> FAILED : status update
+    RUNNING --> FAILED : matching fails
+    RUNNING --> COMPLETED : provisional results stored (review PENDING)
+    COMPLETED --> COMPLETED : DH rejects (review REJECTED)
+    COMPLETED --> FINALIZED : DH approves (review APPROVED), placements created
+    FINALIZED --> COMPLETED : DH reverses finalization (placements terminated, slots restored)
+    PENDING --> [*] : delete
+    RUNNING --> [*] : delete
+    FAILED --> [*] : delete
+    COMPLETED --> [*] : delete
+```
+
 ---
 
 ## 5. Activity Diagrams
@@ -1282,32 +1636,36 @@ flowchart TB
         A1["Register company + Company Rep"]
         A3["Review opportunity"]
         A4{"Approve?"}
+        A5["Open application cycle"]
         A6["Assign mentor to student"]
-        A7["Assign placement (planned)"]
+        A7["Run placement matching,<br/>review & finalize<br/>(or manual placement)"]
         A12["Create defense rooms, panel,<br/>rubric, schedules"]
-        A15["Consolidate & publish grade (planned)"]
+        A15["Calculate & publish<br/>departmental grade"]
+        A16["Review appeal"]
     end
     subgraph CR["Company Representative"]
-        B1["Create opportunity (draft / publish)"]
-        B2["Provision supervisor &<br/>assign student (planned)"]
+        B1["Create capacity & criteria<br/>(draft / submit)"]
+        B2["Provision supervisor &<br/>assign student"]
     end
     subgraph ST["Student"]
         C1["Change first-login password"]
         C2["Browse approved opportunities & apply"]
         C3["Submit task work"]
-        C4["Submit reports (planned)"]
+        C4["Submit / edit / resubmit<br/>weekly & final reports"]
+        C5["View grade, file appeal<br/>if needed"]
     end
     subgraph SP["Supervisor"]
         D1["Create tasks / projects"]
         D2["Review & score submissions"]
         D3["Record daily attendance"]
         D4["Respond to visit"]
-        D5["Submit weighted final evaluation"]
+        D5["Submit weighted evaluation<br/>& final report"]
     end
     subgraph MN["Mentor"]
         E1["Schedule supervision visit"]
-        E2["Monitor progress, chat with supervisor"]
+        E2["Monitor progress, review reports,<br/>chat with supervisor"]
         E3["Complete visit with observations"]
+        E4["Submit mentor evaluation"]
     end
     subgraph DC["Defense Panel"]
         F1["Mark attendance"]
@@ -1316,19 +1674,22 @@ flowchart TB
 
     A1 --> B1 --> A3 --> A4
     A4 -- "revision" --> B1
-    A4 -- "approved" --> C2
-    C1 --> C2 --> A6 --> A7 --> B2 --> D1
+    A4 -- "approved" --> A5 --> C2
+    C1 --> C2 --> A7
+    A6 --> A7 --> B2 --> D1
+    A7 --> C4
     D1 --> C3 --> D2
     D2 -- "returned" --> C3
     D2 -- "reviewed" --> D3
     D3 --> E1 --> D4 --> E3
+    C4 --> E2
     E2 --> E3
     D3 --> D5
-    C4 -.-> D5
+    E2 --> E4
     D5 --> A12 --> F1 --> F2 --> A15
-
-    classDef planned fill:#f3f3f3,stroke:#999,stroke-dasharray: 5 5,color:#666
-    class A7,A15,B2,C4 planned
+    E4 --> A15
+    A15 --> C5
+    C5 -- "appeal" --> A16
 ```
 
 ### 5.2 Supervisor Task Review Activity
@@ -1373,11 +1734,33 @@ flowchart TD
     SUM --> E([Return computed evaluation])
 ```
 
+### 5.4 Departmental Grade Consolidation & Publication (`grading`)
+
+```mermaid
+flowchart TD
+    S([DH: calculate grade for placement]) --> P{"Placement found?"}
+    P -- no --> X0["404 NOT_FOUND"]
+    P -- yes --> PUB{"Grade already published?"}
+    PUB -- yes --> X1["409 CONFLICT: unpublish first"]
+    PUB -- no --> W["Load weights: academic-year config,<br/>else global, else 50 / 25 / 25"]
+    W --> IN["Load SUBMITTED supervisor evaluation,<br/>SUBMITTED mentor evaluation,<br/>finalized defense evaluations"]
+    IN --> M{"Any input missing?"}
+    M -- yes --> X2["422 VALIDATION_ERROR<br/>lists the missing inputs"]
+    M -- no --> C["supervisor = awarded / max x supervisorWeight<br/>mentor = awarded / max x mentorWeight<br/>defense = mean defense ratio x defenseWeight"]
+    C --> T["total = sum, letter grade from total"]
+    T --> U["Upsert departmental_grades (unpublished)"]
+    U --> D{"DH publishes?"}
+    D -- yes --> PB["isPublished = true, publishedAt, publishedBy,<br/>notification to student"]
+    PB --> V(["Student sees grade in /student/grades"])
+    D -- no --> E([Draft grade kept])
+    PB -.-> UN["DH may unpublish to recalculate"]
+```
+
 ---
 
 ## 6. Entity-Relationship Diagram
 
-Physical model from `server/prisma/schema.prisma` (26 tables). Only keys and the main columns are shown.
+Physical model from `server/prisma/schema.prisma` (54 tables). Only keys and the main columns are shown. The audit and history tables (`company_audit_logs`, `company_capacity_histories`, `company_capacity_criteria_histories`) and the capacity criteria detail tables (`company_capacity_skills`, `company_capacity_certifications`, `company_capacity_prerequisite_courses`) are shown as relationships only. `internship_application_cycle_settings` is a standalone single-row table.
 
 ```mermaid
 erDiagram
@@ -1408,6 +1791,38 @@ erDiagram
     defense_schedules ||--o{ defense_evaluations : "graded by"
     defense_evaluations ||--o{ defense_evaluation_scores : itemizes
     defense_rubric_criteria ||--o{ defense_evaluation_scores : "scored on"
+    users ||--o| company_rep_profiles : "has (COMPANY_REP)"
+    users ||--o| industry_supervisor_profiles : "has (SUPERVISOR)"
+    companies ||--o{ industry_supervisor_profiles : employs
+    companies ||--o{ company_audit_logs : audits
+    company_capacities ||--o| company_capacity_criteria : "selection criteria"
+    company_capacities ||--o{ company_capacity_skills : requires
+    company_capacities ||--o{ company_capacity_certifications : requires
+    company_capacities ||--o{ company_capacity_prerequisite_courses : requires
+    company_capacities ||--o{ company_capacity_histories : history
+    company_capacities ||--o{ company_capacity_criteria_histories : "criteria history"
+    users ||--o{ internship_applications : applies
+    company_capacities ||--o{ internship_applications : "applied to"
+    internship_applications |o--o| placements : "results in"
+    company_capacities |o--o{ placements : fills
+    users ||--o{ placement_runs : "creates / reviews / finalizes"
+    placements ||--o{ placement_histories : logs
+    placements ||--o| company_placement_notifications : "notifies CR"
+    placements ||--o{ student_supervisor_assignments : "supervisor assigned"
+    industry_supervisor_profiles |o--o{ student_supervisor_assignments : "assigned in"
+    student_supervisor_assignments ||--o{ supervisor_assignment_notifications : notifies
+    placements ||--o{ reports : "reported in"
+    reports ||--|{ report_versions : versions
+    reports ||--o{ report_comments : "commented in"
+    users ||--o{ report_files : uploads
+    placements ||--o{ tasks : "academic tasks"
+    placements ||--o| mentor_evaluations : "mentor evaluation"
+    placements ||--o| departmental_grades : "graded in"
+    users |o--o{ grading_weight_configs : updates
+    users ||--o{ appeals : files
+    appeal_evidence_files |o--o{ appeals : "evidence for"
+    users ||--o{ notifications : receives
+    users ||--o{ student_dismissed_notifications : dismisses
 
     users {
         string id PK
@@ -1518,6 +1933,85 @@ erDiagram
         float totalScore
         boolean isFinalized
     }
+    industry_supervisor_profiles {
+        string id PK
+        string userId FK,UK
+        string companyId FK
+        enum serviceStatus
+    }
+    internship_applications {
+        string id PK
+        string studentId FK
+        string capacityId FK
+        int priority
+        enum status
+    }
+    placement_runs {
+        string id PK
+        string academicYear
+        enum status
+        enum reviewStatus
+        json provisionalResults
+        json finalizedResults
+    }
+    student_supervisor_assignments {
+        string id PK
+        string placementId FK
+        string supervisorId FK
+        string supervisorProfileId FK
+        enum status
+    }
+    reports {
+        string id PK
+        string placementId FK
+        string studentId FK
+        enum reportType
+        int weekNumber
+        enum status
+        int currentVersion
+    }
+    report_versions {
+        string id PK
+        string reportId FK
+        int versionNumber
+    }
+    appeals {
+        string id PK
+        string studentId FK
+        string evidenceFileId FK
+        enum category
+        enum status
+        string reviewedById FK
+    }
+    mentor_evaluations {
+        string id PK
+        string placementId FK,UK
+        string mentorId FK
+        float awardedScore
+        enum status
+    }
+    departmental_grades {
+        string id PK
+        string placementId FK,UK
+        float totalScore
+        string letterGrade
+        boolean isPublished
+    }
+    grading_weight_configs {
+        string id PK
+        string academicYear UK
+        float supervisorWeight
+        float mentorWeight
+        float defenseWeight
+    }
+    notifications {
+        string id PK
+        string recipientId FK
+        enum type
+        string entityType
+        string entityId
+        boolean isRead
+    }
 ```
 
-Composite unique keys: `attendances(placementId, date)`, `task_submissions(taskId, version)`, `supervisor_evaluations(placementId, supervisorId)`, `defense_evaluations(scheduleId, evaluatorId)`, `defense_evaluation_scores(evaluationId, criterionId)`, `defense_panel_members(roomId, userId)`, `conversations(participantOneId, participantTwoId, placementId)`, `supervisor_projects(supervisorId, title)`.
+Composite unique keys: `attendances(placementId, date)`, `task_submissions(taskId, version)`, `supervisor_evaluations(placementId, supervisorId)`, `defense_evaluations(scheduleId, evaluatorId)`, `defense_evaluation_scores(evaluationId, criterionId)`, `defense_panel_members(roomId, userId)`, `conversations(participantOneId, participantTwoId, placementId)`, `supervisor_projects(supervisorId, title)`, `internship_applications(studentId, capacityId)`, `report_versions(reportId, versionNumber)`, `company_capacity_skills(capacityId, skillName)`, `supervisor_assignment_notifications(assignmentId, supervisorId, eventType)`, `student_dismissed_notifications(recipientId, entityType, entityId)`.
