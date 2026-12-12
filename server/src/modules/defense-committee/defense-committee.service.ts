@@ -339,16 +339,25 @@ export async function submitDefenseEvaluation(
   await assertRoomAccess(userId, schedule.roomId);
 
   // Conflict-of-interest safeguard: mentor cannot score their own mentee
-  const mentorAssignment = await prisma.studentMentorAssignment.findFirst({
-    where: {
-      status: 'ACTIVE',
-      studentId: schedule.studentId,
-      mentorId: userId,
-    },
-    select: { id: true },
-  });
+  const [mentorAssignment, placementMentor] = await Promise.all([
+    prisma.studentMentorAssignment.findFirst({
+      where: {
+        status: 'ACTIVE',
+        studentId: schedule.studentId,
+        mentorId: userId,
+      },
+      select: { id: true },
+    }),
+    prisma.placement.findFirst({
+      where: {
+        studentId: schedule.studentId,
+        mentorId: userId,
+      },
+      select: { id: true },
+    }),
+  ]);
 
-  if (mentorAssignment) {
+  if (mentorAssignment || placementMentor) {
     throw new AppError(
       'Academic mentors cannot evaluate their own assigned mentees.',
       403,

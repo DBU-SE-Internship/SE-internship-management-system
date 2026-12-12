@@ -1,8 +1,12 @@
 import { AppError } from '../../../shared/utils/AppError';
 import { ABSENCE_WARNING_THRESHOLD } from '../shared/supervisor.constants';
 import type {
+  AbsenceAlertLevelDTO,
   AttendancePeriodSummaryDTO,
   AttendanceStatusDTO,
+  MonthlyMatrixDayDTO,
+  MonthlySheetDayCellDTO,
+  MonthlySheetWeekRowDTO,
   StoredAttendanceEntry,
 } from '../types/attendance.types';
 import type { PlacementStatus } from '../types/dashboard.types';
@@ -195,12 +199,25 @@ export const ATTENDANCE_POLICY = {
     return records.filter((r) => r.status === 'ABSENT').length;
   },
 
+  getAbsenceStatus(absentDays: number): AbsenceAlertLevelDTO {
+    if (absentDays > ABSENCE_WARNING_THRESHOLD) {
+      return 'FAIL';
+    }
+    if (absentDays === ABSENCE_WARNING_THRESHOLD) {
+      return 'WARNING';
+    }
+    return 'NORMAL';
+  },
+
   summarize(
     records: ReadonlyArray<Pick<StoredAttendanceEntry, 'date' | 'status'>>
   ) {
     const totals = computeTotals(records.map((r) => r.status));
+    const absenceStatus = this.getAbsenceStatus(totals.absentDays);
     const absenceThresholdReached =
       totals.absentDays >= ABSENCE_WARNING_THRESHOLD;
+    const absenceFailureReached =
+      totals.absentDays > ABSENCE_WARNING_THRESHOLD;
 
     return {
       totalDaysRecorded: totals.totalDays,
@@ -212,6 +229,8 @@ export const ATTENDANCE_POLICY = {
       attendanceRate: totals.attendanceRate,
       threshold: ABSENCE_WARNING_THRESHOLD,
       absenceThresholdReached,
+      absenceFailureReached,
+      absenceStatus,
       remainingBeforeThreshold: Math.max(
         0,
         ABSENCE_WARNING_THRESHOLD - totals.absentDays
@@ -219,5 +238,162 @@ export const ATTENDANCE_POLICY = {
       weeklySummaries: buildPeriodSummaries(records, 'weekly'),
       monthlySummaries: buildPeriodSummaries(records, 'monthly'),
     };
+  },
+
+  buildDbuMonthlyGrid(
+    month: string,
+    records: ReadonlyArray<
+      Pick<StoredAttendanceEntry, 'id' | 'date' | 'status' | 'remark'>
+    >
+  ): {
+    monthLabel: string;
+    totalAbsentInMonth: number;
+    totalPresentInMonth: number;
+    totalLateInMonth: number;
+    totalExcusedInMonth: number;
+    weeks: MonthlySheetWeekRowDTO[];
+  } {
+    const [year, monthNum] = month.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
+    const monthLabel = new Date(
+      Date.UTC(year, monthNum - 1, 1)
+    ).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+
+    const recordByDate = new Map(
+      records.filter((r) => r.date.startsWith(`${month}-`)).map((r) => [r.date, r])
+    );
+
+    const makeEmptyCell = (): MonthlySheetDayCellDTO => ({
+      date: null,
+      dayOfMonth: null,
+      status: null,
+      remark: null,
+      recordId: null,
+    });
+
+    const createEmptyWeek = (weekNumber: number): MonthlySheetWeekRowDTO => ({
+      weekNumber,
+      weekLabel: `Week ${weekNumber}`,
+      monday: makeEmptyCell(),
+      tuesday: makeEmptyCell(),
+      wednesday: makeEmptyCell(),
+      thursday: makeEmptyCell(),
+      friday: makeEmptyCell(),
+    });
+
+    const weeks: MonthlySheetWeekRowDTO[] = [];
+    let currentWeek = createEmptyWeek(1);
+    let currentHasDays = false;
+
+    const weekdayKeys: Record<
+      number,
+      'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday'
+    > = {
+      1: 'monday',
+      2: 'tuesday',
+      3: 'wednesday',
+      4: 'thursday',
+      5: 'friday',
+    };
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const utc = new Date(Date.UTC(year, monthNum - 1, day));
+      const dow = utc.getUTCDay();
+      if (dow === 0 || dow === 6) {
+        continue;
+      }
+
+      if (dow === 1 && currentHasDays) {
+        weeks.push(currentWeek);
+        currentWeek = createEmptyWeek(weeks.length + 1);
+      }
+
+      const isoDate = `${month}-${String(day).padStart(2, '0')}`;
+      const match = recordByDate.get(isoDate);
+      const cell: MonthlySheetDayCellDTO = {
+        date: isoDate,
+        dayOfMonth: day,
+        status: match?.status ?? null,
+        remark: match?.remark ?? null,
+        recordId: match?.id ?? null,
+      };
+
+      const key = weekdayKeys[dow];
+      currentWeek[key] = cell;
+      currentHasDays = true;
+    }
+
+    if (currentHasDays) {
+      weeks.push(currentWeek);
+    }
+
+    while (weeks.length < 4) {
+      weeks.push(createEmptyWeek(weeks.length + 1));
+    }
+
+    let totalAbsentInMonth = 0;
+    let totalPresentInMonth = 0;
+    let totalLateInMonth = 0;
+    let totalExcusedInMonth = 0;
+    for (const rec of recordByDate.values()) {
+      if (rec.status === 'ABSENT') totalAbsentInMonth += 1;
+      else if (rec.status === 'PRESENT') totalPresentInMonth += 1;
+      else if (rec.status === 'LATE') totalLateInMonth += 1;
+      else if (rec.status === 'EXCUSED') totalExcusedInMonth += 1;
+    }
+
+    return {
+      monthLabel,
+      totalAbsentInMonth,
+      totalPresentInMonth,
+      totalLateInMonth,
+      totalExcusedInMonth,
+      weeks,
+    };
+  },
+
+  buildMonthWeekdayColumns(month: string): {
+    monthLabel: string;
+    days: MonthlyMatrixDayDTO[];
+  } {
+    const [year, monthNum] = month.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
+    const monthLabel = new Date(
+      Date.UTC(year, monthNum - 1, 1)
+    ).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+
+    const dayLabels: Record<number, string> = {
+      1: 'Mon',
+      2: 'Tue',
+      3: 'Wed',
+      4: 'Thu',
+      5: 'Fri',
+    };
+
+    const mm = String(monthNum).padStart(2, '0');
+    const days: MonthlyMatrixDayDTO[] = [];
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const utc = new Date(Date.UTC(year, monthNum - 1, day));
+      const dow = utc.getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+
+      const dd = String(day).padStart(2, '0');
+      days.push({
+        date: `${month}-${dd}`,
+        dayLabel: dayLabels[dow] ?? '',
+        displayDate: `${dd}/${mm}/${year}`,
+      });
+    }
+
+    return { monthLabel, days };
   },
 };

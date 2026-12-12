@@ -25,9 +25,10 @@ export function AbsenceWarningsCard({ warnings }: AbsenceWarningsCardProps) {
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <div>
-            <CardTitle>Five-Day Absence Warnings</CardTitle>
+            <CardTitle>Absence Warnings &amp; Limit Flags</CardTitle>
             <CardDescription>
-              Students with 5 or more cumulative ABSENT days (flagged for Department Head review).
+              5 ABSENT days issues a final warning (must not exceed 5); more than
+              5 ABSENT days (&gt; 5) flags the student for a Department Head fail decision.
             </CardDescription>
           </div>
           <Badge variant={warnings.length > 0 ? 'destructive' : 'success'}>
@@ -64,8 +65,16 @@ export function AbsenceWarningsCard({ warnings }: AbsenceWarningsCardProps) {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <Badge variant="destructive">
-                    {item.totalAbsentDays} / {item.threshold} Absent Days
+                  <Badge
+                    variant={
+                      item.totalAbsentDays > item.threshold
+                        ? 'destructive'
+                        : 'warning'
+                    }
+                  >
+                    {item.totalAbsentDays > item.threshold
+                      ? `${item.totalAbsentDays} Absent (> 5 Dept. Head Fail Flag)`
+                      : `5 / ${item.threshold} Absent (Final Warning)`}
                   </Badge>
                 </div>
               </li>
@@ -76,7 +85,7 @@ export function AbsenceWarningsCard({ warnings }: AbsenceWarningsCardProps) {
 
       <CardFooter className="justify-between gap-2 border-t border-border pt-4">
         <span className="text-xs text-muted-foreground">
-          Only strict ABSENT records count toward the 5-day limit.
+          Only strict ABSENT records count: 5 = warning only; &gt; 5 = fail decision by Department Head.
         </span>
         <Link
           href="/supervisor/attendance"

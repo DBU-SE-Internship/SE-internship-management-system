@@ -3,6 +3,7 @@ import { prisma } from '../../../config/prisma';
 import { ROLES } from '../../../shared/constants/roles';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import { AppError } from '../../../shared/utils/AppError';
+import { getDepartmentHeadCriteriaSummariesByCapacityIds } from '../../companies';
 import type {
   CapacityCreationAction,
   CompanyCapacityDTO,
@@ -123,9 +124,17 @@ export async function listCompanyCapacities(
     prisma.companyCapacity.count({ where }),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalItems / query.limit));
+  const criteriaMap = await getDepartmentHeadCriteriaSummariesByCapacityIds(
+    records.map((record) => record.id)
+  );
 
   return {
-    items: records.map(mapCapacity),
+    items: records.map((record) => ({
+      ...mapCapacity(record),
+      ...(criteriaMap.has(record.id)
+        ? { selectionCriteria: criteriaMap.get(record.id) }
+        : {}),
+    })),
     pagination: {
       page: query.page,
       limit: query.limit,
@@ -147,7 +156,15 @@ export async function getCompanyCapacity(
   if (!capacity) {
     throw new AppError('Internship opportunity not found for this company.', 404, 'NOT_FOUND');
   }
-  return mapCapacity(capacity);
+  const criteriaMap = await getDepartmentHeadCriteriaSummariesByCapacityIds([
+    capacity.id,
+  ]);
+  return {
+    ...mapCapacity(capacity),
+    ...(criteriaMap.has(capacity.id)
+      ? { selectionCriteria: criteriaMap.get(capacity.id) }
+      : {}),
+  };
 }
 
 export async function createCompanyCapacity(

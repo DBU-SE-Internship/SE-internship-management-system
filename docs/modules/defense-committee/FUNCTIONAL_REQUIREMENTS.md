@@ -2,7 +2,7 @@
 
 > **Module Name:** Defense Committee (`defense-committee`) 
 > **Target System:** Software Engineering Internship Management System (SEIMS)  
-> **Document Status:** Baseline Draft  
+> **Document Status:** Aligned with Implementation
 
 ---
 
@@ -17,9 +17,9 @@ The **Defense Committee Module** provides defense evaluators and panel members w
 - Ensure verifiable, tamper-evident scoring records that feed directly into the department's final grade consolidation.
 
 ### 1.2 Module Stakeholders & Interactions
-- **Defense Committee Member (Primary User):** Views schedules/rooms, reviews student artifacts, and submits score sheets.
-- **Department Head:** Creates defense rooms, schedules defense sessions, assigns committee panels, and reviews consolidated defense scores.
-- **Student:** Uploads final internship reports and project artifacts, and views scheduled defense time slots and venues.
+- **Defense Committee Evaluator (Primary User):** Either a dedicated external `DEFENSE_COMMITTEE` user or an existing `MENTOR` assigned to a `DefenseRoom` panel (`DefensePanelMember`). Views assigned rooms/schedules, reviews candidate deliverables context, marks attendance, and submits rubric score sheets.
+- **Department Head:** Provisions external `DEFENSE_COMMITTEE` accounts (with optional `accessExpiresAt` lifecycle), creates defense rooms, assigns committee panels (mentors + external evaluators), configures evaluation rubrics, schedules candidate slots, and reviews/unlocks consolidated defense scores.
+- **Student:** Appears as a scheduled defense candidate associated with their internship placement, hosting company, and assigned academic mentor.
 
 ---
 
@@ -67,16 +67,15 @@ The **Defense Committee Module** provides defense evaluators and panel members w
 
 - **User Story:** As a Defense Committee member, I want to inspect a student's final report, slides, and project repository before and during the defense so that I can rigorously assess their work.
 - **Detailed Description:**
-  - The system must provide direct, secure access to the candidate's submitted final materials:
-    - **Final Internship Report:** In-browser PDF preview and download capability.
-    - **Defense Presentation Slides:** Downloadable `.pdf` or `.pptx` deck.
-    - **Project Artifacts / Source Code Link:** External repository URL (e.g. GitHub/GitLab) or hosted live demo link.
-    - **Supervisor & Mentor Summary:** Contextual view showing that the academic mentor and company supervisor approved the report for defense.
-- **Pre-conditions:** Candidate student has submitted final documents before the defense deadline.
-- **Error Handling:** If documents are missing or late, the system flags the student profile with `Deliverables Incomplete`.
+  - The system provides a contextual summary of the candidate's internship placement and submitted supervisor final report:
+    - **Placement Context:** Hosting company name, assigned academic mentor name, and industry supervisor name.
+    - **Supervisor Final Report:** Submission status (`SUBMITTED` vs `Deliverables Incomplete`), submission timestamp, and completion summary/recommendation.
+    - **Supervisor Evaluations:** Count of submitted workplace evaluations.
+- **Pre-conditions:** The candidate is scheduled in a defense room assigned to the evaluator.
+- **Error Handling:** If the supervisor final report has not been submitted (`status !== 'SUBMITTED'`), the UI displays a `Deliverables Incomplete` badge.
 - **Acceptance Criteria (QA):**
-  - [ ] Document viewer opens PDF reports without downloading locally if preferred.
-  - [ ] External links validate standard URL protocols (`http://` or `https://`).
+  - [x] Evaluators can inspect placement context and supervisor final report status before scoring.
+  - [x] Missing final report status is clearly flagged with `Deliverables Incomplete`.
 
 ---
 
@@ -85,11 +84,11 @@ The **Defense Committee Module** provides defense evaluators and panel members w
 
 - **User Story:** As a Defense Committee member, I want to record the candidate's attendance at the start of the session so that the department knows whether the defense took place.
 - **Detailed Description:**
-  - The committee panel must be able to mark candidate session status:
-    - `Present`: Candidate attended and defense commenced.
-    - `Absent`: Candidate failed to appear for the defense.
-    - `Rescheduled`: Defense postponed due to extenuating circumstances.
-- **Post-conditions:** Status change updates the Department Head dashboard in real time.
+  - Evaluators assigned to the room can update the candidate's session status:
+    - `PRESENT`: Transitions schedule status to `IN_PROGRESS` (or preserves `EVALUATED` if already finalized) and unlocks rubric scoring.
+    - `ABSENT`: Transitions schedule status to `ABSENT`.
+    - `RESCHEDULED`: Transitions schedule status to `RESCHEDULED`.
+- **Post-conditions:** Status change is persisted and reflected on both Defense Committee and Department Head schedule views.
 
 ---
 
@@ -133,51 +132,50 @@ The Defense Committee module operates on the following core conceptual models:
 
 ```text
 ┌──────────────────────┐          ┌──────────────────────┐
-│     DefenseRoom      │1        *│    DefenseSchedule   │
+│     DefenseRoom      │1        *│  DefensePanelMember  │
 │──────────────────────│──────────│──────────────────────│
 │ id                   │          │ id                   │
-│ roomNumber / name    │          │ roomId               │
-│ buildingLocation     │          │ studentId            │
-│ date                 │          │ scheduledStartTime   │
-│ sessionWindow        │          │ scheduledEndTime     │
-└──────────────────────┘          │ status (SCHEDULED..) │
-                                  └──────────┬───────────┘
+│ name                 │          │ roomId               │
+│ buildingLocation     │          │ userId               │
+│ date                 │          │ panelRole            │
+│ sessionWindow        │          │ accessExpiresAt?     │
+└──────────┬───────────┘          └──────────────────────┘
+           │ 1
+           │ *
+┌──────────┴───────────┐          ┌──────────────────────┐
+│   DefenseSchedule    │1        *│  DefenseEvaluation   │
+│──────────────────────│──────────│──────────────────────│
+│ id                   │──────────│ id                   │
+│ roomId               │          │ scheduleId           │
+│ studentId            │          │ evaluatorId          │
+│ projectTitle         │          │ totalScore (Float)   │
+│ scheduledStartTime   │          │ remarks              │
+│ scheduledEndTime     │          │ isFinalized (Boolean)│
+│ status (Enum)        │          │ submittedAt?         │
+└──────────────────────┘          └──────────┬───────────┘
                                              │ 1
-                                             │
                                              │ *
-                                  ┌──────────┴───────────┐
-                                  │   DefenseEvaluation  │
-                                  │──────────────────────│
-                                  │ id                   │
-                                  │ scheduleId           │
-                                  │ evaluatorId (Faculty)│
-                                  │ totalScore (Numeric) │
-                                  │ remarks              │
-                                  │ isFinalized (Boolean)│
-                                  │ submittedAt          │
-                                  └──────────┬───────────┘
-                                             │ 1
-                                             │
-                                             │ *
-                                  ┌──────────┴───────────┐
-                                  │    CriterionScore    │
-                                  │──────────────────────│
-                                  │ id                   │
-                                  │ evaluationId         │
-                                  │ criterionName        │
-                                  │ scoreAwarded(Numeric)│
-                                  │ maxScore (Numeric)   │
-                                  └──────────────────────┘
+┌──────────────────────┐          ┌──────────┴───────────┐
+│DefenseRubricCriterion│1        *│DefenseEvaluationScore│
+│──────────────────────│──────────│──────────────────────│
+│ id                   │──────────│ id                   │
+│ name                 │          │ evaluationId         │
+│ description          │          │ criterionId          │
+│ maxScore (Float)     │          │ score (Float)        │
+│ displayOrder / active│          └──────────────────────┘
+└──────────────────────┘
 ```
 
 ---
 
 ## 4. Business Rules & Constraints
 
-1. **Role Access Restriction:** Only authenticated faculty members designated as `DEFENSE_COMMITTEE` or `DEPARTMENT_HEAD` can access evaluation scoring forms.
-2. **Numerical Scoring Standard:** Committee members award numerical scores based on the department rubric. The system calculates and aggregates the numerical scores submitted by committee members for departmental grade compilation.
-3. **Score Immutability:** Once a committee member clicks "Final Submission", the score cannot be edited via the UI. Any modification requires an audit trail authorized by the Department Head.
-4. **Prerequisite Check:** A student cannot be evaluated unless their final report has been approved by their academic mentor.
+1. **Hybrid Role & Panel Access Restriction:** Only authenticated `INSIDER` faculty holding either `DEFENSE_COMMITTEE` or `MENTOR` with an active, non-expired `DefensePanelMember` assignment for the candidate's room can view deliverables, mark attendance, or submit evaluations. `DEPARTMENT_HEAD` manages rooms, panels, rubrics, schedules, and score unlocking.
+2. **Mentor–Mentee Conflict-of-Interest Rule:** An academic mentor cannot be assigned to a defense room panel containing their own assigned mentee (`409 CONFLICT`), and cannot submit an evaluation for their own mentee (`403 FORBIDDEN`).
+3. **Optional Access Lifecycle Expiration:** External `DEFENSE_COMMITTEE` accounts and `DefensePanelMember` assignments support an optional `accessExpiresAt` timestamp; expired accounts/assignments are automatically blocked (`403 FORBIDDEN`).
+4. **Numerical Scoring Standard:** Committee members award numerical scores within `[0, criterion.maxScore]` against active `DefenseRubricCriterion` items. The backend calculates `totalScore` from itemized scores and requires all active criteria to be scored before final submission.
+5. **Score Immutability:** Once a committee member submits with `isFinalized: true`, the evaluation becomes read-only and subsequent edits return `403 FORBIDDEN` unless unlocked by the `DEPARTMENT_HEAD`.
+6. **Attendance Prerequisite Check:** A candidate must be marked `PRESENT` (`IN_PROGRESS` or `EVALUATED` schedule status) before rubric scores can be saved or finalized. Missing supervisor final reports are surfaced as `Deliverables Incomplete`.
 
 ---
 

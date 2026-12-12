@@ -2,6 +2,7 @@ import type { PlacementStatus } from './dashboard.types';
 import type { StudentEvaluationStatus } from './students.types';
 
 export type AttendanceStatusDTO = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+export type AbsenceAlertLevelDTO = 'NORMAL' | 'WARNING' | 'FAIL';
 
 export interface AttendanceHistoryItemDTO {
   id: string;
@@ -47,6 +48,8 @@ export interface StudentAttendanceSummaryDTO {
   attendanceRate: number;
   threshold: number;
   absenceThresholdReached: boolean;
+  absenceFailureReached: boolean;
+  absenceStatus: AbsenceAlertLevelDTO;
   remainingBeforeThreshold: number;
   weeklySummaries: AttendancePeriodSummaryDTO[];
   monthlySummaries: AttendancePeriodSummaryDTO[];
@@ -66,6 +69,8 @@ interface DailyAttendanceSheetRowDTO {
   lockReason: string | null;
   absentDaysTotal: number;
   absenceThresholdReached: boolean;
+  absenceFailureReached: boolean;
+  absenceStatus: AbsenceAlertLevelDTO;
 }
 
 export interface DailyAttendanceSheetDTO {
@@ -85,6 +90,8 @@ export interface AttendanceWarningEventPayload {
   status: AttendanceStatusDTO;
   totalAbsentDays: number;
   threshold: number;
+  absenceFailureReached: boolean;
+  absenceStatus: AbsenceAlertLevelDTO;
   crossedThresholdNow: boolean;
   occurredAt: string;
 }
@@ -221,4 +228,72 @@ export interface ListAttendanceQueryInput {
   from?: string;
   to?: string;
   order: 'asc' | 'desc';
+}
+
+export interface MonthlySheetDayCellDTO {
+  date: string | null;
+  dayOfMonth: number | null;
+  status: AttendanceStatusDTO | null;
+  remark: string | null;
+  recordId: string | null;
+}
+
+export interface MonthlySheetWeekRowDTO {
+  weekNumber: number;
+  weekLabel: string;
+  monday: MonthlySheetDayCellDTO;
+  tuesday: MonthlySheetDayCellDTO;
+  wednesday: MonthlySheetDayCellDTO;
+  thursday: MonthlySheetDayCellDTO;
+  friday: MonthlySheetDayCellDTO;
+}
+
+export interface DbuMonthlyAttendanceSheetDTO {
+  month: string;
+  monthLabel: string;
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  companyName: string;
+  supervisorName: string;
+  totalAbsentInMonth: number;
+  totalPresentInMonth: number;
+  totalLateInMonth: number;
+  totalExcusedInMonth: number;
+  totalAbsentOverall: number;
+  absenceThresholdReached: boolean;
+  absenceFailureReached: boolean;
+  absenceStatus: AbsenceAlertLevelDTO;
+  weeks: MonthlySheetWeekRowDTO[];
+}
+
+export interface MonthlyMatrixDayDTO {
+  date: string;
+  dayLabel: string;
+  displayDate: string;
+}
+
+export interface MonthlyMatrixCellDTO {
+  attendanceId: string;
+  status: AttendanceStatusDTO;
+  remark: string | null;
+  isEditable: boolean;
+  lockReason: string | null;
+}
+
+export interface MonthlyMatrixStudentRowDTO {
+  studentId: string;
+  studentName: string;
+  studentIdentifier: string;
+  placementId: string;
+  isEditable: boolean;
+  lockReason: string | null;
+  cells: Record<string, MonthlyMatrixCellDTO>;
+}
+
+export interface MonthlyAttendanceMatrixDTO {
+  month: string;
+  monthLabel: string;
+  days: MonthlyMatrixDayDTO[];
+  rows: MonthlyMatrixStudentRowDTO[];
 }

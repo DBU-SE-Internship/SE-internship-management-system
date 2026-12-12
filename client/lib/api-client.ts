@@ -43,3 +43,37 @@ export async function apiClient<
 
   return data as TResponse;
 }
+
+/**
+ * Binary fetch helper sharing the centralized API base URL and session credentials
+ * for authorized document previews and downloads (e.g., official PDF letters).
+ */
+export async function apiFetchBlob(
+  endpoint: string
+): Promise<{ blob: Blob; fileName: string | null }> {
+  const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    let message = `Request failed with status ${response.status}`;
+    try {
+      const errorPayload = (await response.json()) as ApiErrorResponse;
+      if (errorPayload.error?.message) {
+        message = errorPayload.error.message;
+      }
+    } catch {
+      // Non-JSON error response; retain HTTP status message.
+    }
+    throw new Error(message);
+  }
+
+  const header = response.headers.get('content-disposition') ?? '';
+  const fileMatch = /filename="([^"]+)"/i.exec(header);
+  return {
+    blob: await response.blob(),
+    fileName: fileMatch ? fileMatch[1] : null,
+  };
+}

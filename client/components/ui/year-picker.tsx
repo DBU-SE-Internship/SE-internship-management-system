@@ -3,13 +3,15 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-export interface BatchYearPickerProps {
+export interface YearPickerProps {
   label?: string;
   value: string;
   onChange: (year: string) => void;
   minYear?: number;
   maxYear?: number;
   required?: boolean;
+  clearable?: boolean;
+  emptyLabel?: string;
   error?: string;
   hint?: string;
   className?: string;
@@ -17,17 +19,19 @@ export interface BatchYearPickerProps {
 
 const DEFAULT_CURRENT_YEAR = new Date().getFullYear();
 
-export function BatchYearPicker({
+export function YearPicker({
   label = 'Batch',
   value,
   onChange,
   minYear = DEFAULT_CURRENT_YEAR - 15,
   maxYear = DEFAULT_CURRENT_YEAR + 5,
   required = false,
+  clearable = false,
+  emptyLabel = 'Select year',
   error,
   hint,
   className,
-}: BatchYearPickerProps) {
+}: YearPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const pickerId = useId();
@@ -116,7 +120,9 @@ export function BatchYearPicker({
           error && 'border-destructive focus:ring-destructive'
         )}
       >
-        <span className="font-medium tabular-nums">{focusedYear}</span>
+        <span className={cn('font-medium tabular-nums', !value && 'text-muted-foreground')}>
+          {value || emptyLabel}
+        </span>
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
@@ -137,7 +143,7 @@ export function BatchYearPicker({
       {isOpen && (
         <div
           role="listbox"
-          aria-label="Select batch year"
+          aria-label="Select year"
           onWheel={handleWheel}
           className="absolute left-0 top-full z-50 mt-1.5 w-full rounded-lg border border-border bg-card p-2 shadow-lg"
         >
@@ -158,6 +164,23 @@ export function BatchYearPicker({
           </button>
 
           <div className="my-1 flex flex-col gap-1 select-none">
+            {clearable && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={!value}
+                onClick={() => {
+                  onChange('');
+                  setIsOpen(false);
+                }}
+                className={cn(
+                  'w-full rounded-md py-1.5 text-center text-sm transition-colors hover:bg-muted/50',
+                  !value ? 'font-semibold text-primary' : 'text-muted-foreground'
+                )}
+              >
+                {emptyLabel}
+              </button>
+            )}
             {pastYear !== null ? (
               <button
                 type="button"
@@ -175,7 +198,7 @@ export function BatchYearPicker({
             <button
               type="button"
               role="option"
-              aria-selected={true}
+              aria-selected={value === String(focusedYear)}
               onClick={() => setIsOpen(false)}
               className="w-full rounded-md border border-primary/25 bg-primary/10 py-2 text-center text-base font-semibold tabular-nums text-primary opacity-100 shadow-xs transition-all"
             >

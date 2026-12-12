@@ -9,6 +9,7 @@ import {
   type UserStatus,
 } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
+import { markCompanyRepActivatedIfApplicable } from '../companies';
 import {
   ROLE_DASHBOARD_PATHS,
   type ChangePasswordResult,
@@ -138,6 +139,8 @@ export async function changeUserPassword(
     where: { id: userId },
     data: { status: USER_STATUSES.ACTIVE },
   });
+
+  await markCompanyRepActivatedIfApplicable(userId);
 
   return {
     redirectTo: ROLE_DASHBOARD_PATHS[role],

@@ -31,7 +31,6 @@ interface CreateTaskPersistenceData {
   projectName: string | null;
   title: string;
   instructions: string;
-  maxScore: number;
   dueDate: string | null;
   attachmentName: string | null;
   attachmentUrl: string | null;
@@ -336,7 +335,7 @@ class PrismaSupervisorTaskRepository implements ISupervisorTaskRepository {
         projectName: data.projectName,
         title: data.title,
         instructions: data.instructions,
-        maxScore: data.maxScore,
+        maxScore: 0,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
         attachmentName: data.attachmentName,
         attachmentUrl: data.attachmentUrl,

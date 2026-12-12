@@ -11,12 +11,23 @@ import type {
   SupervisorTaskStatus,
 } from '../types/supervisor.types';
 
-export function useSupervisorTasks(initialStudentId = '') {
+export interface UseSupervisorTasksOptions {
+  hasSubmissions?: boolean;
+  initialStatus?: SupervisorTaskStatus | '';
+}
+
+export function useSupervisorTasks(
+  initialStudentId = '',
+  options: UseSupervisorTasksOptions = {}
+) {
+  const { hasSubmissions, initialStatus = '' } = options;
   const [tasks, setTasks] = useState<SupervisorTaskListItem[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [search, setSearch] = useState('');
   const [studentFilter, setStudentFilter] = useState(initialStudentId);
-  const [statusFilter, setStatusFilter] = useState<SupervisorTaskStatus | ''>('');
+  const [statusFilter, setStatusFilter] = useState<SupervisorTaskStatus | ''>(
+    initialStatus
+  );
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +42,7 @@ export function useSupervisorTasks(initialStudentId = '') {
         search,
         studentId: studentFilter || undefined,
         status: statusFilter,
+        ...(hasSubmissions !== undefined ? { hasSubmissions } : {}),
         sortBy: 'updatedAt',
         order: 'desc',
       });
@@ -43,7 +55,7 @@ export function useSupervisorTasks(initialStudentId = '') {
     } finally {
       setIsLoading(false);
     }
-  }, [page, search, studentFilter, statusFilter]);
+  }, [page, search, studentFilter, statusFilter, hasSubmissions]);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +66,7 @@ export function useSupervisorTasks(initialStudentId = '') {
       search,
       studentId: studentFilter || undefined,
       status: statusFilter,
+      ...(hasSubmissions !== undefined ? { hasSubmissions } : {}),
       sortBy: 'updatedAt',
       order: 'desc',
     })
@@ -80,7 +93,7 @@ export function useSupervisorTasks(initialStudentId = '') {
     return () => {
       active = false;
     };
-  }, [page, search, studentFilter, statusFilter]);
+  }, [page, search, studentFilter, statusFilter, hasSubmissions]);
 
   const handleSetPage = useCallback((nextPage: number) => {
     setPage(nextPage);

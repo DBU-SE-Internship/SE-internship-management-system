@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { AppError } from '../../../shared/utils/AppError';
+import { getDepartmentHeadCriteriaSummariesByCapacityIds } from '../../companies';
 import type {
   CompanyDetailsDTO,
   CompanyListItemDTO,
@@ -105,6 +106,10 @@ export async function getManagedCompany(companyId: string): Promise<CompanyDetai
     throw new AppError('Company not found.', 404, 'NOT_FOUND');
   }
 
+  const criteriaMap = await getDepartmentHeadCriteriaSummariesByCapacityIds(
+    company.capacities.map((capacity) => capacity.id)
+  );
+
   return {
     ...mapCompanySummary(company),
     opportunities: company.capacities.map((capacity) => ({
@@ -127,6 +132,9 @@ export async function getManagedCompany(companyId: string): Promise<CompanyDetai
       duration: capacity.duration,
       location: capacity.location,
       status: capacity.status,
+      ...(criteriaMap.has(capacity.id)
+        ? { selectionCriteria: criteriaMap.get(capacity.id) }
+        : {}),
       createdAt: capacity.createdAt.toISOString(),
       updatedAt: capacity.updatedAt.toISOString(),
     })),

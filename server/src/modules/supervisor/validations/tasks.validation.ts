@@ -114,6 +114,12 @@ export const listTasksQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).default(10),
     studentId: z.string().trim().min(1).optional(),
     status: taskStatusEnum.optional(),
+    hasSubmissions: z
+      .preprocess((val) => {
+        if (val === 'true' || val === true) return true;
+        if (val === 'false' || val === false) return false;
+        return undefined;
+      }, z.boolean().optional()),
     search: z.string().trim().max(100).optional(),
     sortBy: taskSortByEnum.default('updatedAt'),
     order: orderEnum.default('desc'),
@@ -148,10 +154,6 @@ export const createTaskSchema = z
       .trim()
       .min(5, 'Instructions must be at least 5 characters')
       .max(3000, 'Instructions must be at most 3000 characters'),
-    maxScore: z.coerce
-      .number()
-      .gt(0, 'Maximum score must be greater than 0')
-      .max(100, 'Maximum score cannot exceed 100'),
     dueDate: z
       .string()
       .trim()
@@ -187,11 +189,6 @@ export const updateTaskSchema = z
       .trim()
       .min(5, 'Instructions must be at least 5 characters')
       .max(3000, 'Instructions must be at most 3000 characters')
-      .optional(),
-    maxScore: z.coerce
-      .number()
-      .gt(0, 'Maximum score must be greater than 0')
-      .max(100, 'Maximum score cannot exceed 100')
       .optional(),
     dueDate: z
       .string()
@@ -230,33 +227,6 @@ export const reviewTaskSchema = z
       .trim()
       .min(3, 'Review feedback must be at least 3 characters')
       .max(2000, 'Review feedback must be at most 2000 characters'),
-    awardedScore: z.coerce
-      .number()
-      .min(0, 'Awarded score cannot be negative')
-      .optional(),
-  })
-  .strict()
-  .superRefine((data, ctx) => {
-    if (data.decision === 'REVIEWED' && data.awardedScore === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['awardedScore'],
-        message: 'Awarded score is required when approving a submission.',
-      });
-    }
-  });
-
-export const updateTaskScoreSchema = z
-  .object({
-    awardedScore: z.coerce
-      .number()
-      .min(0, 'Awarded score cannot be negative'),
-    feedback: z
-      .string()
-      .trim()
-      .min(3, 'Feedback must be at least 3 characters')
-      .max(2000, 'Feedback must be at most 2000 characters')
-      .optional(),
   })
   .strict();
 

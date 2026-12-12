@@ -26,7 +26,6 @@ import {
   getSupervisorErrorMessage,
   reviewSupervisorTask,
   updateSupervisorTask,
-  updateSupervisorTaskScore,
 } from '../api/supervisor.api';
 import { useSupervisorTaskDetails } from '../hooks/useSupervisorTaskDetails';
 import type {
@@ -41,6 +40,9 @@ import { TaskForm } from './TaskForm';
 interface TaskDetailReviewViewProps {
   task: SupervisorTaskDetail;
   projects?: SupervisorProject[];
+  mode?: 'task' | 'submission';
+  backHref?: string;
+  backLabel?: string;
   onTaskUpdated: (updated: SupervisorTaskDetail) => void;
 }
 
@@ -68,6 +70,9 @@ function formatFileSize(bytes: number | null): string {
 export function TaskDetailReviewView({
   task,
   projects = [],
+  mode = 'task',
+  backHref = '/supervisor/tasks',
+  backLabel = 'Back to Tasks',
   onTaskUpdated,
 }: TaskDetailReviewViewProps) {
   const router = useRouter();
@@ -76,35 +81,15 @@ export function TaskDetailReviewView({
   const [showCancelBox, setShowCancelBox] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
 
-  // Review state (#122, #123, #124)
+  // Review state (#122, #123)
   const [decision, setDecision] = useState<'REVIEWED' | 'RETURNED'>('REVIEWED');
   const [reviewFeedback, setReviewFeedback] = useState('');
-  const [reviewScore, setReviewScore] = useState(
-    task.awardedScore !== null ? String(task.awardedScore) : String(task.maxScore)
-  );
-
-  // Score edit state (#124)
-  const [editScore, setEditScore] = useState(
-    task.awardedScore !== null ? String(task.awardedScore) : ''
-  );
-  const [editScoreFeedback, setEditScoreFeedback] = useState(
-    task.activeEvaluation?.feedback ?? ''
-  );
 
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   function applyUpdatedTask(updated: SupervisorTaskDetail) {
-    setReviewScore(
-      updated.awardedScore !== null
-        ? String(updated.awardedScore)
-        : String(updated.maxScore)
-    );
-    setEditScore(
-      updated.awardedScore !== null ? String(updated.awardedScore) : ''
-    );
-    setEditScoreFeedback(updated.activeEvaluation?.feedback ?? '');
     onTaskUpdated(updated);
   }
 
@@ -133,7 +118,7 @@ export function TaskDetailReviewView({
     setActionBusy(true);
     try {
       await deleteSupervisorTask(task.id);
-      router.replace('/supervisor/tasks');
+      router.replace(backHref);
     } catch (err) {
       setActionError(getSupervisorErrorMessage(err, 'Failed to delete task.'));
       setActionBusy(false);
@@ -150,9 +135,7 @@ export function TaskDetailReviewView({
       applyUpdatedTask(cancelled);
       setShowCancelBox(false);
       setCancelReason('');
-      setActionSuccess(
-        'Task cancelled and excluded from future evaluation scoring.'
-      );
+      setActionSuccess('Task cancelled successfully.');
     } catch (err) {
       setActionError(getSupervisorErrorMessage(err, 'Failed to cancel task.'));
     } finally {
@@ -170,61 +153,21 @@ export function TaskDetailReviewView({
       return;
     }
 
-    let awardedScore: number | undefined;
-    if (decision === 'REVIEWED') {
-      const parsed = Number(reviewScore);
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > task.maxScore) {
-        setActionError(
-          `Awarded score must be between 0 and ${task.maxScore}.`
-        );
-        return;
-      }
-      awardedScore = parsed;
-    }
-
     setActionBusy(true);
     try {
       const updated = await reviewSupervisorTask(task.id, {
         decision,
         feedback: trimmedFeedback,
-        ...(awardedScore !== undefined ? { awardedScore } : {}),
       });
       applyUpdatedTask(updated);
       setReviewFeedback('');
       setActionSuccess(
         decision === 'REVIEWED'
-          ? 'Submission approved and task score saved.'
+          ? 'Submission approved and review feedback saved.'
           : 'Submission returned to the student for revision.'
       );
     } catch (err) {
       setActionError(getSupervisorErrorMessage(err, 'Failed to submit review.'));
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleScoreEditSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    clearFeedbackBanners();
-
-    const parsed = Number(editScore);
-    if (!Number.isFinite(parsed) || parsed < 0 || parsed > task.maxScore) {
-      setActionError(`Score must be between 0 and ${task.maxScore}.`);
-      return;
-    }
-
-    setActionBusy(true);
-    try {
-      const updated = await updateSupervisorTaskScore(task.id, {
-        awardedScore: parsed,
-        ...(editScoreFeedback.trim().length >= 3
-          ? { feedback: editScoreFeedback.trim() }
-          : {}),
-      });
-      applyUpdatedTask(updated);
-      setActionSuccess('Task score updated successfully.');
-    } catch (err) {
-      setActionError(getSupervisorErrorMessage(err, 'Failed to update score.'));
     } finally {
       setActionBusy(false);
     }
@@ -260,14 +203,13 @@ export function TaskDetailReviewView({
               className="font-medium text-primary hover:underline"
             >
               {task.studentName} ({task.studentIdentifier})
-            </Link>{' '}
-            &bull; Max Score: {task.maxScore}
+            </Link>
             {task.dueDate ? ` • Due: ${formatDate(task.dueDate)}` : ''}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {task.canEdit && (
+          {mode === 'task' && task.canEdit && (
             <Button
               variant="outline"
               size="sm"
@@ -280,7 +222,7 @@ export function TaskDetailReviewView({
               {isEditingTask ? 'Close Editor' : 'Edit Task'}
             </Button>
           )}
-          {task.canHardDelete && (
+          {mode === 'task' && task.canHardDelete && (
             <Button
               variant="destructive"
               size="sm"
@@ -290,7 +232,7 @@ export function TaskDetailReviewView({
               Delete Mistaken Task
             </Button>
           )}
-          {!task.canHardDelete && task.canCancel && (
+          {mode === 'task' && !task.canHardDelete && task.canCancel && (
             <Button
               variant="outline"
               size="sm"
@@ -303,11 +245,19 @@ export function TaskDetailReviewView({
               Cancel Task
             </Button>
           )}
+          {mode === 'task' && task.submissionsCount > 0 && (
+            <Link
+              href={`/supervisor/submissions/${encodeURIComponent(task.id)}`}
+              className={buttonVariants({ variant: 'primary', size: 'sm' })}
+            >
+              Open in Submissions
+            </Link>
+          )}
           <Link
-            href="/supervisor/tasks"
+            href={backHref}
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
-            Back to Tasks
+            {backLabel}
           </Link>
         </div>
       </div>
@@ -326,8 +276,7 @@ export function TaskDetailReviewView({
       {task.status === 'CANCELLED' && (
         <Alert variant="warning" title="Task Cancelled">
           This task was cancelled
-          {task.cancelledAt ? ` on ${formatDate(task.cancelledAt)}` : ''} and is
-          excluded from score calculations.
+          {task.cancelledAt ? ` on ${formatDate(task.cancelledAt)}` : ''}.
           {task.cancelReason ? ` Reason: ${task.cancelReason}` : ''}
         </Alert>
       )}
@@ -338,8 +287,8 @@ export function TaskDetailReviewView({
           <CardHeader>
             <CardTitle>Cancel Task</CardTitle>
             <CardDescription>
-              Cancelled tasks keep submission history for audit but are excluded
-              from evaluation scoring.
+              Cancelled tasks remain visible in history so you and the student
+              keep a clear audit trail.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -381,7 +330,6 @@ export function TaskDetailReviewView({
             projectName: task.projectName,
             title: task.title,
             instructions: task.instructions,
-            maxScore: task.maxScore,
             dueDate: task.dueDate,
             attachmentName: task.attachmentName,
             attachmentUrl: task.attachmentUrl,
@@ -395,192 +343,100 @@ export function TaskDetailReviewView({
         />
       )}
 
-      {/* Instructions & Current Active Evaluation (FR-3.8) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Task Instructions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-              {task.instructions}
-            </p>
-            {task.attachmentName && task.attachmentUrl && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-                <div>
-                  <span className="font-semibold text-foreground">
-                    Reference Document:{' '}
+      {/* Task Instructions */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Task Instructions</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+            {task.instructions}
+          </p>
+          {task.attachmentName && task.attachmentUrl && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+              <div>
+                <span className="font-semibold text-foreground">
+                  Reference Document:{' '}
+                </span>
+                <span className="text-foreground">{task.attachmentName}</span>
+                {task.attachmentSizeBytes ? (
+                  <span className="ml-1.5 text-muted-foreground">
+                    ({formatFileSize(task.attachmentSizeBytes)})
                   </span>
-                  <span className="text-foreground">{task.attachmentName}</span>
-                  {task.attachmentSizeBytes ? (
-                    <span className="ml-1.5 text-muted-foreground">
-                      ({formatFileSize(task.attachmentSizeBytes)})
-                    </span>
-                  ) : null}
-                </div>
-                <a
-                  href={getSupervisorAttachmentDownloadUrl(task.attachmentUrl)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                >
-                  Download Document
-                </a>
+                ) : null}
               </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Active Task Evaluation</CardTitle>
-            <CardDescription>
-              At most one active evaluation is kept per task to prevent
-              double-counting.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="rounded-lg bg-primary-light p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-primary">
-                Awarded Score
-              </p>
-              <p className="mt-1 text-2xl font-bold text-foreground">
-                {task.status === 'CANCELLED'
-                  ? 'Excluded'
-                  : task.activeEvaluation
-                    ? `${task.activeEvaluation.awardedScore} / ${task.maxScore}`
-                    : `Not scored yet (0 / ${task.maxScore})`}
-              </p>
+              <a
+                href={getSupervisorAttachmentDownloadUrl(task.attachmentUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Download Document
+              </a>
             </div>
+          )}
+        </CardContent>
+      </Card>
 
-            {task.activeEvaluation && (
-              <div className="text-xs text-muted-foreground space-y-1">
-                <p className="font-medium text-foreground">Evaluation Feedback</p>
-                <p>{task.activeEvaluation.feedback}</p>
-                <p>Updated {formatDate(task.activeEvaluation.updatedAt)}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      {/* Review Controls (FR-3.6) */}
+      {mode === 'submission' && task.canReview && (
+        <Card>
+          <form onSubmit={(e) => void handleReviewSubmit(e)}>
+            <CardHeader>
+              <CardTitle>Review Latest Submission</CardTitle>
+              <CardDescription>
+                Approve this submission or return it for student revision with
+                feedback.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Select
+                label="Review Decision"
+                value={decision}
+                options={[
+                  { value: 'REVIEWED', label: 'Approve Submission' },
+                  { value: 'RETURNED', label: 'Return for Revision' },
+                ]}
+                onChange={(e) =>
+                  setDecision(e.target.value as 'REVIEWED' | 'RETURNED')
+                }
+              />
 
-      {/* Review & Scoring Controls (FR-3.6, FR-3.7) */}
-      {(task.canReview || task.canEditScore) && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {task.canReview && (
-            <Card>
-              <form onSubmit={(e) => void handleReviewSubmit(e)}>
-                <CardHeader>
-                  <CardTitle>Review Latest Submission</CardTitle>
-                  <CardDescription>
-                    Approve & score this submission or return it for student
-                    revision with feedback.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Select
-                    label="Review Decision"
-                    value={decision}
-                    options={[
-                      { value: 'REVIEWED', label: 'Approve & Award Score' },
-                      { value: 'RETURNED', label: 'Return for Revision' },
-                    ]}
-                    onChange={(e) =>
-                      setDecision(e.target.value as 'REVIEWED' | 'RETURNED')
-                    }
-                  />
-
-                  {decision === 'REVIEWED' && (
-                    <Input
-                      label={`Awarded Score (0 – ${task.maxScore})`}
-                      type="number"
-                      min={0}
-                      max={task.maxScore}
-                      step="0.5"
-                      required
-                      value={reviewScore}
-                      onChange={(e) => setReviewScore(e.target.value)}
-                    />
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="review-feedback"
+                  className="text-sm font-medium text-foreground"
+                >
+                  Feedback Comment <span className="text-destructive">*</span>
+                </label>
+                <textarea
+                  id="review-feedback"
+                  rows={3}
+                  placeholder="Write constructive feedback for the student..."
+                  value={reviewFeedback}
+                  onChange={(e) => setReviewFeedback(e.target.value)}
+                  className={cn(
+                    'w-full rounded-md border border-border bg-background px-3 py-2',
+                    'text-sm text-foreground placeholder:text-muted-foreground',
+                    'focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent'
                   )}
+                />
+              </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="review-feedback"
-                      className="text-sm font-medium text-foreground"
-                    >
-                      Feedback Comment <span className="text-destructive">*</span>
-                    </label>
-                    <textarea
-                      id="review-feedback"
-                      rows={3}
-                      placeholder="Write constructive feedback for the student..."
-                      value={reviewFeedback}
-                      onChange={(e) => setReviewFeedback(e.target.value)}
-                      className={cn(
-                        'w-full rounded-md border border-border bg-background px-3 py-2',
-                        'text-sm text-foreground placeholder:text-muted-foreground',
-                        'focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent'
-                      )}
-                    />
-                  </div>
-
-                  <div className="flex justify-end">
-                    <Button
-                      type="submit"
-                      variant={decision === 'REVIEWED' ? 'primary' : 'secondary'}
-                      isLoading={actionBusy}
-                    >
-                      {decision === 'REVIEWED'
-                        ? 'Approve & Save Score'
-                        : 'Return for Revision'}
-                    </Button>
-                  </div>
-                </CardContent>
-              </form>
-            </Card>
-          )}
-
-          {task.canEditScore && (
-            <Card>
-              <form onSubmit={(e) => void handleScoreEditSubmit(e)}>
-                <CardHeader>
-                  <CardTitle>
-                    {task.taskType === 'PROJECT' && !task.activeEvaluation
-                      ? 'Grade Final Project'
-                      : 'Edit Task Score'}
-                  </CardTitle>
-                  <CardDescription>
-                    {task.taskType === 'PROJECT' && !task.activeEvaluation
-                      ? `Assign the student's project mark (0 – ${task.maxScore}) directly while the final Supervisor evaluation remains in DRAFT.`
-                      : `Adjust the awarded score (0 – ${task.maxScore}) while the final Supervisor evaluation remains in DRAFT.`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Input
-                    label={`${task.activeEvaluation ? 'New Awarded Score' : 'Awarded Score'} (0 – ${task.maxScore})`}
-                    type="number"
-                    min={0}
-                    max={task.maxScore}
-                    step="0.5"
-                    required
-                    value={editScore}
-                    onChange={(e) => setEditScore(e.target.value)}
-                  />
-                  <Input
-                    label="Score Note / Feedback (Optional)"
-                    value={editScoreFeedback}
-                    onChange={(e) => setEditScoreFeedback(e.target.value)}
-                  />
-                  <div className="flex justify-end">
-                    <Button type="submit" variant="outline" isLoading={actionBusy}>
-                      {task.activeEvaluation ? 'Update Score' : 'Save Project Score'}
-                    </Button>
-                  </div>
-                </CardContent>
-              </form>
-            </Card>
-          )}
-        </div>
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant={decision === 'REVIEWED' ? 'primary' : 'secondary'}
+                  isLoading={actionBusy}
+                >
+                  {decision === 'REVIEWED'
+                    ? 'Approve Submission'
+                    : 'Return for Revision'}
+                </Button>
+              </div>
+            </CardContent>
+          </form>
+        </Card>
       )}
 
       {/* Versioned Submission & Resubmission History (#121 / FR-3.5) */}
@@ -699,7 +555,17 @@ export function TaskDetailReviewView({
   );
 }
 
-export function SupervisorTaskDetailClient({ taskId }: { taskId: string }) {
+export function SupervisorTaskDetailClient({
+  taskId,
+  mode = 'task',
+  backHref = '/supervisor/tasks',
+  backLabel = 'Back to Tasks',
+}: {
+  taskId: string;
+  mode?: 'task' | 'submission';
+  backHref?: string;
+  backLabel?: string;
+}) {
   const { task, projects, setTask, isLoading, error, refresh } =
     useSupervisorTaskDetails(taskId);
 
@@ -727,10 +593,10 @@ export function SupervisorTaskDetailClient({ taskId }: { taskId: string }) {
                   Retry
                 </Button>
                 <Link
-                  href="/supervisor/tasks"
+                  href={backHref}
                   className={buttonVariants({ variant: 'outline', size: 'sm' })}
                 >
-                  Back to Tasks
+                  {backLabel}
                 </Link>
               </div>
             </div>
@@ -741,6 +607,9 @@ export function SupervisorTaskDetailClient({ taskId }: { taskId: string }) {
           <TaskDetailReviewView
             task={task}
             projects={projects}
+            mode={mode}
+            backHref={backHref}
+            backLabel={backLabel}
             onTaskUpdated={setTask}
           />
         )}

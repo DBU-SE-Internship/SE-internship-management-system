@@ -1,9 +1,7 @@
 import type { PaginationMeta } from '@/types/api.types';
+import type { UserStatus } from '@/types/auth.types';
 
-export type MentorAccountStatus =
-  | 'ACTIVE'
-  | 'INACTIVE'
-  | 'PENDING_PASSWORD_CHANGE';
+export type MentorAccountStatus = UserStatus;
 
 export type MentorAssignmentStatus =
   | 'ACTIVE'

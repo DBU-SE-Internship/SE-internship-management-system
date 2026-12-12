@@ -8,10 +8,12 @@ import type {
   DepartmentHeadStudent,
   DepartmentHeadStudentProfile,
   PaginatedResult,
+  StudentPlacementCapacityOption,
   StudentListFilters,
   StudentManagementOverview,
   StudentMentorAssignment,
 } from '../types/student-management.types';
+import type { UserStatus } from '@/types/auth.types';
 
 function buildQuery(
   filters: Record<string, string | number | undefined>
@@ -51,6 +53,50 @@ export async function fetchDepartmentHeadStudent(
     ApiResponse<DepartmentHeadStudentProfile>
   >(`/department-head/students/${encodeURIComponent(studentId)}`);
   return response.data;
+}
+
+export async function updateStudentAccountStatus(
+  studentId: string,
+  status: Extract<UserStatus, 'ACTIVE' | 'INACTIVE'>
+): Promise<void> {
+  await apiClient(
+    `/department-head/students/${encodeURIComponent(studentId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }
+  );
+}
+
+export async function fetchStudentPlacementOptions(
+  studentId: string
+): Promise<StudentPlacementCapacityOption[]> {
+  const response = await apiClient<StudentPlacementCapacityOption[]>(
+    `/department-head/students/${encodeURIComponent(studentId)}/placement-options`
+  );
+  return response.data;
+}
+
+export async function assignStudentPlacement(
+  studentId: string,
+  capacityId: string
+): Promise<void> {
+  await apiClient(
+    `/department-head/students/${encodeURIComponent(studentId)}/placement`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ capacityId }),
+    }
+  );
+}
+
+export async function unassignStudentPlacement(
+  studentId: string
+): Promise<void> {
+  await apiClient(
+    `/department-head/students/${encodeURIComponent(studentId)}/placement`,
+    { method: 'DELETE' }
+  );
 }
 
 export async function fetchAvailableMentors(filters: {

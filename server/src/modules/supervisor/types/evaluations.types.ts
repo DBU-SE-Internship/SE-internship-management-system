@@ -67,10 +67,81 @@ export interface SupervisorEvaluationListItemDTO {
   rawTasksAwardedScore: number;
   status: 'DRAFT' | 'SUBMITTED';
   submittedAt: string | null;
+  scoredMonthsCount: number;
+  submittedMonthsCount: number;
+}
+
+export type DbuRubricCategoryKey =
+  | 'GENERAL_PERFORMANCE'
+  | 'PERSONAL_SKILLS'
+  | 'PROFESSIONAL_SKILLS';
+
+export type DbuCriterionKey =
+  | 'ethicalBehavior'
+  | 'reliability'
+  | 'dedication'
+  | 'effectiveCommunication'
+  | 'teamCooperation'
+  | 'professionalTools'
+  | 'taskCompletion'
+  | 'problemSolving'
+  | 'professionalDevelopment'
+  | 'innovationAwareness'
+  | 'technicalSkills'
+  | 'organizationalSkills'
+  | 'timelyProjectDelivery'
+  | 'projectQuality';
+
+export interface DbuCriterionScoresDTO {
+  ethicalBehavior: number;
+  reliability: number;
+  dedication: number;
+  effectiveCommunication: number;
+  teamCooperation: number;
+  professionalTools: number;
+  taskCompletion: number;
+  problemSolving: number;
+  professionalDevelopment: number;
+  innovationAwareness: number;
+  technicalSkills: number;
+  organizationalSkills: number;
+  timelyProjectDelivery: number;
+  projectQuality: number;
+}
+
+export interface MonthlyEvaluationRecordDTO {
+  monthNumber: 1 | 2 | 3 | 4;
+  monthLabel: string;
+  status: 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
+  scores: DbuCriterionScoresDTO;
+  generalSubtotal: number;
+  personalSubtotal: number;
+  professionalSubtotal: number;
+  totalPercentage: number;
+  remark: string | null;
+  updatedAt: string | null;
+  submittedAt: string | null;
+}
+
+export interface DbuOverallSummaryDTO {
+  monthsStartedCount: number;
+  monthsSubmittedCount: number;
+  generalPerformanceAvg: number;
+  personalSkillsAvg: number;
+  professionalSkillsAvg: number;
+  overallPercentage: number;
+  suggestedScores: {
+    reliability: number;
+    taskCompletion: number;
+    timelyProjectDelivery: number;
+    projectQuality: number;
+  };
 }
 
 export interface SupervisorEvaluationDetailDTO {
   placementId: string;
+  companyName: string;
+  supervisorName: string;
   student: {
     id: string;
     name: string;
@@ -101,6 +172,8 @@ export interface SupervisorEvaluationDetailDTO {
   rawTasksMaxScore: number;
   rawTasksAwardedScore: number;
   totalPercentage: number;
+  monthlyEvaluations: MonthlyEvaluationRecordDTO[];
+  overallDbuSummary: DbuOverallSummaryDTO;
 }
 
 export interface StudentEvaluationViewDTO {
@@ -135,6 +208,12 @@ export interface SubmitEvaluationInput {
   finalProjectScore?: number | null;
   dailyContributionsScore?: number | null;
   attendanceScore?: number | null;
+}
+
+export interface MonthlyEvaluationActionInput {
+  monthLabel?: string;
+  remark?: string | null;
+  scores: DbuCriterionScoresDTO;
 }
 
 export interface ComputedWeightedEvaluation {

@@ -34,6 +34,10 @@ export const createStudentMentorAssignmentSchema = z.object({
   mentorId: z.string().trim().min(1, 'Mentor ID is required').max(64),
 });
 
+export const assignStudentPlacementSchema = z.object({
+  capacityId: z.string().trim().min(1, 'Internship capacity is required').max(64),
+});
+
 export const opportunityParamsSchema = companyIdParamSchema.extend({
   opportunityId: z.string().trim().min(1, 'Opportunity ID is required'),
 });
@@ -78,6 +82,10 @@ export const companyListQuerySchema = z.object({
 
 export const updateCompanyStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED']),
+});
+
+export const updateUserAccountStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE']),
 });
 
 export const updateCompanyProfileSchema = z.object({
@@ -220,6 +228,9 @@ export type CreateStudentMentorAssignmentInputDTO = z.infer<
 export type CompanyListQueryDTO = z.infer<typeof companyListQuerySchema>;
 export type UpdateMentorCapacityInputDTO = z.infer<typeof updateMentorCapacitySchema>;
 export type UpdateCompanyStatusDTO = z.infer<typeof updateCompanyStatusSchema>;
+export type UpdateUserAccountStatusDTO = z.infer<
+  typeof updateUserAccountStatusSchema
+>;
 export type UpdateCompanyProfileDTO = z.infer<typeof updateCompanyProfileSchema>;
 export type CreateCompanyCapacityDTO = z.infer<typeof createCompanyCapacitySchema>;
 export type UpdateCompanyCapacityDTO = z.infer<typeof updateCompanyCapacitySchema>;

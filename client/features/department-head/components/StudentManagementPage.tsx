@@ -10,16 +10,23 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import { cn, formatEnum } from '@/lib/utils';
 import { useDepartmentHeadStudents } from '../hooks/useStudentManagement';
+import { updateStudentAccountStatus } from '../api/student-management.api';
 import type {
   DepartmentHeadStudent,
   StudentAssignmentFilter,
 } from '../types/student-management.types';
 import { AssignMentorDialog } from './AssignMentorDialog';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
+import {
+  PlacementAdjustmentDialog,
+  type PlacementAdjustmentMode,
+} from './PlacementAdjustmentDialog';
 
 const PAGE_SIZE = 10;
+const DEFAULT_ACADEMIC_YEAR = String(new Date().getFullYear() - 4);
 
 const ASSIGNMENT_OPTIONS = [
   { value: 'ALL', label: 'All students' },
@@ -29,6 +36,13 @@ const ASSIGNMENT_OPTIONS = [
 
 function assignmentVariant(status: DepartmentHeadStudent['mentorAssignmentStatus']) {
   return status === 'ASSIGNED' ? 'success' : 'outline';
+}
+
+function hasActivePlacement(student: DepartmentHeadStudent): boolean {
+  return (
+    student.placement?.status === 'ASSIGNED' ||
+    student.placement?.status === 'ACTIVE'
+  );
 }
 
 function SummaryCard({
@@ -61,14 +75,23 @@ function SummaryCard({
 export function StudentManagementPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [academicYearInput, setAcademicYearInput] = useState('');
-  const [academicYear, setAcademicYear] = useState('');
+  const [academicYearInput, setAcademicYearInput] = useState(
+    DEFAULT_ACADEMIC_YEAR
+  );
+  const [academicYear, setAcademicYear] = useState(DEFAULT_ACADEMIC_YEAR);
   const [assignmentFilter, setAssignmentFilter] =
     useState<StudentAssignmentFilter>('ALL');
   const [page, setPage] = useState(1);
   const [selectedStudent, setSelectedStudent] =
     useState<DepartmentHeadStudent | null>(null);
+  const [selectedPlacementAdjustment, setSelectedPlacementAdjustment] =
+    useState<{
+      student: DepartmentHeadStudent;
+      mode: PlacementAdjustmentMode;
+    } | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [accountStatusError, setAccountStatusError] = useState<string | null>(null);
+  const [updatingAccountId, setUpdatingAccountId] = useState<string | null>(null);
   const filters = {
     page,
     limit: PAGE_SIZE,
@@ -107,6 +130,37 @@ export function StudentManagementPage() {
     setSelectedStudent(null);
     setSuccessMessage('Mentor assigned successfully.');
     refresh();
+  }
+
+  function handlePlacementUpdated(message: string) {
+    setSelectedPlacementAdjustment(null);
+    setSuccessMessage(message);
+    refresh();
+  }
+
+  async function handleAccountStatusChange(student: DepartmentHeadStudent) {
+    const status = student.accountStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const action = status === 'ACTIVE' ? 'activate' : 'deactivate';
+    if (!window.confirm(`Are you sure you want to ${action} ${student.fullName}?`)) {
+      return;
+    }
+
+    setAccountStatusError(null);
+    setSuccessMessage(null);
+    setUpdatingAccountId(student.id);
+    try {
+      await updateStudentAccountStatus(student.studentId, status);
+      setSuccessMessage(
+        `${student.fullName}'s account is now ${status.toLowerCase()}.`
+      );
+      refresh();
+    } catch (error: unknown) {
+      setAccountStatusError(
+        error instanceof Error ? error.message : 'Unable to update student account status.'
+      );
+    } finally {
+      setUpdatingAccountId(null);
+    }
   }
 
   const hasFilters =
@@ -151,8 +205,13 @@ export function StudentManagementPage() {
       </section>
 
       {successMessage && (
-        <Alert variant="success" title="Assignment complete">
+        <Alert variant="success" title="Student management updated">
           {successMessage}
+        </Alert>
+      )}
+      {accountStatusError && (
+        <Alert variant="error" title="Could not update student account">
+          {accountStatusError}
         </Alert>
       )}
 
@@ -166,11 +225,12 @@ export function StudentManagementPage() {
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
         />
-        <Input
+        <YearPicker
           label="Academic year / batch"
-          placeholder="e.g. 2022"
           value={academicYearInput}
-          onChange={(event) => setAcademicYearInput(event.target.value)}
+          onChange={setAcademicYearInput}
+          clearable
+          emptyLabel="All years"
         />
         <Select
           label="Mentor assignment"
@@ -221,16 +281,18 @@ export function StudentManagementPage() {
       ) : (
         <>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[980px] text-left text-sm">
+            <table className="w-full min-w-[1420px] text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Student</th>
                   <th scope="col" className="px-4 py-3 font-medium">Gender</th>
-                  <th scope="col" className="px-4 py-3 font-medium">GPA</th>
+                  <th scope="col" className="px-4 py-3 font-medium">CGPA</th>
                   <th scope="col" className="px-4 py-3 font-medium">Year / Batch</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Internship placement</th>
                   <th scope="col" className="px-4 py-3 font-medium">Mentor</th>
                   <th scope="col" className="px-4 py-3 font-medium">Assignment</th>
                   <th scope="col" className="px-4 py-3 font-medium">Student status</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Account status</th>
                   <th scope="col" className="px-4 py-3 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -252,6 +314,32 @@ export function StudentManagementPage() {
                     <td className="px-4 py-4 text-muted-foreground">
                       {student.academicYear || '—'}
                     </td>
+                    <td className="px-4 py-4">
+                      {student.placement ? (
+                        hasActivePlacement(student) ? (
+                          <>
+                            <p className="font-medium text-foreground">
+                              {student.placement.companyName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {student.placement.internshipTitle ??
+                                'Internship title unavailable'}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <Badge variant="outline">Unassigned</Badge>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Previous: {student.placement.companyName} ·{' '}
+                              {student.placement.internshipTitle ??
+                                'Internship title unavailable'}
+                            </p>
+                          </>
+                        )
+                      ) : (
+                        <span className="text-muted-foreground">Not allocated</span>
+                      )}
+                    </td>
                     <td className="px-4 py-4 text-foreground">
                       {student.assignedMentor?.name ?? 'Not assigned'}
                     </td>
@@ -264,6 +352,19 @@ export function StudentManagementPage() {
                     </td>
                     <td className="px-4 py-4 text-muted-foreground">
                       {formatEnum(student.studentStatus)}
+                    </td>
+                    <td className="px-4 py-4">
+                      <Badge
+                        variant={
+                          student.accountStatus === 'ACTIVE'
+                            ? 'success'
+                            : student.accountStatus === 'INACTIVE'
+                              ? 'warning'
+                              : 'outline'
+                        }
+                      >
+                        {formatEnum(student.accountStatus)}
+                      </Badge>
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
@@ -281,6 +382,65 @@ export function StudentManagementPage() {
                             onClick={() => setSelectedStudent(student)}
                           >
                             Assign mentor
+                          </Button>
+                        )}
+                        {student.placement && hasActivePlacement(student) && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setSelectedPlacementAdjustment({
+                                  student,
+                                  mode: 'change',
+                                })
+                              }
+                            >
+                              Change Assigned Internship
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() =>
+                                setSelectedPlacementAdjustment({
+                                  student,
+                                  mode: 'unassign',
+                                })
+                              }
+                            >
+                              Unassign Student
+                            </Button>
+                          </>
+                        )}
+                        {!hasActivePlacement(student) && (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              setSelectedPlacementAdjustment({
+                                student,
+                                mode: 'assign',
+                              })
+                            }
+                          >
+                            Assign Internship
+                          </Button>
+                        )}
+                        {(student.accountStatus === 'ACTIVE' ||
+                          student.accountStatus === 'INACTIVE') && (
+                          <Button
+                            size="sm"
+                            variant={
+                              student.accountStatus === 'ACTIVE'
+                                ? 'destructive'
+                                : 'outline'
+                            }
+                            disabled={updatingAccountId === student.id}
+                            isLoading={updatingAccountId === student.id}
+                            onClick={() => void handleAccountStatusChange(student)}
+                          >
+                            {student.accountStatus === 'ACTIVE'
+                              ? 'Deactivate'
+                              : 'Activate'}
                           </Button>
                         )}
                       </div>
@@ -327,6 +487,14 @@ export function StudentManagementPage() {
           student={selectedStudent}
           onClose={() => setSelectedStudent(null)}
           onAssigned={handleAssigned}
+        />
+      )}
+      {selectedPlacementAdjustment && (
+        <PlacementAdjustmentDialog
+          student={selectedPlacementAdjustment.student}
+          mode={selectedPlacementAdjustment.mode}
+          onClose={() => setSelectedPlacementAdjustment(null)}
+          onComplete={handlePlacementUpdated}
         />
       )}
     </div>

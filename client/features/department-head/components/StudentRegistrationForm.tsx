@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/feedback/alert';
-import { BatchYearPicker } from './BatchYearPicker';
+import { YearPicker } from '@/components/ui/year-picker';
 import { PhoneNumberInput } from './PhoneNumberInput';
 import {
   InlineRegistrationBanner,
@@ -238,7 +238,7 @@ export function StudentRegistrationForm({ onSuccess }: StudentRegistrationFormPr
           control={control}
           name="batch"
           render={({ field }) => (
-            <BatchYearPicker
+            <YearPicker
               label="Batch"
               required
               value={field.value}

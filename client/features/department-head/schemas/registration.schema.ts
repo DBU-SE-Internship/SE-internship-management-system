@@ -162,6 +162,11 @@ export const registerCompanySchema = z.object({
     .max(255, 'Specific address is too long'),
   website: optionalWebsiteSchema,
   companyEmail: optionalEmailSchema,
+  mouReferenceNumber: z
+    .string()
+    .trim()
+    .max(100, 'MoU reference number is too long')
+    .optional(),
   repFirstName: z
     .string()
     .trim()
@@ -184,6 +189,16 @@ export const registerCompanySchema = z.object({
     .max(254, 'Email address is too long')
     .email('Enter a valid representative email address'),
   repPhoneNumber: optionalEthiopianPhoneSchema,
+  repJobTitle: z
+    .string()
+    .trim()
+    .max(100, 'Job title is too long')
+    .optional(),
+  repDepartment: z
+    .string()
+    .trim()
+    .max(100, 'Department is too long')
+    .optional(),
 });
 
 export type StudentFormValues = z.infer<typeof registerStudentSchema>;

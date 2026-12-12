@@ -13,6 +13,7 @@ import { useDepartmentHeadStudent } from '../hooks/useStudentManagement';
 import type { DepartmentHeadStudentProfile } from '../types/student-management.types';
 import { AssignMentorDialog } from './AssignMentorDialog';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
+import { StudentGradeCard } from '@/features/grading/components/StudentGradeCard';
 
 function ProfileField({
   label,
@@ -166,6 +167,8 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
               )}
             </CardContent>
           </Card>
+
+          <StudentGradeCard studentId={studentId} />
 
           {isAssignmentDialogOpen && (
             <AssignMentorDialog

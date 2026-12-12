@@ -11,6 +11,17 @@ export interface ProvisionedUserResult {
   createdAt: string;
 }
 
+export interface CompanyInvitationSummary {
+  loginUrl: string;
+  invitedAt: string;
+  status: 'SENT';
+  deliveryMethod: 'PORTAL_CREDENTIALS';
+  recipientEmail: string;
+  recipientName: string;
+  companyName: string;
+  instructions: string;
+}
+
 export interface ProvisionedCompanyResult {
   company: {
     id: string;
@@ -22,6 +33,8 @@ export interface ProvisionedCompanyResult {
     address: string;
     website: string | null;
     companyEmail: string | null;
+    partnershipStatus: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
   };
   representative: ProvisionedUserResult;
+  invitation: CompanyInvitationSummary;
 }

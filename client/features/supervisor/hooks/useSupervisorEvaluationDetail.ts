@@ -5,10 +5,13 @@ import {
   fetchSupervisorEvaluationDetail,
   getSupervisorErrorMessage,
   saveSupervisorEvaluationDraft,
+  saveSupervisorMonthlyEvaluationDraft,
   submitSupervisorEvaluation,
+  submitSupervisorMonthlyEvaluation,
 } from '../api/supervisor.api';
 import type {
   EvaluationActionPayload,
+  MonthlyEvaluationActionPayload,
   SupervisorEvaluationDetail,
 } from '../types/supervisor.types';
 
@@ -86,6 +89,38 @@ export function useSupervisorEvaluationDetail(studentId: string) {
     [studentId]
   );
 
+  const saveMonthlyDraft = useCallback(
+    async (
+      monthNumber: 1 | 2 | 3 | 4,
+      payload: MonthlyEvaluationActionPayload
+    ) => {
+      const updated = await saveSupervisorMonthlyEvaluationDraft(
+        studentId,
+        monthNumber,
+        payload
+      );
+      setDetail(updated);
+      return updated;
+    },
+    [studentId]
+  );
+
+  const submitMonthly = useCallback(
+    async (
+      monthNumber: 1 | 2 | 3 | 4,
+      payload: MonthlyEvaluationActionPayload
+    ) => {
+      const updated = await submitSupervisorMonthlyEvaluation(
+        studentId,
+        monthNumber,
+        payload
+      );
+      setDetail(updated);
+      return updated;
+    },
+    [studentId]
+  );
+
   return {
     detail,
     isLoading,
@@ -93,5 +128,7 @@ export function useSupervisorEvaluationDetail(studentId: string) {
     refresh: load,
     saveDraft,
     submitFinal,
+    saveMonthlyDraft,
+    submitMonthly,
   };
 }

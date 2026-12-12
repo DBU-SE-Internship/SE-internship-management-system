@@ -228,3 +228,69 @@ export function useAvailableMentors(
     refresh,
   };
 }
+
+export function useUnassignedStudents(search: string, page: number) {
+  const searchTerm = search.trim();
+  const requestKey = `${searchTerm}|${page}`;
+  const [state, setState] = useState<
+    QueryState<PaginatedResult<DepartmentHeadStudent>>
+  >({
+    key: '',
+    status: 'loading',
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const refresh = useCallback(() => {
+    setState({ key: requestKey, status: 'loading' });
+    setReloadKey((current) => current + 1);
+  }, [requestKey]);
+
+  useEffect(() => {
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      void fetchDepartmentHeadStudents({
+        page,
+        limit: 20,
+        mentorAssignmentStatus: 'NOT_ASSIGNED',
+        ...(searchTerm ? { search: searchTerm } : {}),
+      })
+        .then((result) => {
+          if (active) {
+            setState({ key: requestKey, status: 'success', data: result });
+          }
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            setState({
+              key: requestKey,
+              status: 'error',
+              errorMessage: getErrorMessage(error),
+            });
+          }
+        });
+    }, 200);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [page, requestKey, reloadKey, searchTerm]);
+
+  const isCurrentRequest = state.key === requestKey;
+  return {
+    students:
+      isCurrentRequest && state.status === 'success'
+        ? state.data?.items ?? []
+        : [],
+    pagination:
+      isCurrentRequest && state.status === 'success'
+        ? state.data?.pagination ?? null
+        : null,
+    isLoading: !isCurrentRequest || state.status === 'loading',
+    errorMessage:
+      isCurrentRequest && state.status === 'error'
+        ? state.errorMessage ?? null
+        : null,
+    refresh,
+  };
+}

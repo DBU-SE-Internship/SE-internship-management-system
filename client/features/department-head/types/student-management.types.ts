@@ -1,9 +1,22 @@
 import type { PaginationMeta } from '@/types/api.types';
+import type { UserStatus } from '@/types/auth.types';
 
 export type MentorAssignmentStatus = 'ASSIGNED' | 'NOT_ASSIGNED';
 export type StudentAssignmentFilter =
   | 'ALL'
   | MentorAssignmentStatus;
+
+export interface DepartmentHeadStudentPlacement {
+  placementId: string;
+  capacityId: string | null;
+  companyId: string;
+  companyName: string;
+  internshipTitle: string | null;
+  academicYear: string;
+  status: 'ASSIGNED' | 'ACTIVE' | 'COMPLETED' | 'UNALLOCATED';
+  startDate: string;
+  endDate: string;
+}
 
 export interface DepartmentHeadStudent {
   id: string;
@@ -13,12 +26,24 @@ export interface DepartmentHeadStudent {
   cgpa: number | null;
   academicYear: string;
   studentStatus: 'ACTIVE' | 'INACTIVE' | 'GRADUATED' | 'SUSPENDED' | 'WITHDRAWN';
-  accountStatus: 'ACTIVE' | 'INACTIVE' | 'PENDING_PASSWORD_CHANGE';
+  accountStatus: UserStatus;
   mentorAssignmentStatus: MentorAssignmentStatus;
   assignedMentor: {
     id: string;
     name: string;
   } | null;
+  placement: DepartmentHeadStudentPlacement | null;
+}
+
+export interface StudentPlacementCapacityOption {
+  capacityId: string;
+  companyId: string;
+  companyName: string;
+  title: string;
+  academicYear: string;
+  totalCapacity: number;
+  currentlyAssignedStudents: number;
+  remainingCapacity: number;
 }
 
 export interface DepartmentHeadStudentProfile extends DepartmentHeadStudent {

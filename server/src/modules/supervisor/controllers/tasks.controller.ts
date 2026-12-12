@@ -12,7 +12,6 @@ import {
   submitStudentTaskSchema,
   taskIdParamsSchema,
   updateTaskSchema,
-  updateTaskScoreSchema,
 } from '../validations/tasks.validation';
 
 function getAuthenticatedUserId(req: Request): string {
@@ -179,27 +178,6 @@ export async function reviewTaskSubmissionHandler(
     );
 
     ApiResponse.success(res, reviewed, 'Task submission reviewed successfully');
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function updateTaskScoreHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const supervisorId = getAuthenticatedUserId(req);
-    const { taskId } = taskIdParamsSchema.parse(req.params);
-    const body = updateTaskScoreSchema.parse(req.body);
-    const updated = await supervisorTasksService.updateTaskScore(
-      supervisorId,
-      taskId,
-      body
-    );
-
-    ApiResponse.success(res, updated, 'Task score updated successfully');
   } catch (error) {
     next(error);
   }

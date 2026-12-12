@@ -1,21 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { PaginationMeta } from '@/types/api.types';
 import {
   fetchDailyAttendanceSheet,
-  fetchSupervisorAttendanceHistory,
+  fetchMonthlyAttendanceMatrix,
   fetchSupervisorAttendanceSummaries,
   getSupervisorErrorMessage,
   recordSupervisorAttendance,
   updateSupervisorAttendanceRecord,
 } from '../api/supervisor.api';
 import type {
-  AttendanceHistoryItem,
-  AttendanceHistoryQuery,
   AttendanceStatus,
   AttendanceSummariesResponse,
   DailyAttendanceSheet,
+  MonthlyAttendanceMatrix,
   RecordAttendancePayload,
   UpdateAttendancePayload,
 } from '../types/supervisor.types';
@@ -30,8 +28,8 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
   const [isLoadingSheet, setIsLoadingSheet] = useState(true);
   const [sheetError, setSheetError] = useState<string | null>(null);
 
-  const [historyItems, setHistoryItems] = useState<AttendanceHistoryItem[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [historyDate, setHistoryDate] = useState<string>(getTodayIsoDate);
+  const [matrix, setMatrix] = useState<MonthlyAttendanceMatrix | null>(null);
   const [summariesData, setSummariesData] =
     useState<AttendanceSummariesResponse | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
@@ -39,9 +37,11 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
 
   const [studentFilter, setStudentFilter] = useState(initialStudentFilter);
   const [statusFilter, setStatusFilter] = useState<AttendanceStatus | ''>('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [page, setPage] = useState(1);
+
+  const historyMonth =
+    /^\d{4}-\d{2}/.test(historyDate)
+      ? historyDate.slice(0, 7)
+      : getTodayIsoDate().slice(0, 7);
 
   const loadSheet = useCallback(async (targetDate: string) => {
     setIsLoadingSheet(true);
@@ -61,23 +61,16 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
   const loadHistoryAndSummaries = useCallback(async () => {
     setIsLoadingHistory(true);
     setHistoryError(null);
-    const query: AttendanceHistoryQuery = {
-      page,
-      limit: 12,
-      ...(studentFilter ? { studentId: studentFilter } : {}),
-      ...(statusFilter ? { status: statusFilter } : {}),
-      ...(fromDate ? { from: fromDate } : {}),
-      ...(toDate ? { to: toDate } : {}),
-      order: 'desc',
-    };
-
     try {
-      const [historyRes, summariesRes] = await Promise.all([
-        fetchSupervisorAttendanceHistory(query),
+      const [matrixRes, summariesRes] = await Promise.all([
+        fetchMonthlyAttendanceMatrix({
+          month: historyMonth,
+          ...(studentFilter ? { studentId: studentFilter } : {}),
+          ...(statusFilter ? { status: statusFilter } : {}),
+        }),
         fetchSupervisorAttendanceSummaries(),
       ]);
-      setHistoryItems(historyRes.data);
-      setPagination(historyRes.pagination);
+      setMatrix(matrixRes);
       setSummariesData(summariesRes);
     } catch (err: unknown) {
       setHistoryError(
@@ -89,7 +82,7 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
     } finally {
       setIsLoadingHistory(false);
     }
-  }, [page, studentFilter, statusFilter, fromDate, toDate]);
+  }, [historyMonth, studentFilter, statusFilter]);
 
   useEffect(() => {
     let active = true;
@@ -124,24 +117,18 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
 
   useEffect(() => {
     let active = true;
-    const query: AttendanceHistoryQuery = {
-      page,
-      limit: 12,
-      ...(studentFilter ? { studentId: studentFilter } : {}),
-      ...(statusFilter ? { status: statusFilter } : {}),
-      ...(fromDate ? { from: fromDate } : {}),
-      ...(toDate ? { to: toDate } : {}),
-      order: 'desc',
-    };
 
     Promise.all([
-      fetchSupervisorAttendanceHistory(query),
+      fetchMonthlyAttendanceMatrix({
+        month: historyMonth,
+        ...(studentFilter ? { studentId: studentFilter } : {}),
+        ...(statusFilter ? { status: statusFilter } : {}),
+      }),
       fetchSupervisorAttendanceSummaries(),
     ])
-      .then(([historyRes, summariesRes]) => {
+      .then(([matrixRes, summariesRes]) => {
         if (active) {
-          setHistoryItems(historyRes.data);
-          setPagination(historyRes.pagination);
+          setMatrix(matrixRes);
           setSummariesData(summariesRes);
           setHistoryError(null);
         }
@@ -165,7 +152,7 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
     return () => {
       active = false;
     };
-  }, [page, studentFilter, statusFilter, fromDate, toDate]);
+  }, [historyMonth, studentFilter, statusFilter]);
 
   const submitDailySheet = useCallback(
     async (payload: RecordAttendancePayload) => {
@@ -198,34 +185,17 @@ export function useSupervisorAttendance(initialStudentFilter = '') {
     isLoadingSheet,
     sheetError,
     refreshSheet: () => loadSheet(sheetDate),
-    historyItems,
-    pagination,
+    historyDate,
+    setHistoryDate,
+    matrix,
     summariesData,
     isLoadingHistory,
     historyError,
     refreshHistory: loadHistoryAndSummaries,
     studentFilter,
-    setStudentFilter: (val: string) => {
-      setPage(1);
-      setStudentFilter(val);
-    },
+    setStudentFilter,
     statusFilter,
-    setStatusFilter: (val: AttendanceStatus | '') => {
-      setPage(1);
-      setStatusFilter(val);
-    },
-    fromDate,
-    setFromDate: (val: string) => {
-      setPage(1);
-      setFromDate(val);
-    },
-    toDate,
-    setToDate: (val: string) => {
-      setPage(1);
-      setToDate(val);
-    },
-    page,
-    setPage,
+    setStatusFilter,
     submitDailySheet,
     editAttendanceEntry,
   };

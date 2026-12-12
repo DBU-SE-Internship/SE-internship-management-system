@@ -3,10 +3,14 @@ import { validate } from '../../../shared/middleware/validate';
 import {
   getSupervisorEvaluationDetailHandler,
   listSupervisorEvaluationsHandler,
+  saveMonthlyEvaluationDraftHandler,
   saveSupervisorEvaluationDraftHandler,
+  submitMonthlyEvaluationHandler,
   submitSupervisorEvaluationHandler,
 } from '../controllers/evaluations.controller';
 import {
+  monthlyEvaluationActionSchema,
+  monthlyEvaluationParamsSchema,
   saveEvaluationDraftSchema,
   submitEvaluationSchema,
 } from '../validations/evaluations.validation';
@@ -32,6 +36,24 @@ evaluationsRoutes.post(
   '/:studentId/submit',
   validate({ params: studentIdParamsSchema, body: submitEvaluationSchema }),
   submitSupervisorEvaluationHandler
+);
+
+evaluationsRoutes.patch(
+  '/:studentId/monthly/:monthNumber/draft',
+  validate({
+    params: monthlyEvaluationParamsSchema,
+    body: monthlyEvaluationActionSchema,
+  }),
+  saveMonthlyEvaluationDraftHandler
+);
+
+evaluationsRoutes.post(
+  '/:studentId/monthly/:monthNumber/submit',
+  validate({
+    params: monthlyEvaluationParamsSchema,
+    body: monthlyEvaluationActionSchema,
+  }),
+  submitMonthlyEvaluationHandler
 );
 
 export default evaluationsRoutes;

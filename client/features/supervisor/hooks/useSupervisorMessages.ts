@@ -91,6 +91,7 @@ export function useSupervisorMessages(initialAdvisorId = '') {
         );
         setMessages(loadedMessages);
         await refreshContacts();
+        window.dispatchEvent(new Event('supervisor:notifications-updated'));
       } catch (err: unknown) {
         setMessagesError(
           getSupervisorErrorMessage(err, 'Failed to open conversation.')
@@ -136,6 +137,9 @@ export function useSupervisorMessages(initialAdvisorId = '') {
               .then((loaded) => {
                 if (active && loaded) {
                   setMessages(loaded);
+                  window.dispatchEvent(
+                    new Event('supervisor:notifications-updated')
+                  );
                 }
               })
               .catch((err: unknown) => {

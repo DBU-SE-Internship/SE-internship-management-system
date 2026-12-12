@@ -152,16 +152,33 @@ export const registerCompanySchema = z.object({
     .max(255, 'Specific address is too long'),
   website: optionalWebsiteSchema,
   companyEmail: optionalEmailSchema,
+  mouReferenceNumber: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  partnershipStatus: z.enum(['PENDING', 'ACTIVE']).optional(),
+  mouStartDate: z
+    .string()
+    .trim()
+    .datetime({ message: 'MoU start date must be a valid ISO-8601 date' })
+    .optional(),
+  mouEndDate: z
+    .string()
+    .trim()
+    .datetime({ message: 'MoU end date must be a valid ISO-8601 date' })
+    .optional(),
   repFirstName: z
     .string()
     .trim()
     .min(1, "Representative's first name is required")
     .max(100, 'First name is too long'),
   repMiddleName: z
-    .string({ required_error: "Representative's middle name is required" })
+    .string()
     .trim()
-    .min(1, "Representative's middle name is required")
-    .max(100, 'Middle name is too long'),
+    .max(100, 'Middle name is too long')
+    .optional()
+    .transform((val) => val || undefined),
   repLastName: z
     .string()
     .trim()
@@ -174,6 +191,16 @@ export const registerCompanySchema = z.object({
     .email('Please provide a valid representative email address')
     .transform((val) => val.toLowerCase()),
   repPhoneNumber: optionalPhoneSchema,
+  repJobTitle: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  repDepartment: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
 });
 
 export type RegisterStudentDTO = z.infer<typeof registerStudentSchema>;

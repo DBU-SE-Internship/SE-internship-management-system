@@ -16,6 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/department-head/mentors':    'Mentors',
   '/department-head/companies':  'Companies',
   '/department-head/placements': 'Placements',
+  '/department-head/application-cycle': 'Application Cycle',
   '/department-head/defense':    'Defense Management',
   '/department-head/attendance': 'Attendance',
   '/department-head/appeals':    'Appeals',
@@ -36,19 +37,29 @@ const PAGE_TITLES: Record<string, string> = {
   '/mentor/reports':             'Reports',
   '/mentor/attendance':          'Attendance',
   '/mentor/visits':              'Supervision Visits',
+  '/mentor/evaluations':         'Mentor Evaluations',
+  '/mentor/defense':             'Defense Schedule',
   '/mentor/messages':            'Messages',
   '/mentor/notifications':       'Notifications',
   // Company Rep
   '/company-rep':                'Overview',
+  '/company-rep/profile':        'Company Profile',
+  '/company-rep/capacities':     'Capacity & Criteria',
+  '/company-rep/capacities/new': 'Create Internship Opportunity',
   '/company-rep/register':       'Register Supervisor',
   '/company-rep/supervisors':    'Supervisors',
   '/company-rep/students':       'Assigned Students',
+  '/company-rep/assignments':    'Student–Supervisor Assignments',
+  '/company-rep/reports':        'Reports',
   '/company-rep/notifications':  'Notifications',
+  '/company-rep/settings':       'Settings',
   // Supervisor
   '/supervisor':                 'Overview',
   '/supervisor/students':        'My Students',
-  '/supervisor/tasks':           'Task Management',
+  '/supervisor/tasks':           'Assign Tasks',
+  '/supervisor/submissions':     'Task Submissions',
   '/supervisor/attendance':      'Attendance',
+  '/supervisor/evaluations':     'Evaluations',
   '/supervisor/reports':         'Reports',
   '/supervisor/visits':          'Supervision Visits',
   '/supervisor/messages':        'Messages',
@@ -208,7 +219,14 @@ export function DashboardShell({ children }: DashboardShellProps) {
     ? 'Student Details'
     : pathname.startsWith('/defense-committee/evaluations/')
       ? 'Candidate Evaluation'
-      : PAGE_TITLES[pathname] ?? 'Dashboard';
+      : pathname.startsWith('/company-rep/capacities/') &&
+          pathname !== '/company-rep/capacities/new'
+        ? 'Capacity & Selection Criteria'
+        : pathname.startsWith('/company-rep/students/')
+          ? 'Placement Details'
+          : pathname.startsWith('/company-rep/supervisors/')
+            ? 'Supervisor Details'
+            : PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
     <DashboardLayout

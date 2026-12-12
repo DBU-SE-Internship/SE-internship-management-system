@@ -3,7 +3,7 @@
 > **Module Name:** Authentication & Access Control (`auth`)  
 > **Target System:** Software Engineering Internship Management System (SEIMS)  
 > **Auth Engine:** Better Auth (Prisma Adapter + PostgreSQL)  
-> **Document Status:** Detailed Specification  
+> **Document Status:** Aligned with Implementation  
 
 ---
 
@@ -15,14 +15,14 @@ The **Authentication & Access Control Module** manages identity verification, se
 1. **Zero Public Self-Registration:**
    - SEIMS is a closed institutional platform. There are **no** public `/signup` or self-registration pages or endpoints.
    - All accounts are provisioned by authorized administrators:
-     - **Department Head** provisions **Students**, **Mentors**, **Defense Committee** members, and **Companies / Company Representatives**.
+     - **Department Head** provisions **Students**, **Mentors**, and **Companies / Company Representatives** via `/department-head/register`, and external **Defense Committee** members via the **Defense Management** workspace (`/department-head/defense`).
      - **Company Representative** provisions **Industry Supervisors** strictly within their own organization (`companyId`).
-2. **Dual Authentication Portals (Insiders vs. Outsiders):**
-   - **University Portal (Insiders):** Dedicated login for Debre Birhan University members (`DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `DEFENSE_COMMITTEE`).
-   - **Industry Partner Portal (Outsiders):** Dedicated login for external company partners (`COMPANY_REP`, `SUPERVISOR`).
-   - Cross-portal login is strictly blocked even if credentials are valid.
-3. **Mandatory First-Time Password Setup:**
+2. **Unified Authentication & Role-Based Routing:**
+   - SEIMS uses a single unified login page (`/login`) and endpoint (`POST /api/portal-auth/login`) for all university and industry partner stakeholders.
+   - The backend automatically identifies the user's `role`, `portalType` (used for API domain segregation), `status`, and optional `accessExpiresAt` lifecycle, then routes them to their role-specific workspace.
+3. **Mandatory First-Time Password Setup & Optional Lifecycle Expiration:**
    - Provisioned accounts start with status `PENDING_PASSWORD_CHANGE` and must set a private password before accessing any dashboard functionality.
+   - External `DEFENSE_COMMITTEE` accounts support an optional `accessExpiresAt` timestamp; once expired, login and active sessions are automatically blocked (`403 Forbidden`).
 
 ---
 
@@ -67,14 +67,15 @@ The **Authentication & Access Control Module** manages identity verification, se
 - **Actor:** `DEPARTMENT_HEAD`
 - **Description:**
   - The Department Head has access to a user provisioning workspace to register university stakeholders and partner representatives:
-    1. **Student Account:** `name`, `email`, `identifier` (University Student ID, e.g., `UGR/1234/14`), `phoneNumber` (optional), plus academic metadata (`academicYear`, `batch`, `cgpa`). Assigned `role = STUDENT`, `portalType = INSIDER`.
-    2. **Mentor / Defense Committee Account:** `name`, `email`, `identifier` (Staff ID), `phoneNumber` (optional), `role` (`MENTOR` or `DEFENSE_COMMITTEE`), `portalType = INSIDER`.
-    3. **Company & Representative Account:** Company details (`companyName`, `industrySector`, `address`) + Representative details (`name`, `email`, `identifier`, `phoneNumber`). Assigned `role = COMPANY_REP`, `portalType = OUTSIDER`, linked to `companyId`.
+    1. **Student Account:** `studentId` (`DBU` + 7 digits, e.g. `DBU1601321`), `firstName`, `middleName` (required), `lastName`, `gender` (`MALE`/`FEMALE`, required), `email`, `phoneNumber` (optional Ethiopian format `+2519`/`+2517`/`09`/`07`), `cgpa` (`0.00`–`4.00`, required), `department`, `program`, `batch` (4-digit year), and `enrollmentStatus`. Assigned `role = STUDENT`, `portalType = INSIDER`.
+    2. **Academic Mentor Account:** `title`, `firstName`, `middleName` (required), `lastName`, `email`, and optional `phoneNumber`. Assigned `role = MENTOR`, `portalType = INSIDER`.
+    3. **Company & Representative Account:** Company details (`companyName`, `industrySector`, `tinNumber`, `city`, `region`, `specificAddress`, optional `website` and `companyEmail`) + Representative details (`repFirstName`, `repMiddleName` required, `repLastName`, `repEmail`, optional `repPhoneNumber`). Assigned `role = COMPANY_REP`, `portalType = OUTSIDER`, linked to `companyId`.
+    4. **External Defense Committee Account:** Provisioned from `/department-head/defense` (`POST /api/department-head/defense-committee/members`) with `title`, `firstName`, `middleName`, `lastName`, `email`, optional `phoneNumber`, and optional `accessExpiresAt`. Assigned `role = DEFENSE_COMMITTEE`, `portalType = INSIDER`.
   - **System Behavior:**
     - Validates uniqueness of `email` and `identifier`.
     - Records `createdById` = Department Head's `user.id` for auditability.
-    - Generates a secure temporary password, hashes it via Better Auth, and sets `status = PENDING_PASSWORD_CHANGE`.
-    - Dispatches an onboarding notification/email with initial login instructions and portal URL.
+    - Generates a default/temporary password, hashes it via Better Auth (`hashPassword`), and sets `status = PENDING_PASSWORD_CHANGE`.
+    - Returns the provisioned record and one-time temporary password in the UI for secure delivery.
 - **Acceptance Criteria (QA):**
   - [ ] Non-Department Head roles attempting to call this endpoint receive `403 Forbidden`.
   - [ ] Duplicate `email` or `identifier` returns `409 Conflict`.
@@ -142,15 +143,11 @@ The **Authentication & Access Control Module** manages identity verification, se
 
 - **Actor:** All registered users (`ACTIVE` status)
 - **Description:**
-  - `/login` exposes a **Forgot Password** flow (`/forgot-password`).
-  - **Step 1 — Request Reset:**
-    - User submits their registered `email`.
-    - Better Auth generates a cryptographically random, single-use token stored in `verifications` with a **30-minute expiration**.
-    - System sends a password reset link containing the token to the user's email (or logs/previews in local dev).
-    - **Anti-Enumeration Rule:** The API always returns a generic `200 OK` message (*"If an account with that email exists, a reset link has been sent."*) regardless of whether the email exists.
-  - **Step 2 — Reset Password:**
-    - User opens `/reset-password?token=...`, enters and confirms a new password meeting the password policy.
-    - Better Auth verifies token validity and expiration, updates the hashed password in `accounts`, consumes/deletes the verification token, and revokes existing sessions.
+  - `/login` links to the **Forgot Password** interface (`/forgot-password`).
+  - **Implemented (Frontend):**
+    - `/forgot-password` renders `ForgotPasswordForm` with Zod email validation (`min(1)`, `max(254)`, valid email format) and displays a generic confirmation message (*"If an account exists for `<email>`, reset instructions will be provided..."*) without leaking account existence.
+  - **Planned (Backend / Reset Token Flow):**
+    - Backend token generation in `verifications` (`30-minute` expiration), email dispatch, and `/reset-password?token=...` completion are planned for backend wiring.
 - **Acceptance Criteria (QA):**
   - [ ] Expired (>30 min) or already-used tokens are rejected with an explicit error.
   - [ ] Non-existent email requests do not reveal whether the email is registered.
@@ -164,11 +161,13 @@ The **Authentication & Access Control Module** manages identity verification, se
 - **Actor:** System Enforcement (Backend Middleware & Frontend Route/Component Guards)
 - **Description:**
   - **Backend Enforcement:**
-    - `authenticateSession` middleware resolves the Better Auth session from request cookies/headers, attaches `req.user`, and rejects missing/expired sessions (`401 Unauthorized`) or `INACTIVE` users (`403 Forbidden`).
-    - `requireRole(allowedRoles: Role[])` middleware verifies `req.user.role` against the endpoint's permitted roles, returning `403 Forbidden` on mismatch.
+    - `authenticateSession` middleware resolves the Better Auth session from request cookies/headers, attaches `req.user` and `req.session`, and rejects missing/expired sessions (`401 Unauthorized`), `INACTIVE` users (`403 Forbidden`), or expired `accessExpiresAt` accounts (`403 Forbidden`).
+    - `requireActiveAccount` blocks `PENDING_PASSWORD_CHANGE` users from protected domain routes until password setup is completed.
+    - `requireRole(allowedRoles: Role[])` and `requirePortal(portalType)` enforce role and API domain boundaries (`403 Forbidden` on mismatch).
+    - `requireCompanyAccess` enforces company isolation for `COMPANY_REP` resources.
   - **Frontend Enforcement:**
-    - Next.js route middleware redirects unauthenticated users away from `(dashboard)` routes to `/login`.
-    - Route groups enforce role boundaries (e.g. a `STUDENT` navigating to `/department-head` is redirected to `/student`).
+    - Next.js `proxy.ts` redirects unauthenticated requests away from protected dashboard routes to `/login`.
+    - `DashboardShell` enforces role boundaries (including hybrid `/defense-committee/*` access for `MENTOR` users with active panel assignments).
     - `<RoleGuard allowedRoles={[...]}>` conditionally renders UI controls based on `session.user.role`.
 - **Acceptance Criteria (QA):**
   - [ ] Unauthenticated requests to any protected `/api/*` endpoint return `401 Unauthorized`.
@@ -179,7 +178,7 @@ The **Authentication & Access Control Module** manages identity verification, se
 ## 3. Data Models Used (`prisma/schema.prisma`)
 
 The `auth` module operates on the following initialized tables:
-- **`users` (`User`):** Core identity, `identifier`, `role`, `portalType`, `status`, `companyId`, `createdById`.
+- **`users` (`User`):** Core identity, `identifier`, `role`, `portalType`, `status`, `companyId`, `accessExpiresAt`, `createdById`.
 - **`sessions` (`Session`):** Active session tokens, `expiresAt`, `ipAddress`, `userAgent`.
 - **`accounts` (`Account`):** Credential provider linkage and hashed password storage.
 - **`verifications` (`Verification`):** Password reset and verification tokens with expiration.
@@ -189,7 +188,7 @@ The `auth` module operates on the following initialized tables:
 ## 4. Non-Functional & Security Constraints
 
 1. **No Public Sign-Up:** Better Auth's public sign-up endpoint must be disabled or restricted so unauthenticated callers cannot register accounts.
-2. **Rate Limiting:** Login and forgot-password endpoints must enforce rate limits to prevent brute-force and credential-stuffing attacks.
+2. **Rate Limiting:** `POST /api/portal-auth/login` enforces `loginRateLimiter` (20 requests per 15-minute window, returning `429 TOO_MANY_REQUESTS` with a `Retry-After` header).
 3. **Cookie Security:** Session cookies must be `HttpOnly`, `SameSite=Lax` (or `Strict`), and `Secure` in production.
 4. **Standardized Envelopes:** Custom provisioning and user management endpoints under `/api/users` must follow `docs/API_CONVENTIONS.md` (`{ success, message, data }` and `{ success, error }`).
 
@@ -199,7 +198,7 @@ The `auth` module operates on the following initialized tables:
 
 | Module Requirement | Global Requirement ID | Primary Actor | QA Priority |
 | :--- | :--- | :--- | :--- |
-| **AUTH-FR-01** (Dual-Portal Login) | `FR-AUTH-01`, `FR-AUTH-04` | All Roles | P0 (Critical) |
+| **AUTH-FR-01** (Unified Login) | `FR-AUTH-01`, `FR-AUTH-04` | All Roles | P0 (Critical) |
 | **AUTH-FR-02** (Logout & Session Termination) | `FR-AUTH-01` | All Roles | P1 (High) |
 | **AUTH-FR-03** (Dept Head Provisioning) | `FR-DH-03`, `FR-AUTH-02` | Department Head | P0 (Critical) |
 | **AUTH-FR-04** (Company Rep Supervisor Provisioning) | `FR-CR-04`, `FR-CR-05` | Company Rep | P0 (Critical) |

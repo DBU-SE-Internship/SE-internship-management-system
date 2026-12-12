@@ -6,6 +6,7 @@ import {
   mentorParamsSchema,
   mentorWorkloadQuerySchema,
   updateMentorCapacitySchema,
+  updateUserAccountStatusSchema,
 } from '../validations/department-head.validation';
 import {
   getAcademicMentor,
@@ -17,6 +18,7 @@ import {
   listMentorWorkloads,
   updateMentorCapacity,
 } from '../services/mentor-workload.service';
+import { updateMentorAccountStatus } from '../services/user-account-status.service';
 
 export async function listAcademicMentorsHandler(
   req: Request,
@@ -56,6 +58,21 @@ export async function updateMentorCapacityHandler(
     const input = updateMentorCapacitySchema.parse(req.body);
     const result = await updateMentorCapacity(mentorId, input);
     ApiResponse.success(res, result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateMentorAccountStatusHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { mentorId } = mentorParamsSchema.parse(req.params);
+    const input = updateUserAccountStatusSchema.parse(req.body);
+    const result = await updateMentorAccountStatus(mentorId, input);
+    ApiResponse.success(res, result, 'Mentor account status updated successfully.');
   } catch (error) {
     next(error);
   }

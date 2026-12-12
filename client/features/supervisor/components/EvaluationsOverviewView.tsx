@@ -25,11 +25,12 @@ function EvaluationsTable({ items }: Readonly<{ items: SupervisorEvaluationListI
         <thead>
           <tr className="border-b border-border text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <th className="px-3 py-3">Student</th>
-            <th className="px-3 py-3 text-right">Final Project</th>
-            <th className="px-3 py-3 text-right">Daily Tasks</th>
-            <th className="px-3 py-3 text-right">Attendance</th>
+            <th className="px-3 py-3">Monthly Forms</th>
+            <th className="px-3 py-3 text-right">General (25%)</th>
+            <th className="px-3 py-3 text-right">Personal (25%)</th>
+            <th className="px-3 py-3 text-right">Professional (50%)</th>
             <th className="px-3 py-3 text-right">Total (100%)</th>
-            <th className="px-3 py-3">Status</th>
+            <th className="px-3 py-3">Final Status</th>
             <th className="px-3 py-3 text-right">Action</th>
           </tr>
         </thead>
@@ -42,14 +43,23 @@ function EvaluationsTable({ items }: Readonly<{ items: SupervisorEvaluationListI
                   {item.studentIdentifier} &bull; {formatEnum(item.placementStatus)}
                 </p>
               </td>
-              <td className="px-3 py-3 text-right tabular-nums text-foreground">
-                {item.finalProjectScore.toFixed(2)} / {item.finalProjectWeight}
-              </td>
-              <td className="px-3 py-3 text-right tabular-nums text-foreground">
-                {item.dailyContributionsScore.toFixed(2)} / {item.dailyContributionsWeight}
+              <td className="px-3 py-3">
+                <Badge variant={item.scoredMonthsCount > 0 ? 'primary' : 'outline'}>
+                  {item.scoredMonthsCount} / 4 scored
+                </Badge>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {item.submittedMonthsCount} submitted
+                </p>
               </td>
               <td className="px-3 py-3 text-right tabular-nums text-foreground">
                 {item.attendanceScore.toFixed(2)} / {item.attendanceWeight}
+              </td>
+              <td className="px-3 py-3 text-right tabular-nums text-foreground">
+                {item.dailyContributionsScore.toFixed(2)} /{' '}
+                {item.dailyContributionsWeight}
+              </td>
+              <td className="px-3 py-3 text-right tabular-nums text-foreground">
+                {item.finalProjectScore.toFixed(2)} / {item.finalProjectWeight}
               </td>
               <td className="px-3 py-3 text-right font-semibold tabular-nums text-primary">
                 {item.totalPercentage.toFixed(2)}%
@@ -109,8 +119,8 @@ export function SupervisorEvaluationsOverviewClient() {
               Supervisor Evaluations
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Individual intern grading across Final Project, Daily Contributions,
-              and Attendance with customizable component weights.
+              Monthly DBU Performance Evaluations across General Performance (25%),
+              Personal Skills (25%), and Professional Skills (50%).
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -178,10 +188,11 @@ export function SupervisorEvaluationsOverviewClient() {
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle>Weighted Evaluation Summary (0–100%)</CardTitle>
+              <CardTitle>DBU Performance Evaluation Summary (0–100%)</CardTitle>
               <CardDescription>
-                Open any student row to inspect itemized task, project, and attendance
-                scores before submitting.
+                Open any student row to fill monthly DBU evaluation rubrics (Months
+                1–4), inspect live task/attendance evidence, and lock the final
+                grade.
               </CardDescription>
             </CardHeader>
             <CardContent>

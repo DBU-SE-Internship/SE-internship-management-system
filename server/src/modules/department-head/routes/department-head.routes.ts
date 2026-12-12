@@ -17,7 +17,32 @@ import {
 import {
   getDepartmentHeadStudentProfileHandler,
   listDepartmentHeadStudentsHandler,
+  updateStudentAccountStatusHandler,
 } from '../controllers/students.controller';
+import {
+  assignStudentPlacementHandler,
+  listStudentPlacementOptionsHandler,
+  unassignStudentPlacementHandler,
+} from '../controllers/student-placement-adjustments.controller';
+import {
+  getDepartmentHeadMonthlyAttendanceRosterHandler,
+  getDepartmentHeadAttendanceRecordHandler,
+  getDepartmentHeadAttendanceReportSummaryHandler,
+  getDepartmentHeadStudentAttendanceSummaryHandler,
+  listDepartmentHeadAttendanceHandler,
+} from '../controllers/attendance-management.controller';
+import {
+  getDepartmentHeadAppealByIdHandler,
+  getDepartmentHeadAppealEvidenceHandler,
+  getDepartmentHeadAppealsOverviewHandler,
+  listDepartmentHeadAppealsHandler,
+  reviewDepartmentHeadAppealHandler,
+} from '../controllers/appeals.controller';
+import {
+  listDepartmentHeadNotificationsHandler,
+  markAllDepartmentHeadNotificationsAsReadHandler,
+  markDepartmentHeadNotificationAsReadHandler,
+} from '../controllers/notifications.controller';
 import {
   getMentorManagementOverviewHandler,
   getAcademicMentorHandler,
@@ -25,11 +50,13 @@ import {
   listAcademicMentorsHandler,
   listMentorWorkloadsHandler,
   updateMentorCapacityHandler,
+  updateMentorAccountStatusHandler,
 } from '../controllers/mentors.controller';
 import {
   companyListQuerySchema,
   companyParamsSchema,
   availableMentorListQuerySchema,
+  assignStudentPlacementSchema,
   createStudentMentorAssignmentSchema,
   studentListQuerySchema,
   studentParamsSchema,
@@ -40,6 +67,7 @@ import {
   updateMentorCapacitySchema,
   updateCompanyProfileSchema,
   updateCompanyStatusSchema,
+  updateUserAccountStatusSchema,
 } from '../validations/department-head.validation';
 import {
   assignDefensePanelHandler,
@@ -68,12 +96,127 @@ import {
   updateExternalEvaluatorLifecycleSchema,
   updateRubricCriterionSchema,
 } from '../validations/defense-management.validation';
+import placementManagementRoutes from './placement-management.routes';
+import {
+  attendanceMonthlyRosterQuerySchema,
+  attendanceIdParamsSchema,
+  attendanceManagementFilterQuerySchema,
+  attendanceManagementListQuerySchema,
+  attendanceStudentIdParamsSchema,
+  studentAttendanceSummaryQuerySchema,
+} from '../validations/attendance-management.validation';
+import {
+  appealIdParamSchema,
+  departmentHeadAppealListQuerySchema,
+  updateAppealReviewSchema,
+} from '../validations/appeals.validation';
+import { departmentHeadNotificationIdParamSchema } from '../validations/notifications.validation';
+import {
+  getDepartmentHeadReportHandler,
+  getDepartmentHeadReportsOverviewHandler,
+} from '../controllers/reports.controller';
+import {
+  downloadDepartmentHeadMentorReportArchiveHandler,
+  downloadDepartmentHeadMentorReportAttachmentHandler,
+  listDepartmentHeadReportSubmissionsHandler,
+} from '../controllers/report-submissions.controller';
+import {
+  getInternshipApplicationCycleHandler,
+  updateInternshipApplicationCycleHandler,
+} from '../controllers/application-cycle.controller';
+import {
+  departmentHeadReportQuerySchema,
+  departmentHeadReportsOverviewQuerySchema,
+} from '../validations/reports.validation';
+import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
+import {
+  reportSubmissionParamsSchema,
+  reportSubmissionsArchiveQuerySchema,
+  reportSubmissionsQuerySchema,
+} from '../validations/report-submissions.validation';
 
 const departmentHeadRoutes = Router();
 
 departmentHeadRoutes.use(
   authenticateSession,
   requireRole([ROLES.DEPARTMENT_HEAD])
+);
+
+departmentHeadRoutes.get(
+  '/application-cycle',
+  getInternshipApplicationCycleHandler
+);
+departmentHeadRoutes.put(
+  '/application-cycle',
+  validate({ body: updateInternshipApplicationCycleSchema }),
+  updateInternshipApplicationCycleHandler
+);
+
+departmentHeadRoutes.get(
+  '/reports/overview',
+  validate({ query: departmentHeadReportsOverviewQuerySchema }),
+  getDepartmentHeadReportsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions',
+  validate({ query: reportSubmissionsQuerySchema }),
+  listDepartmentHeadReportSubmissionsHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/mentor/archive',
+  validate({ query: reportSubmissionsArchiveQuerySchema }),
+  downloadDepartmentHeadMentorReportArchiveHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/mentor/:reportId/file',
+  validate({ params: reportSubmissionParamsSchema }),
+  downloadDepartmentHeadMentorReportAttachmentHandler
+);
+departmentHeadRoutes.get(
+  '/reports',
+  validate({ query: departmentHeadReportQuerySchema }),
+  getDepartmentHeadReportHandler
+);
+departmentHeadRoutes.get(
+  '/notifications',
+  listDepartmentHeadNotificationsHandler
+);
+departmentHeadRoutes.patch(
+  '/notifications/read-all',
+  markAllDepartmentHeadNotificationsAsReadHandler
+);
+departmentHeadRoutes.patch(
+  '/notifications/:notificationId/read',
+  validate({ params: departmentHeadNotificationIdParamSchema }),
+  markDepartmentHeadNotificationAsReadHandler
+);
+
+departmentHeadRoutes.get(
+  '/appeals/overview',
+  getDepartmentHeadAppealsOverviewHandler
+);
+departmentHeadRoutes.get(
+  '/appeals',
+  validate({ query: departmentHeadAppealListQuerySchema }),
+  listDepartmentHeadAppealsHandler
+);
+departmentHeadRoutes.get(
+  '/appeals/:appealId/evidence',
+  validate({ params: appealIdParamSchema }),
+  getDepartmentHeadAppealEvidenceHandler
+);
+departmentHeadRoutes.patch(
+  '/appeals/:appealId/review',
+  validate({
+    params: appealIdParamSchema,
+    body: updateAppealReviewSchema,
+  }),
+  reviewDepartmentHeadAppealHandler
+);
+departmentHeadRoutes.get(
+  '/appeals/:appealId',
+  validate({ params: appealIdParamSchema }),
+  getDepartmentHeadAppealByIdHandler
 );
 
 departmentHeadRoutes.get(
@@ -85,6 +228,32 @@ departmentHeadRoutes.get(
   '/students/:studentId',
   validate({ params: studentParamsSchema }),
   getDepartmentHeadStudentProfileHandler
+);
+departmentHeadRoutes.patch(
+  '/students/:studentId/status',
+  validate({
+    params: studentParamsSchema,
+    body: updateUserAccountStatusSchema,
+  }),
+  updateStudentAccountStatusHandler
+);
+departmentHeadRoutes.get(
+  '/students/:studentId/placement-options',
+  validate({ params: studentParamsSchema }),
+  listStudentPlacementOptionsHandler
+);
+departmentHeadRoutes.post(
+  '/students/:studentId/placement',
+  validate({
+    params: studentParamsSchema,
+    body: assignStudentPlacementSchema,
+  }),
+  assignStudentPlacementHandler
+);
+departmentHeadRoutes.delete(
+  '/students/:studentId/placement',
+  validate({ params: studentParamsSchema }),
+  unassignStudentPlacementHandler
 );
 departmentHeadRoutes.post(
   '/students/:studentId/mentor-assignment',
@@ -120,6 +289,14 @@ departmentHeadRoutes.get(
   '/mentors/workload',
   validate({ query: mentorWorkloadQuerySchema }),
   listMentorWorkloadsHandler
+);
+departmentHeadRoutes.patch(
+  '/mentors/:mentorId/status',
+  validate({
+    params: mentorParamsSchema,
+    body: updateUserAccountStatusSchema,
+  }),
+  updateMentorAccountStatusHandler
 );
 departmentHeadRoutes.patch(
   '/mentors/:mentorId/capacity',
@@ -207,6 +384,37 @@ departmentHeadRoutes.patch(
   '/defense-scores/:evaluationId/unlock',
   validate({ params: evaluationParamsSchema }),
   unlockDefenseEvaluationHandler
+);
+
+departmentHeadRoutes.use('/placements', placementManagementRoutes);
+
+departmentHeadRoutes.get(
+  '/attendance/report-summary',
+  validate({ query: attendanceManagementFilterQuerySchema }),
+  getDepartmentHeadAttendanceReportSummaryHandler
+);
+departmentHeadRoutes.get(
+  '/attendance/monthly-roster',
+  validate({ query: attendanceMonthlyRosterQuerySchema }),
+  getDepartmentHeadMonthlyAttendanceRosterHandler
+);
+departmentHeadRoutes.get(
+  '/attendance/students/:studentId/summary',
+  validate({
+    params: attendanceStudentIdParamsSchema,
+    query: studentAttendanceSummaryQuerySchema,
+  }),
+  getDepartmentHeadStudentAttendanceSummaryHandler
+);
+departmentHeadRoutes.get(
+  '/attendance/:attendanceId',
+  validate({ params: attendanceIdParamsSchema }),
+  getDepartmentHeadAttendanceRecordHandler
+);
+departmentHeadRoutes.get(
+  '/attendance',
+  validate({ query: attendanceManagementListQuerySchema }),
+  listDepartmentHeadAttendanceHandler
 );
 
 export default departmentHeadRoutes;

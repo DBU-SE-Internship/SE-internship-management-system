@@ -6,6 +6,7 @@ import { Alert } from '@/components/feedback/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { YearPicker } from '@/components/ui/year-picker';
 import { cn } from '@/lib/utils';
 import {
   validateCreateOpportunityForm,
@@ -17,12 +18,14 @@ import type {
   OpportunityFormErrors,
 } from './types';
 
+const CURRENT_YEAR = String(new Date().getFullYear());
+
 const INITIAL_FORM: CreateInternshipOpportunityPayload = {
   title: '',
   description: '',
   internshipType: 'ACADEMIC',
   availablePositions: [],
-  academicYear: '',
+  academicYear: CURRENT_YEAR,
   capacity: 0,
   maleCapacity: 0,
   femaleCapacity: 0,
@@ -202,12 +205,11 @@ export function CreateInternshipOpportunityForm({
               onChange={(event) => updateField('title', event.target.value)}
               error={errors.title}
             />
-            <Input
+            <YearPicker
               label="Academic year"
               required
-              placeholder="e.g. 2025/2026"
               value={form.academicYear}
-              onChange={(event) => updateField('academicYear', event.target.value)}
+              onChange={(year) => updateField('academicYear', year)}
               error={errors.academicYear}
             />
           </div>

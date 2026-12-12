@@ -6,6 +6,8 @@ import {
   attendanceIdParamsSchema,
   attendanceSheetQuerySchema,
   listAttendanceQuerySchema,
+  monthlyAttendanceSheetQuerySchema,
+  monthlyMatrixQuerySchema,
   recordAttendanceSchema,
   updateAttendanceSchema,
 } from '../validations/attendance.validation';
@@ -35,6 +37,62 @@ export async function getDailyAttendanceSheetHandler(
       res,
       sheet,
       'Daily attendance sheet retrieved successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDbuMonthlyAttendanceSheetHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const supervisorId = getAuthenticatedUserId(req);
+    const { studentId, month } = monthlyAttendanceSheetQuerySchema.parse(
+      req.query
+    );
+    const supervisorName = req.user?.name?.trim() || 'Company Supervisor';
+    const sheet =
+      await supervisorAttendanceService.getDbuMonthlyAttendanceSheet(
+        supervisorId,
+        studentId,
+        month,
+        supervisorName
+      );
+
+    ApiResponse.success(
+      res,
+      sheet,
+      'Monthly DBU attendance sheet retrieved successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMonthlyAttendanceMatrixHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const supervisorId = getAuthenticatedUserId(req);
+    const { month, studentId, status } = monthlyMatrixQuerySchema.parse(
+      req.query
+    );
+    const matrix = await supervisorAttendanceService.getMonthlyAttendanceMatrix(
+      supervisorId,
+      month,
+      studentId,
+      status
+    );
+
+    ApiResponse.success(
+      res,
+      matrix,
+      'Monthly attendance matrix retrieved successfully'
     );
   } catch (error) {
     next(error);

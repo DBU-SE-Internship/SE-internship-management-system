@@ -318,7 +318,7 @@ describe('Student Authentication, Status Restrictions & Server RBAC (#18-#24)', 
     assert.equal(changeRes.status, 200);
     const updatedCookie = extractSessionCookie(changeRes.headers.getSetCookie());
 
-    const allowedAfterChange = await fetch(`${baseUrl}/api/student/companies`, {
+    const allowedAfterChange = await fetch(`${baseUrl}/api/student/applications`, {
       headers: { Cookie: updatedCookie },
     });
     assert.equal(allowedAfterChange.status, 200);

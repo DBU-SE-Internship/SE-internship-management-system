@@ -9,11 +9,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { updateMentorAccountStatus } from '../api/mentor-management.api';
 import { useMentors } from '../hooks/useMentorManagement';
 import type {
   MentorAccountStatus,
+  MentorListItem,
   MentorWorkload,
 } from '../types/mentor-management.types';
+import { AssignStudentDialog } from './AssignStudentDialog';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
 
 const PAGE_SIZE = 10;
@@ -55,6 +58,10 @@ export function MentorManagementPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<MentorAccountStatus | 'ALL'>('ALL');
   const [page, setPage] = useState(1);
+  const [selectedMentor, setSelectedMentor] = useState<MentorListItem | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [accountStatusError, setAccountStatusError] = useState<string | null>(null);
+  const [updatingAccountId, setUpdatingAccountId] = useState<string | null>(null);
   const { mentors, workloads, pagination, isLoading, errorMessage, refresh } =
     useMentors({
       page,
@@ -74,6 +81,38 @@ export function MentorManagementPage() {
     setSearch('');
     setStatusFilter('ALL');
     setPage(1);
+    setSuccessMessage(null);
+  }
+
+  function handleAssigned() {
+    setSelectedMentor(null);
+    setSuccessMessage('Student assigned successfully.');
+    refresh();
+  }
+
+  async function handleAccountStatusChange(mentor: MentorListItem) {
+    const status = mentor.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const action = status === 'ACTIVE' ? 'activate' : 'deactivate';
+    if (!window.confirm(`Are you sure you want to ${action} ${mentor.name}'s account?`)) {
+      return;
+    }
+
+    setAccountStatusError(null);
+    setSuccessMessage(null);
+    setUpdatingAccountId(mentor.id);
+    try {
+      await updateMentorAccountStatus(mentor.id, status);
+      setSuccessMessage(
+        `${mentor.name}'s account is now ${status.toLowerCase()}.`
+      );
+      refresh();
+    } catch (error: unknown) {
+      setAccountStatusError(
+        error instanceof Error ? error.message : 'Unable to update mentor account status.'
+      );
+    } finally {
+      setUpdatingAccountId(null);
+    }
   }
 
   const workloadByMentor = new Map(
@@ -91,6 +130,17 @@ export function MentorManagementPage() {
           Review registered mentors, account status, and current student workload.
         </p>
       </header>
+
+      {successMessage && (
+        <Alert variant="success" title="Mentor management updated">
+          {successMessage}
+        </Alert>
+      )}
+      {accountStatusError && (
+        <Alert variant="error" title="Could not update mentor account">
+          {accountStatusError}
+        </Alert>
+      )}
 
       <form
         onSubmit={submitSearch}
@@ -142,11 +192,10 @@ export function MentorManagementPage() {
       ) : (
         <>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium">Mentor</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Staff ID</th>
                   <th scope="col" className="px-4 py-3 font-medium">Contact</th>
                   <th scope="col" className="px-4 py-3 font-medium">Account status</th>
                   <th scope="col" className="px-4 py-3 font-medium">Assigned students</th>
@@ -160,8 +209,10 @@ export function MentorManagementPage() {
                     <tr key={mentor.id}>
                       <td className="px-4 py-4">
                         <p className="font-medium text-foreground">{mentor.name}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {mentor.staffId}
+                        </p>
                       </td>
-                      <td className="px-4 py-4 text-foreground">{mentor.staffId}</td>
                       <td className="px-4 py-4">
                         <p className="text-foreground">{mentor.email}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
@@ -182,12 +233,52 @@ export function MentorManagementPage() {
                         </p>
                       </td>
                       <td className="px-4 py-4">
-                        <Link
-                          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                          href={`/department-head/mentors/${encodeURIComponent(mentor.id)}`}
-                        >
-                          View
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                            href={`/department-head/mentors/${encodeURIComponent(mentor.id)}`}
+                          >
+                            View
+                          </Link>
+                          <Button
+                            size="sm"
+                            disabled={
+                              mentor.status !== 'ACTIVE' ||
+                              !workload?.availability.canAcceptAdditionalStudents
+                            }
+                            title={
+                              mentor.status !== 'ACTIVE'
+                                ? 'Only active mentors can be assigned students.'
+                                : !workload?.availability.canAcceptAdditionalStudents
+                                  ? 'This mentor has reached their capacity.'
+                                  : undefined
+                            }
+                            onClick={() => {
+                              setSuccessMessage(null);
+                              setSelectedMentor(mentor);
+                            }}
+                          >
+                            Assign student
+                          </Button>
+                          {(mentor.status === 'ACTIVE' ||
+                            mentor.status === 'INACTIVE') && (
+                            <Button
+                              size="sm"
+                              variant={
+                                mentor.status === 'ACTIVE'
+                                  ? 'destructive'
+                                  : 'outline'
+                              }
+                              disabled={updatingAccountId === mentor.id}
+                              isLoading={updatingAccountId === mentor.id}
+                              onClick={() => void handleAccountStatusChange(mentor)}
+                            >
+                              {mentor.status === 'ACTIVE'
+                                ? 'Deactivate'
+                                : 'Activate'}
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -223,6 +314,13 @@ export function MentorManagementPage() {
             </nav>
           </div>
         </>
+      )}
+      {selectedMentor && (
+        <AssignStudentDialog
+          mentor={selectedMentor}
+          onClose={() => setSelectedMentor(null)}
+          onAssigned={handleAssigned}
+        />
       )}
     </div>
   );

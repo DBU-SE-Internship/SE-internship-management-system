@@ -342,22 +342,34 @@ export async function assignDefensePanel(
   // Conflict-of-interest check: mentor cannot be on the panel for their own mentee
   const scheduledStudentIds = room.schedules.map((s) => s.studentId);
   if (scheduledStudentIds.length > 0) {
-    const conflicts = await prisma.studentMentorAssignment.findMany({
-      where: {
-        status: 'ACTIVE',
-        studentId: { in: scheduledStudentIds },
-        mentorId: { in: uniqueIds },
-      },
-      include: {
-        mentor: { select: { name: true } },
-        student: { select: { name: true } },
-      },
-    });
+    const [assignmentConflict, placementConflict] = await Promise.all([
+      prisma.studentMentorAssignment.findFirst({
+        where: {
+          status: 'ACTIVE',
+          studentId: { in: scheduledStudentIds },
+          mentorId: { in: uniqueIds },
+        },
+        include: {
+          mentor: { select: { name: true } },
+          student: { select: { name: true } },
+        },
+      }),
+      prisma.placement.findFirst({
+        where: {
+          studentId: { in: scheduledStudentIds },
+          mentorId: { in: uniqueIds },
+        },
+        include: {
+          mentor: { select: { name: true } },
+          student: { select: { name: true } },
+        },
+      }),
+    ]);
 
-    if (conflicts.length > 0) {
-      const c = conflicts[0];
+    const conflict = assignmentConflict ?? placementConflict;
+    if (conflict && conflict.mentor) {
       throw new AppError(
-        `Conflict of interest: ${c.mentor.name} is the academic mentor for scheduled candidate ${c.student.name}.`,
+        `Conflict of interest: ${conflict.mentor.name} is the academic mentor for scheduled candidate ${conflict.student.name}.`,
         409,
         'CONFLICT'
       );
@@ -427,18 +439,30 @@ export async function createDefenseSchedule(dto: CreateDefenseScheduleDTO) {
   // Conflict-of-interest check: student cannot be scheduled into a room where their mentor is on the panel
   const panelUserIds = room.panelMembers.map((pm) => pm.userId);
   if (panelUserIds.length > 0) {
-    const mentorConflict = await prisma.studentMentorAssignment.findFirst({
-      where: {
-        status: 'ACTIVE',
-        studentId: dto.studentId,
-        mentorId: { in: panelUserIds },
-      },
-      include: {
-        mentor: { select: { name: true } },
-      },
-    });
+    const [assignmentConflict, placementConflict] = await Promise.all([
+      prisma.studentMentorAssignment.findFirst({
+        where: {
+          status: 'ACTIVE',
+          studentId: dto.studentId,
+          mentorId: { in: panelUserIds },
+        },
+        include: {
+          mentor: { select: { name: true } },
+        },
+      }),
+      prisma.placement.findFirst({
+        where: {
+          studentId: dto.studentId,
+          mentorId: { in: panelUserIds },
+        },
+        include: {
+          mentor: { select: { name: true } },
+        },
+      }),
+    ]);
 
-    if (mentorConflict) {
+    const mentorConflict = assignmentConflict ?? placementConflict;
+    if (mentorConflict && mentorConflict.mentor) {
       throw new AppError(
         `Conflict of interest: ${student.name}'s academic mentor (${mentorConflict.mentor.name}) is assigned to this room's panel.`,
         409,
