@@ -135,35 +135,84 @@ test('supervisorAttendanceEventBus notifies subscribed observers on 5-day warnin
   }
 });
 
-test('ATTENDANCE_POLICY.buildDbuMonthlyGrid builds Monday-Friday weekly rows and monthly absence counts', () => {
-  const grid = ATTENDANCE_POLICY.buildDbuMonthlyGrid('2026-12', [
-    { id: '1', date: '2026-12-01', status: 'PRESENT', remark: null },
-    { id: '2', date: '2026-12-07', status: 'ABSENT', remark: null },
-    {
-      id: '3',
-      date: '2026-12-08',
-      status: 'EXCUSED',
-      remark: 'Doctor certificate verified',
-    },
-    { id: '4', date: '2026-11-30', status: 'ABSENT', remark: null },
-  ]);
+test('ATTENDANCE_POLICY enforces Monday-Friday working days and placement date bounds', () => {
+  assert.equal(ATTENDANCE_POLICY.isWorkingDay('2026-09-02'), true); // Wed
+  assert.equal(ATTENDANCE_POLICY.isWorkingDay('2026-09-05'), false); // Sat
+  assert.equal(ATTENDANCE_POLICY.isWorkingDay('2026-09-06'), false); // Sun
 
-  assert.equal(grid.monthLabel, 'December 2026');
-  assert.ok(grid.weeks.length >= 4);
-  assert.equal(grid.weeks[0]?.monday.date, null);
-  assert.equal(grid.weeks[0]?.tuesday.date, '2026-12-01');
-  assert.equal(grid.weeks[0]?.tuesday.status, 'PRESENT');
-  assert.equal(grid.weeks[1]?.monday.date, '2026-12-07');
-  assert.equal(grid.weeks[1]?.monday.status, 'ABSENT');
-  assert.equal(grid.weeks[1]?.tuesday.status, 'EXCUSED');
-  assert.equal(grid.totalAbsentInMonth, 1);
-  assert.equal(grid.totalPresentInMonth, 1);
-  assert.equal(grid.totalExcusedInMonth, 1);
+  assert.throws(
+    () => ATTENDANCE_POLICY.assertWorkingDay('2026-09-05'),
+    (err: unknown) => err instanceof AppError && err.statusCode === 422
+  );
+  assert.throws(
+    () =>
+      ATTENDANCE_POLICY.assertWithinPlacementPeriod(
+        '2026-09-01',
+        '2026-09-02',
+        '2026-12-22'
+      ),
+    (err: unknown) => err instanceof AppError && err.statusCode === 422
+  );
+});
+
+test('ATTENDANCE_POLICY.buildDbuMonthlyGrid builds 4-week 7-day periods from placement startDate with Mon-Fri slots', () => {
+  // Starts Wednesday 2026-09-02 -> Period 1 is 2026-09-02..2026-09-29, Period 2 starts 2026-09-30
+  const period1 = ATTENDANCE_POLICY.buildDbuMonthlyGrid(
+    '2026-09-02',
+    '2026-12-22',
+    [
+      { id: '1', date: '2026-09-02', status: 'PRESENT', remark: null },
+      { id: '2', date: '2026-09-07', status: 'ABSENT', remark: null },
+      {
+        id: '3',
+        date: '2026-09-08',
+        status: 'EXCUSED',
+        remark: 'Doctor certificate verified',
+      },
+      // Saturday record should be ignored as non-working day
+      { id: '4', date: '2026-09-05', status: 'ABSENT', remark: null },
+      // Next period record belongs to Period 2, not Period 1
+      { id: '5', date: '2026-09-30', status: 'ABSENT', remark: null },
+    ],
+    { period: 1, referenceTodayIso: '2026-09-29' }
+  );
+
+  assert.equal(period1.periodNumber, 1);
+  assert.equal(period1.periodStartDate, '2026-09-02');
+  assert.equal(period1.periodEndDate, '2026-09-29');
+  assert.equal(period1.nextPeriodStartDate, '2026-09-30');
+  assert.equal(period1.isPeriodComplete, true);
+  assert.equal(period1.weeks.length, 4);
+  // Week 1 (2026-09-02..2026-09-08): Wed, Thu, Fri, Mon, Tue
+  assert.equal(period1.weeks[0]?.wednesday.date, '2026-09-02');
+  assert.equal(period1.weeks[0]?.wednesday.status, 'PRESENT');
+  assert.equal(period1.weeks[0]?.monday.date, '2026-09-07');
+  assert.equal(period1.weeks[0]?.monday.status, 'ABSENT');
+  assert.equal(period1.weeks[0]?.tuesday.date, '2026-09-08');
+  assert.equal(period1.weeks[0]?.tuesday.status, 'EXCUSED');
+  assert.equal(period1.totalAbsentInMonth, 1);
+  assert.equal(period1.totalPresentInMonth, 1);
+  assert.equal(period1.totalExcusedInMonth, 1);
+
+  const period2 = ATTENDANCE_POLICY.buildDbuMonthlyGrid(
+    '2026-09-02',
+    '2026-12-22',
+    [{ id: '5', date: '2026-09-30', status: 'ABSENT', remark: null }],
+    { period: 2, referenceTodayIso: '2026-10-10' }
+  );
+  assert.equal(period2.periodNumber, 2);
+  assert.equal(period2.periodStartDate, '2026-09-30');
+  assert.equal(period2.periodEndDate, '2026-10-27');
+  assert.equal(period2.nextPeriodStartDate, '2026-10-28');
+  assert.equal(period2.isPeriodComplete, false);
+  assert.equal(period2.weeks.length, 4);
+  assert.equal(period2.weeks[0]?.wednesday.date, '2026-09-30');
+  assert.equal(period2.totalAbsentInMonth, 1);
 
   assert.equal(
     monthlyAttendanceSheetQuerySchema.safeParse({
       studentId: 'stu-1',
-      month: '2026-12',
+      period: 1,
     }).success,
     true
   );

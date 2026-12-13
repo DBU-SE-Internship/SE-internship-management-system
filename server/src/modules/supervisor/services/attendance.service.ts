@@ -131,9 +131,12 @@ class SupervisorAttendanceService {
         (r) => r.placementId === placement.id
       );
       const dayRecord = placementRecords.find((r) => r.date === date);
-      const lockReason = ATTENDANCE_POLICY.getLockReason(
+      const lockReason = ATTENDANCE_POLICY.getSheetRowLockReason(
         placement.status,
-        placement.evaluationStatus
+        placement.evaluationStatus,
+        date,
+        placement.startDate,
+        placement.endDate
       );
       const absentDaysTotal =
         ATTENDANCE_POLICY.countStrictAbsentDays(placementRecords);
@@ -167,6 +170,7 @@ class SupervisorAttendanceService {
     input: RecordAttendanceNormalizedInput
   ): Promise<RecordAttendanceResultDTO> {
     ATTENDANCE_POLICY.assertValidAttendanceDate(input.date);
+    ATTENDANCE_POLICY.assertWorkingDay(input.date);
 
     const placements =
       await this.repo.findSupervisorPlacementsWithEvalStatus(supervisorId);
@@ -190,6 +194,11 @@ class SupervisorAttendanceService {
       ATTENDANCE_POLICY.assertMutable(
         placement.status,
         placement.evaluationStatus
+      );
+      ATTENDANCE_POLICY.assertWithinPlacementPeriod(
+        input.date,
+        placement.startDate,
+        placement.endDate
       );
       targetPlacements.push(placement);
     }
@@ -295,6 +304,12 @@ class SupervisorAttendanceService {
     ATTENDANCE_POLICY.assertMutable(
       placement.status,
       placement.evaluationStatus
+    );
+    ATTENDANCE_POLICY.assertWorkingDay(existing.date);
+    ATTENDANCE_POLICY.assertWithinPlacementPeriod(
+      existing.date,
+      placement.startDate,
+      placement.endDate
     );
 
     const recordsBefore = await this.repo.findAttendanceByPlacementIds([
@@ -436,7 +451,7 @@ class SupervisorAttendanceService {
   async getDbuMonthlyAttendanceSheet(
     supervisorId: string,
     studentId: string,
-    requestedMonth?: string,
+    options: { period?: number; month?: string } = {},
     supervisorName = 'Company Supervisor'
   ): Promise<DbuMonthlyAttendanceSheetDTO> {
     const placement =
@@ -452,14 +467,27 @@ class SupervisorAttendanceService {
       );
     }
 
-    const month = requestedMonth ?? new Date().toISOString().slice(0, 7);
     const records = await this.repo.findAttendanceByPlacementIds([placement.id]);
     const overall = ATTENDANCE_POLICY.summarize(records);
-    const grid = ATTENDANCE_POLICY.buildDbuMonthlyGrid(month, records);
+    const grid = ATTENDANCE_POLICY.buildDbuMonthlyGrid(
+      placement.startDate,
+      placement.endDate,
+      records,
+      options
+    );
 
     return {
-      month,
+      month: grid.month,
       monthLabel: grid.monthLabel,
+      periodNumber: grid.periodNumber,
+      periodStartDate: grid.periodStartDate,
+      periodEndDate: grid.periodEndDate,
+      nextPeriodStartDate: grid.nextPeriodStartDate,
+      isPeriodComplete: grid.isPeriodComplete,
+      placementStartDate: placement.startDate,
+      placementEndDate: placement.endDate,
+      workingDaysPolicy: 'MON_FRI',
+      availablePeriods: grid.availablePeriods,
       studentId: placement.studentId,
       studentName: placement.studentName,
       studentIdentifier: placement.studentIdentifier,

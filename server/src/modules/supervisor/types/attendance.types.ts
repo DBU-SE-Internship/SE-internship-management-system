@@ -188,6 +188,8 @@ export interface AttendancePlacementContext {
   companyId: string;
   companyName: string;
   advisorId: string | null;
+  startDate: string;
+  endDate: string;
   status: PlacementStatus;
   evaluationStatus: StudentEvaluationStatus;
 }
@@ -233,6 +235,7 @@ export interface ListAttendanceQueryInput {
 export interface MonthlySheetDayCellDTO {
   date: string | null;
   dayOfMonth: number | null;
+  displayDate: string | null;
   status: AttendanceStatusDTO | null;
   remark: string | null;
   recordId: string | null;
@@ -241,6 +244,7 @@ export interface MonthlySheetDayCellDTO {
 export interface MonthlySheetWeekRowDTO {
   weekNumber: number;
   weekLabel: string;
+  dateRangeLabel: string;
   monday: MonthlySheetDayCellDTO;
   tuesday: MonthlySheetDayCellDTO;
   wednesday: MonthlySheetDayCellDTO;
@@ -248,9 +252,26 @@ export interface MonthlySheetWeekRowDTO {
   friday: MonthlySheetDayCellDTO;
 }
 
+export interface DbuReportingPeriodSummaryDTO {
+  periodNumber: number;
+  startDate: string;
+  endDate: string;
+  label: string;
+  isPeriodComplete: boolean;
+}
+
 export interface DbuMonthlyAttendanceSheetDTO {
   month: string;
   monthLabel: string;
+  periodNumber: number;
+  periodStartDate: string;
+  periodEndDate: string;
+  nextPeriodStartDate: string | null;
+  isPeriodComplete: boolean;
+  placementStartDate: string;
+  placementEndDate: string;
+  workingDaysPolicy: 'MON_FRI';
+  availablePeriods: DbuReportingPeriodSummaryDTO[];
   studentId: string;
   studentName: string;
   studentIdentifier: string;

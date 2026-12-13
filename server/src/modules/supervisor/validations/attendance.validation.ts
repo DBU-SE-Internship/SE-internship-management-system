@@ -120,6 +120,7 @@ export const attendanceSheetQuerySchema = z
 export const monthlyAttendanceSheetQuerySchema = z
   .object({
     studentId: z.string().trim().min(1, 'Student ID is required.'),
+    period: z.coerce.number().int().min(1).max(24).optional(),
     month: z
       .string()
       .trim()

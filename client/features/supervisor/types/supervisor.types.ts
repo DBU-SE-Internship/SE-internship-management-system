@@ -898,6 +898,7 @@ export interface SupervisorNotificationsFeed {
 export interface MonthlySheetDayCell {
   date: string | null;
   dayOfMonth: number | null;
+  displayDate: string | null;
   status: AttendanceStatus | null;
   remark: string | null;
   recordId: string | null;
@@ -906,6 +907,7 @@ export interface MonthlySheetDayCell {
 interface MonthlySheetWeekRow {
   weekNumber: number;
   weekLabel: string;
+  dateRangeLabel: string;
   monday: MonthlySheetDayCell;
   tuesday: MonthlySheetDayCell;
   wednesday: MonthlySheetDayCell;
@@ -913,9 +915,26 @@ interface MonthlySheetWeekRow {
   friday: MonthlySheetDayCell;
 }
 
+export interface DbuReportingPeriodSummary {
+  periodNumber: number;
+  startDate: string;
+  endDate: string;
+  label: string;
+  isPeriodComplete: boolean;
+}
+
 export interface DbuMonthlyAttendanceSheet {
   month: string;
   monthLabel: string;
+  periodNumber: number;
+  periodStartDate: string;
+  periodEndDate: string;
+  nextPeriodStartDate: string | null;
+  isPeriodComplete: boolean;
+  placementStartDate: string;
+  placementEndDate: string;
+  workingDaysPolicy: 'MON_FRI';
+  availablePeriods: DbuReportingPeriodSummary[];
   studentId: string;
   studentName: string;
   studentIdentifier: string;

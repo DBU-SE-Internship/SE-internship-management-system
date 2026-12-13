@@ -50,7 +50,7 @@ export async function getDbuMonthlyAttendanceSheetHandler(
 ): Promise<void> {
   try {
     const supervisorId = getAuthenticatedUserId(req);
-    const { studentId, month } = monthlyAttendanceSheetQuerySchema.parse(
+    const { studentId, period, month } = monthlyAttendanceSheetQuerySchema.parse(
       req.query
     );
     const supervisorName = req.user?.name?.trim() || 'Company Supervisor';
@@ -58,7 +58,7 @@ export async function getDbuMonthlyAttendanceSheetHandler(
       await supervisorAttendanceService.getDbuMonthlyAttendanceSheet(
         supervisorId,
         studentId,
-        month,
+        { period, month },
         supervisorName
       );
 

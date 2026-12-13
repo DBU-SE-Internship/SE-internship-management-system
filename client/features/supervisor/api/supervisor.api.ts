@@ -694,10 +694,10 @@ export async function markAllSupervisorNotificationsRead(): Promise<{
 
 export async function fetchSupervisorMonthlyAttendanceSheet(
   studentId: string,
-  month?: string
+  period?: number
 ): Promise<DbuMonthlyAttendanceSheet> {
   const params = new URLSearchParams({ studentId });
-  if (month) params.set('month', month);
+  if (period !== undefined) params.set('period', String(period));
   const response = await apiClient<DbuMonthlyAttendanceSheet>(
     `/supervisor/attendance/monthly-sheet?${params.toString()}`
   );
