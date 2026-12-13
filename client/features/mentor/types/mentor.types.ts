@@ -177,6 +177,17 @@ export interface ReportDigitalSignature {
   signedAt: string;
 }
 
+export interface MentorEvaluationSummary {
+  id: string;
+  placementId: string;
+  studentId: string;
+  awardedScore: number;
+  maxScore: number;
+  comment: string | null;
+  status: 'DRAFT' | 'SUBMITTED';
+  submittedAt: string | null;
+}
+
 export interface MentorReport {
   id: string;
   placementId: string;
@@ -200,6 +211,7 @@ export interface MentorReport {
   comments: ReportComment[];
   digitalSignature: ReportDigitalSignature | null;
   submittedToDepartmentAt: string | null;
+  mentorEvaluation?: MentorEvaluationSummary | null;
 }
 
 export interface MentorDashboardSummary {

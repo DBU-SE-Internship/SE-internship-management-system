@@ -17,6 +17,7 @@ import {
 } from './mentor.service';
 import { getMentorAttendanceOverview } from './mentor-attendance.service';
 import { listMentorDefenseSchedules } from './mentor-defense.service';
+import { upsertMentorEvaluation } from './mentor-evaluations.service';
 import {
   listMentorNotifications,
   markAllMentorNotificationsAsRead,
@@ -41,6 +42,7 @@ import type {
   ProgressListQueryDTO,
   ReportsListQueryDTO,
   ReviewReportDTO,
+  SaveMentorEvaluationDTO,
   UpdateSupervisionVisitDTO,
   VisitsListQueryDTO,
 } from './mentor.validation';
@@ -485,6 +487,24 @@ export async function listMentorDefenseScheduleHandler(
 ): Promise<void> {
   try {
     const data = await listMentorDefenseSchedules(req.user!.id);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function saveMentorEvaluationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const dto = req.body as SaveMentorEvaluationDTO;
+    const data = await upsertMentorEvaluation(
+      req.user!.id,
+      req.params.studentId as string,
+      dto
+    );
     res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);

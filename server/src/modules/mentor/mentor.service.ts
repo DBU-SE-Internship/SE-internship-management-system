@@ -413,7 +413,7 @@ export async function submitProgressFeedback(
 ): Promise<MentorProgressFeedbackDTO> {
   const placement = await prisma.placement.findFirst({
     where: { mentorId, studentId },
-    select: { id: true },
+    select: { id: true, supervisorId: true },
   });
 
   if (!placement) {
@@ -438,6 +438,14 @@ export async function submitProgressFeedback(
   const existing = IN_MEMORY_FEEDBACK.get(scopeKey) ?? [];
   IN_MEMORY_FEEDBACK.set(scopeKey, [feedback, ...existing]);
 
+  await prisma.notification.create({
+    data: {
+      recipientId: studentId,
+      title: `Mentor Progress Feedback (${dto.rating})`,
+      message: `${mentorName}: ${dto.comment}`,
+    },
+  });
+
   return feedback;
 }
 
@@ -452,7 +460,7 @@ export async function requestAdditionalProgressInfo(
 ): Promise<ProgressInfoRequestDTO> {
   const placement = await prisma.placement.findFirst({
     where: { mentorId, studentId },
-    select: { id: true },
+    select: { id: true, supervisorId: true },
   });
 
   if (!placement) {
@@ -477,6 +485,18 @@ export async function requestAdditionalProgressInfo(
   const scopeKey = buildScopeKey(mentorId, studentId);
   const existing = IN_MEMORY_INFO_REQUESTS.get(scopeKey) ?? [];
   IN_MEMORY_INFO_REQUESTS.set(scopeKey, [request, ...existing]);
+
+  const recipientId =
+    dto.target === 'STUDENT' ? studentId : placement.supervisorId;
+  if (recipientId) {
+    await prisma.notification.create({
+      data: {
+        recipientId,
+        title: 'Information Request from Academic Mentor',
+        message: `${mentorName}: ${dto.message}`,
+      },
+    });
+  }
 
   return request;
 }

@@ -40,6 +40,7 @@ import {
   markMentorNotificationReadHandler,
   requestAdditionalProgressInfoHandler,
   reviewMentorReportHandler,
+  saveMentorEvaluationHandler,
   submitProgressFeedbackHandler,
   updateSupervisionVisitHandler,
 } from './mentor.controller';
@@ -63,6 +64,7 @@ import {
   reportIdParamSchema,
   reportsListQuerySchema,
   reviewReportSchema,
+  saveMentorEvaluationSchema,
   sendMessageSchema,
   studentIdParamSchema,
   typingIndicatorSchema,
@@ -245,5 +247,12 @@ mentorRoutes.patch(
 
 // Defense Committee Schedule
 mentorRoutes.get('/defense-schedule', listMentorDefenseScheduleHandler);
+
+// Mentor Final Evaluation (0-25, hidden from students)
+mentorRoutes.put(
+  '/evaluations/:studentId',
+  validate({ params: studentIdParamSchema, body: saveMentorEvaluationSchema }),
+  saveMentorEvaluationHandler
+);
 
 export default mentorRoutes;

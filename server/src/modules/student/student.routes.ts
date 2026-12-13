@@ -9,6 +9,7 @@ import appealRoutes from './routes/appeal.routes';
 import companyApplicationRoutes from './routes/company-application.routes';
 import dashboardScheduleRoutes from './routes/dashboard-schedule.routes';
 import gradesRoutes from './routes/grades.routes';
+import messagesRoutes from './routes/messages.routes';
 import notificationRoutes from './routes/notification.routes';
 import placementRoutes from './routes/placement.routes';
 import reportRoutes from './routes/report.routes';
@@ -32,6 +33,7 @@ studentRoutes.use(reportRoutes);
 studentRoutes.use(studentTaskRoutes);
 studentRoutes.use(appealRoutes);
 studentRoutes.use(gradesRoutes);
+studentRoutes.use(messagesRoutes);
 studentRoutes.use(notificationRoutes);
 
 export default studentRoutes;
