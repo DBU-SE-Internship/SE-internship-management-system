@@ -225,6 +225,15 @@ export const notificationsQuerySchema = z.object({
     .transform((v) => v === 'true'),
 });
 
+export const saveMentorEvaluationSchema = z.object({
+  awardedScore: z
+    .number()
+    .min(0, 'Score must be at least 0.')
+    .max(25, 'Mentor evaluation score cannot exceed 25.'),
+  comment: z.string().trim().max(2000).optional(),
+  action: z.enum(['SAVE_DRAFT', 'SUBMIT']),
+});
+
 export type DashboardQueryDTO = z.infer<typeof dashboardQuerySchema>;
 export type ProgressListQueryDTO = z.infer<typeof progressListQuerySchema>;
 export type CreateProgressFeedbackDTO = z.infer<typeof createProgressFeedbackSchema>;
@@ -245,3 +254,4 @@ export type AddReportCommentDTO = z.infer<typeof addReportCommentSchema>;
 export type ReviewReportDTO = z.infer<typeof reviewReportSchema>;
 export type FinalReportActionDTO = z.infer<typeof finalReportActionSchema>;
 export type NotificationsQueryDTO = z.infer<typeof notificationsQuerySchema>;
+export type SaveMentorEvaluationDTO = z.infer<typeof saveMentorEvaluationSchema>;

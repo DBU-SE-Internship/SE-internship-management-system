@@ -30,6 +30,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/student/schedule':           'My Schedule',
   '/student/grades':             'My Grades',
   '/student/appeals':            'My Appeals',
+  '/student/messages':           'Messages',
   '/student/notifications':      'Notifications',
   // Mentor
   '/mentor':                     'Overview',

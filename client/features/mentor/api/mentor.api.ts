@@ -14,6 +14,7 @@ import type {
   MentorAttendanceOverview,
   MentorDashboardSummary,
   MentorDefenseRoomAssignment,
+  MentorEvaluationSummary,
   MentorNotificationCategory,
   MentorNotificationsResponse,
   MentorProgressFeedback,
@@ -448,6 +449,24 @@ export async function fetchMentorDefenseSchedule(): Promise<
 > {
   const response = await apiClient<MentorDefenseRoomAssignment[]>(
     '/mentor/defense-schedule'
+  );
+  return response.data;
+}
+
+export async function saveMentorEvaluation(
+  studentId: string,
+  payload: {
+    awardedScore: number;
+    comment?: string;
+    action: 'SAVE_DRAFT' | 'SUBMIT';
+  }
+): Promise<MentorEvaluationSummary> {
+  const response = await apiClient<MentorEvaluationSummary>(
+    `/mentor/evaluations/${encodeURIComponent(studentId)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
   );
   return response.data;
 }

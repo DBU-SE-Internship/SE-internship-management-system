@@ -12,6 +12,7 @@ import {
   fetchMentorReports,
   resolveReportPdfUrl,
   reviewMentorReport,
+  saveMentorEvaluation,
   signOrSubmitFinalMentorReport,
 } from '../api/mentor.api';
 import type { MentorReport, ReportReviewStatus } from '../types/mentor.types';
@@ -43,6 +44,9 @@ export function MentorReportsView() {
   const [reports, setReports] = useState<MentorReport[]>([]);
   const [activeTab, setActiveTab] = useState<'WEEKLY' | 'FORMAL'>('WEEKLY');
   const [showFilters, setShowFilters] = useState(false);
+  const [evalScoreInput, setEvalScoreInput] = useState('');
+  const [evalCommentInput, setEvalCommentInput] = useState('');
+  const [isSavingEval, setIsSavingEval] = useState(false);
   const [studentId, setStudentId] = useState(initialStudentId);
   const [statusFilter, setStatusFilter] = useState<'ALL' | ReportReviewStatus>('ALL');
   const [page, setPage] = useState(1);
@@ -116,6 +120,53 @@ export function MentorReportsView() {
   const selectedPdfKey = selectedReport?.attachmentUrl
     ? `${selectedReport.id}:${selectedReport.digitalSignature?.signedAt ?? 'unsigned'}`
     : null;
+
+  useEffect(() => {
+    if (selectedReport?.mentorEvaluation) {
+      setEvalScoreInput(String(selectedReport.mentorEvaluation.awardedScore));
+      setEvalCommentInput(selectedReport.mentorEvaluation.comment ?? '');
+    } else {
+      setEvalScoreInput('');
+      setEvalCommentInput('');
+    }
+  }, [selectedReport?.id, selectedReport?.mentorEvaluation]);
+
+  const handleUnifiedFinalSubmit = async () => {
+    if (!selectedReport) return;
+    const score = Number(evalScoreInput);
+    if (
+      selectedReport.mentorEvaluation?.status !== 'SUBMITTED' &&
+      (evalScoreInput.trim() === '' || Number.isNaN(score) || score < 0 || score > 25)
+    ) {
+      return;
+    }
+    if (!selectedReport.digitalSignature && signatureInput.trim().length < 3) {
+      return;
+    }
+    setIsSavingEval(true);
+    try {
+      if (selectedReport.mentorEvaluation?.status !== 'SUBMITTED') {
+        await saveMentorEvaluation(selectedReport.studentId, {
+          awardedScore: score,
+          comment: evalCommentInput.trim() || undefined,
+          action: 'SUBMIT',
+        });
+      }
+      if (!selectedReport.digitalSignature) {
+        await signOrSubmitFinalMentorReport(selectedReport.id, {
+          action: 'SIGN',
+          signatureName: signatureInput.trim(),
+        });
+      }
+      await signOrSubmitFinalMentorReport(selectedReport.id, {
+        action: 'SUBMIT_TO_DEPARTMENT',
+      });
+      const updated = await fetchMentorReports();
+      setReports(updated);
+    } finally {
+      setIsSavingEval(false);
+    }
+  };
 
   useEffect(() => {
     if (!selectedReport?.attachmentUrl || !showPdfPreview) {
@@ -627,45 +678,113 @@ export function MentorReportsView() {
                     </form>
                   )}
 
-                  {/* Final Report Digital Sign & Department Submission */}
-                  {selectedReport.category === 'FINAL' &&
-                    selectedReport.status !== 'SUBMITTED_TO_DEPARTMENT' && (
-                      <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                  {/* Unified Mentor Final Evaluation (0-25), Sign-Off & Department Submission */}
+                  {selectedReport.category === 'FINAL' && (
+                    <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-semibold uppercase text-foreground">
-                          Final Report Sign-Off &amp; Department Submission
+                          Final Evaluation (0–25) &amp; Department Submission
                         </p>
+                        {selectedReport.status === 'SUBMITTED_TO_DEPARTMENT' ? (
+                          <Badge variant="primary">Submitted to Dept</Badge>
+                        ) : selectedReport.mentorEvaluation?.status === 'DRAFT' ? (
+                          <Badge variant="warning">Draft Saved</Badge>
+                        ) : (
+                          <Badge variant="outline">Pending Sign-Off</Badge>
+                        )}
+                      </div>
 
-                        {!selectedReport.digitalSignature ? (
-                          <div className="flex flex-col gap-2 sm:flex-row">
+                      {selectedReport.status === 'SUBMITTED_TO_DEPARTMENT' ? (
+                        <div className="space-y-1 text-xs text-muted-foreground">
+                          {selectedReport.mentorEvaluation && (
+                            <p className="font-semibold text-foreground">
+                              Score: {selectedReport.mentorEvaluation.awardedScore} / 25
+                            </p>
+                          )}
+                          {selectedReport.mentorEvaluation?.comment && (
+                            <p>{selectedReport.mentorEvaluation.comment}</p>
+                          )}
+                          {selectedReport.digitalSignature && (
+                            <p>
+                              Signed by {selectedReport.digitalSignature.signedByName} (
+                              {selectedReport.digitalSignature.signedByIdentifier})
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <input
+                              type="number"
+                              min={0}
+                              max={25}
+                              step={0.5}
+                              disabled={selectedReport.mentorEvaluation?.status === 'SUBMITTED'}
+                              value={evalScoreInput}
+                              onChange={(e) => setEvalScoreInput(e.target.value)}
+                              placeholder="Score (0 - 25)"
+                              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground sm:w-36"
+                            />
+                            <input
+                              type="text"
+                              disabled={selectedReport.mentorEvaluation?.status === 'SUBMITTED'}
+                              value={evalCommentInput}
+                              onChange={(e) => setEvalCommentInput(e.target.value)}
+                              placeholder="Optional evaluation remark for Department Head..."
+                              className="h-9 flex-1 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+                            />
+                          </div>
+
+                          {!selectedReport.digitalSignature && (
                             <input
                               type="text"
                               value={signatureInput}
                               onChange={(e) => setSignatureInput(e.target.value)}
                               placeholder="Type your full name to digitally sign..."
-                              className="h-9 flex-1 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+                              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground"
                             />
+                          )}
+
+                          <div className="flex flex-wrap gap-2">
+                            {selectedReport.mentorEvaluation?.status !== 'SUBMITTED' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                isLoading={isSavingEval}
+                                onClick={async () => {
+                                  const score = Number(evalScoreInput);
+                                  if (Number.isNaN(score) || score < 0 || score > 25) return;
+                                  setIsSavingEval(true);
+                                  try {
+                                    await saveMentorEvaluation(selectedReport.studentId, {
+                                      awardedScore: score,
+                                      comment: evalCommentInput.trim() || undefined,
+                                      action: 'SAVE_DRAFT',
+                                    });
+                                    setReports(await fetchMentorReports());
+                                  } finally {
+                                    setIsSavingEval(false);
+                                  }
+                                }}
+                              >
+                                Save Draft
+                              </Button>
+                            )}
                             <Button
                               type="button"
+                              variant="primary"
                               size="sm"
-                              isLoading={isSubmitting}
-                              onClick={() => void handleFinalAction('SIGN')}
+                              isLoading={isSavingEval}
+                              onClick={() => void handleUnifiedFinalSubmit()}
                             >
-                              Approve &amp; Digitally Sign
+                              Approve, Sign &amp; Submit to Department
                             </Button>
                           </div>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            isLoading={isSubmitting}
-                            onClick={() => void handleFinalAction('SUBMIT_TO_DEPARTMENT')}
-                          >
-                            Submit Signed Final Report to Department
-                          </Button>
-                        )}
-                      </div>
-                    )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Review & Comment History */}
                   {selectedReport.comments.length > 0 && (

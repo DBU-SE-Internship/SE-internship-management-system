@@ -169,6 +169,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Schedule',      href: '/student/schedule',      icon: Icons.calendar },
     { label: 'Grades',        href: '/student/grades',        icon: Icons.star },
     { label: 'Appeals',       href: '/student/appeals',       icon: Icons.alert },
+    { label: 'Messages',      href: '/student/messages',      icon: Icons.message },
     { label: 'Notifications', href: '/student/notifications', icon: Icons.bell },
   ],
   MENTOR: [

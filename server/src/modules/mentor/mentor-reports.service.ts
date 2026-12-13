@@ -78,7 +78,20 @@ function mapPrismaReportToDTO(row: {
   submittedAt: Date;
   updatedAt: Date;
   student: { id: string; name: string; identifier: string };
-  placement: { id: string; company: { name: string } };
+  placement: {
+    id: string;
+    company: { name: string };
+    mentorEvaluation?: {
+      id: string;
+      placementId: string;
+      studentId: string;
+      awardedScore: number;
+      maxScore: number;
+      comment: string | null;
+      status: 'DRAFT' | 'SUBMITTED';
+      submittedAt: Date | null;
+    } | null;
+  };
   comments: Array<{
     id: string;
     authorId: string;
@@ -132,6 +145,20 @@ function mapPrismaReportToDTO(row: {
           }
         : null,
     submittedToDepartmentAt: submittedToDeptAt,
+    mentorEvaluation: row.placement.mentorEvaluation
+      ? {
+          id: row.placement.mentorEvaluation.id,
+          placementId: row.placement.mentorEvaluation.placementId,
+          studentId: row.placement.mentorEvaluation.studentId,
+          awardedScore: row.placement.mentorEvaluation.awardedScore,
+          maxScore: row.placement.mentorEvaluation.maxScore,
+          comment: row.placement.mentorEvaluation.comment,
+          status: row.placement.mentorEvaluation.status,
+          submittedAt: row.placement.mentorEvaluation.submittedAt
+            ? row.placement.mentorEvaluation.submittedAt.toISOString()
+            : null,
+        }
+      : null,
   };
 }
 
@@ -142,6 +169,18 @@ const REPORT_INCLUDE = {
       id: true,
       mentorId: true,
       company: { select: { name: true } },
+      mentorEvaluation: {
+        select: {
+          id: true,
+          placementId: true,
+          studentId: true,
+          awardedScore: true,
+          maxScore: true,
+          comment: true,
+          status: true,
+          submittedAt: true,
+        },
+      },
     },
   },
   comments: {
