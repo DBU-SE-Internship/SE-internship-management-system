@@ -64,6 +64,8 @@ const PLACEMENT_CONTEXT_SELECT = {
   studentId: true,
   companyId: true,
   mentorId: true,
+  startDate: true,
+  endDate: true,
   status: true,
   company: {
     select: { name: true },
@@ -98,6 +100,8 @@ function mapPlacementContext(row: {
   studentId: string;
   companyId: string;
   mentorId: string | null;
+  startDate: Date;
+  endDate: Date;
   status: PlacementStatus;
   company: { name: string };
   student: {
@@ -139,6 +143,8 @@ function mapPlacementContext(row: {
     companyId: row.companyId,
     companyName: row.company.name,
     advisorId: row.mentorId,
+    startDate: row.startDate.toISOString().slice(0, 10),
+    endDate: row.endDate.toISOString().slice(0, 10),
     status: row.status,
     evaluationStatus: matchingEval?.status ?? 'DRAFT',
   };

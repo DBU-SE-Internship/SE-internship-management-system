@@ -4,6 +4,7 @@ import type {
   AbsenceAlertLevelDTO,
   AttendancePeriodSummaryDTO,
   AttendanceStatusDTO,
+  DbuReportingPeriodSummaryDTO,
   MonthlyMatrixDayDTO,
   MonthlySheetDayCellDTO,
   MonthlySheetWeekRowDTO,
@@ -31,6 +32,46 @@ function addDaysIso(isoDate: string, days: number): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day + days));
   return utc.toISOString().slice(0, 10);
+}
+
+function getUtcDayOfWeek(isoDate: string): number {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+function formatShortDateLabel(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(
+    'en-US',
+    {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }
+  );
+}
+
+function formatPeriodRangeLabel(startIso: string, endIso: string): string {
+  const [sy, sm, sd] = startIso.split('-').map(Number);
+  const [ey, em, ed] = endIso.split('-').map(Number);
+  const startLabel = formatShortDateLabel(startIso);
+  const endLabel = new Date(Date.UTC(ey, em - 1, ed)).toLocaleDateString(
+    'en-US',
+    {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }
+  );
+  if (sy !== ey) {
+    const startWithYear = new Date(Date.UTC(sy, sm - 1, sd)).toLocaleDateString(
+      'en-US',
+      { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }
+    );
+    return `${startWithYear} – ${endLabel}`;
+  }
+  return `${startLabel} – ${endLabel}`;
 }
 
 interface CountTotals {
@@ -180,6 +221,54 @@ export const ATTENDANCE_POLICY = {
 
   getLockReason: getAttendanceLockReason,
 
+  isWorkingDay(dateStr: string): boolean {
+    const dow = getUtcDayOfWeek(dateStr);
+    return dow >= 1 && dow <= 5;
+  },
+
+  assertWorkingDay(dateStr: string): void {
+    if (!this.isWorkingDay(dateStr)) {
+      throw new AppError(
+        'Attendance can only be recorded on company working days (Monday–Friday).',
+        422,
+        'VALIDATION_ERROR'
+      );
+    }
+  },
+
+  assertWithinPlacementPeriod(
+    dateStr: string,
+    placementStartDate: string,
+    placementEndDate: string
+  ): void {
+    if (dateStr < placementStartDate || dateStr > placementEndDate) {
+      throw new AppError(
+        `Attendance date (${dateStr}) must fall within the internship period (${placementStartDate} to ${placementEndDate}).`,
+        422,
+        'VALIDATION_ERROR'
+      );
+    }
+  },
+
+  getSheetRowLockReason(
+    placementStatus: PlacementStatus,
+    evaluationStatus: StudentEvaluationStatus,
+    dateStr: string,
+    placementStartDate: string,
+    placementEndDate: string
+  ): string | null {
+    const statusLock = getAttendanceLockReason(placementStatus, evaluationStatus);
+    if (statusLock) return statusLock;
+
+    if (!this.isWorkingDay(dateStr)) {
+      return 'Non-working day (weekend — Monday to Friday only).';
+    }
+    if (dateStr < placementStartDate || dateStr > placementEndDate) {
+      return `Outside internship period (${placementStartDate} to ${placementEndDate}).`;
+    }
+    return null;
+  },
+
   assertMutable(
     placementStatus: PlacementStatus,
     evaluationStatus: StudentEvaluationStatus
@@ -240,54 +329,132 @@ export const ATTENDANCE_POLICY = {
     };
   },
 
+  buildDbuReportingPeriods(
+    placementStartDate: string,
+    placementEndDate: string,
+    referenceTodayIso = getMaxAllowedTodayIso()
+  ): DbuReportingPeriodSummaryDTO[] {
+    const safeStart = placementStartDate.slice(0, 10);
+    const safeEnd =
+      placementEndDate.slice(0, 10) >= safeStart
+        ? placementEndDate.slice(0, 10)
+        : safeStart;
+
+    const periods: DbuReportingPeriodSummaryDTO[] = [];
+    let periodNumber = 1;
+    let cursorStart = safeStart;
+
+    while (cursorStart <= safeEnd && periodNumber <= 24) {
+      const rawEnd = addDaysIso(cursorStart, 27);
+      const periodEnd = rawEnd <= safeEnd ? rawEnd : safeEnd;
+      periods.push({
+        periodNumber,
+        startDate: cursorStart,
+        endDate: periodEnd,
+        label: `Month ${periodNumber} (${formatPeriodRangeLabel(cursorStart, periodEnd)})`,
+        isPeriodComplete: referenceTodayIso >= periodEnd,
+      });
+
+      if (periodEnd >= safeEnd) {
+        break;
+      }
+      cursorStart = addDaysIso(periodEnd, 1);
+      periodNumber += 1;
+    }
+
+    return periods;
+  },
+
   buildDbuMonthlyGrid(
-    month: string,
+    placementStartDate: string,
+    placementEndDate: string,
     records: ReadonlyArray<
       Pick<StoredAttendanceEntry, 'id' | 'date' | 'status' | 'remark'>
-    >
+    >,
+    options: {
+      period?: number;
+      month?: string;
+      referenceTodayIso?: string;
+    } = {}
   ): {
+    month: string;
     monthLabel: string;
+    periodNumber: number;
+    periodStartDate: string;
+    periodEndDate: string;
+    nextPeriodStartDate: string | null;
+    isPeriodComplete: boolean;
+    availablePeriods: DbuReportingPeriodSummaryDTO[];
     totalAbsentInMonth: number;
     totalPresentInMonth: number;
     totalLateInMonth: number;
     totalExcusedInMonth: number;
     weeks: MonthlySheetWeekRowDTO[];
   } {
-    const [year, monthNum] = month.split('-').map(Number);
-    const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
-    const monthLabel = new Date(
-      Date.UTC(year, monthNum - 1, 1)
-    ).toLocaleDateString('en-US', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+    const referenceTodayIso =
+      options.referenceTodayIso ?? this.getLocalTodayIso();
+    const safeStart = placementStartDate.slice(0, 10);
+    const safeEnd =
+      placementEndDate.slice(0, 10) >= safeStart
+        ? placementEndDate.slice(0, 10)
+        : safeStart;
+
+    const availablePeriods = this.buildDbuReportingPeriods(
+      safeStart,
+      safeEnd,
+      referenceTodayIso
+    );
+
+    let selectedPeriod =
+      options.period !== undefined
+        ? availablePeriods.find((p) => p.periodNumber === options.period)
+        : undefined;
+
+    if (!selectedPeriod && options.month) {
+      const monthPrefix = `${options.month}-`;
+      selectedPeriod = availablePeriods.find(
+        (p) =>
+          p.startDate.startsWith(monthPrefix) ||
+          p.endDate.startsWith(monthPrefix) ||
+          (p.startDate.slice(0, 7) <= options.month! &&
+            p.endDate.slice(0, 7) >= options.month!)
+      );
+    }
+
+    if (!selectedPeriod) {
+      selectedPeriod =
+        availablePeriods.find(
+          (p) => p.startDate <= referenceTodayIso && referenceTodayIso <= p.endDate
+        ) ??
+        (referenceTodayIso > safeEnd
+          ? availablePeriods[availablePeriods.length - 1]
+          : availablePeriods[0]);
+    }
+
+    const periodStartDate = selectedPeriod.startDate;
+    const periodEndDate = selectedPeriod.endDate;
+    const nextPeriodStartDate =
+      periodEndDate < safeEnd ? addDaysIso(periodEndDate, 1) : null;
 
     const recordByDate = new Map(
-      records.filter((r) => r.date.startsWith(`${month}-`)).map((r) => [r.date, r])
+      records
+        .filter(
+          (r) =>
+            r.date >= periodStartDate &&
+            r.date <= periodEndDate &&
+            this.isWorkingDay(r.date)
+        )
+        .map((r) => [r.date, r])
     );
 
     const makeEmptyCell = (): MonthlySheetDayCellDTO => ({
       date: null,
       dayOfMonth: null,
+      displayDate: null,
       status: null,
       remark: null,
       recordId: null,
     });
-
-    const createEmptyWeek = (weekNumber: number): MonthlySheetWeekRowDTO => ({
-      weekNumber,
-      weekLabel: `Week ${weekNumber}`,
-      monday: makeEmptyCell(),
-      tuesday: makeEmptyCell(),
-      wednesday: makeEmptyCell(),
-      thursday: makeEmptyCell(),
-      friday: makeEmptyCell(),
-    });
-
-    const weeks: MonthlySheetWeekRowDTO[] = [];
-    let currentWeek = createEmptyWeek(1);
-    let currentHasDays = false;
 
     const weekdayKeys: Record<
       number,
@@ -300,39 +467,49 @@ export const ATTENDANCE_POLICY = {
       5: 'friday',
     };
 
-    for (let day = 1; day <= daysInMonth; day += 1) {
-      const utc = new Date(Date.UTC(year, monthNum - 1, day));
-      const dow = utc.getUTCDay();
-      if (dow === 0 || dow === 6) {
-        continue;
-      }
+    const weeks: MonthlySheetWeekRowDTO[] = [];
+    for (let weekIdx = 0; weekIdx < 4; weekIdx += 1) {
+      const weekNumber = weekIdx + 1;
+      const weekStart = addDaysIso(periodStartDate, weekIdx * 7);
+      const rawWeekEnd = addDaysIso(weekStart, 6);
+      const weekEnd = rawWeekEnd <= periodEndDate ? rawWeekEnd : periodEndDate;
 
-      if (dow === 1 && currentHasDays) {
-        weeks.push(currentWeek);
-        currentWeek = createEmptyWeek(weeks.length + 1);
-      }
-
-      const isoDate = `${month}-${String(day).padStart(2, '0')}`;
-      const match = recordByDate.get(isoDate);
-      const cell: MonthlySheetDayCellDTO = {
-        date: isoDate,
-        dayOfMonth: day,
-        status: match?.status ?? null,
-        remark: match?.remark ?? null,
-        recordId: match?.id ?? null,
+      const row: MonthlySheetWeekRowDTO = {
+        weekNumber,
+        weekLabel: `Week ${weekNumber}`,
+        dateRangeLabel:
+          weekStart <= periodEndDate
+            ? `${formatShortDateLabel(weekStart)} – ${formatShortDateLabel(weekEnd)}`
+            : 'Completed',
+        monday: makeEmptyCell(),
+        tuesday: makeEmptyCell(),
+        wednesday: makeEmptyCell(),
+        thursday: makeEmptyCell(),
+        friday: makeEmptyCell(),
       };
 
-      const key = weekdayKeys[dow];
-      currentWeek[key] = cell;
-      currentHasDays = true;
-    }
+      for (let offset = 0; offset < 7; offset += 1) {
+        const isoDate = addDaysIso(weekStart, offset);
+        if (isoDate > periodEndDate) break;
 
-    if (currentHasDays) {
-      weeks.push(currentWeek);
-    }
+        const dow = getUtcDayOfWeek(isoDate);
+        if (dow === 0 || dow === 6) continue;
 
-    while (weeks.length < 4) {
-      weeks.push(createEmptyWeek(weeks.length + 1));
+        const key = weekdayKeys[dow];
+        const match = recordByDate.get(isoDate);
+        const dayOfMonth = Number(isoDate.slice(8, 10));
+
+        row[key] = {
+          date: isoDate,
+          dayOfMonth,
+          displayDate: formatShortDateLabel(isoDate),
+          status: match?.status ?? null,
+          remark: match?.remark ?? null,
+          recordId: match?.id ?? null,
+        };
+      }
+
+      weeks.push(row);
     }
 
     let totalAbsentInMonth = 0;
@@ -347,7 +524,14 @@ export const ATTENDANCE_POLICY = {
     }
 
     return {
-      monthLabel,
+      month: periodStartDate.slice(0, 7),
+      monthLabel: selectedPeriod.label,
+      periodNumber: selectedPeriod.periodNumber,
+      periodStartDate,
+      periodEndDate,
+      nextPeriodStartDate,
+      isPeriodComplete: selectedPeriod.isPeriodComplete,
+      availablePeriods,
       totalAbsentInMonth,
       totalPresentInMonth,
       totalLateInMonth,

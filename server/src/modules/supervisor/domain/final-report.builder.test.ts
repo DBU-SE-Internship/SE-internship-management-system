@@ -160,6 +160,7 @@ test('FinalReportBuilder locks editing once report status is SUBMITTED', () => {
       strengths: 'Strong problem solving skills',
       areasForImprovement: 'Write more integration tests',
       recommendation: 'Recommended for distinction',
+      dbuAssessment: null,
       status: 'SUBMITTED',
       submittedAt: '2026-10-01T15:00:00.000Z',
       createdAt: '2026-09-28T10:00:00.000Z',

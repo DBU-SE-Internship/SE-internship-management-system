@@ -129,8 +129,9 @@ function DailyRollCallSection({
           <div>
             <CardTitle>Daily Attendance Sheet</CardTitle>
             <CardDescription>
-              Log daily presence for assigned interns. Re-saving a date updates the
-              existing record cleanly (one entry per student per date).
+              Log daily presence for assigned interns on company working days
+              (Monday–Friday) within their placement dates. Re-saving a date
+              updates the existing record cleanly.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-end gap-2">
@@ -155,6 +156,19 @@ function DailyRollCallSection({
             </Button>
           </div>
         </div>
+        {(() => {
+          const parsed = new Date(`${sheetDate}T00:00:00.000Z`);
+          const dow = Number.isNaN(parsed.getTime()) ? -1 : parsed.getUTCDay();
+          if (dow === 0 || dow === 6) {
+            return (
+              <Alert variant="warning" title="Non-Working Day (Weekend)">
+                Attendance is recorded only on company working days
+                (Monday–Friday). Select a weekday to log attendance.
+              </Alert>
+            );
+          }
+          return null;
+        })()}
       </CardHeader>
 
       <CardContent className="p-0">

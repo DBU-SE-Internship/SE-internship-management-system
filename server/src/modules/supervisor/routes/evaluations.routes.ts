@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
 import {
+  downloadSupervisorMonthlyReportPdfHandler,
   getSupervisorEvaluationDetailHandler,
   listSupervisorEvaluationsHandler,
   saveMonthlyEvaluationDraftHandler,
@@ -54,6 +55,12 @@ evaluationsRoutes.post(
     body: monthlyEvaluationActionSchema,
   }),
   submitMonthlyEvaluationHandler
+);
+
+evaluationsRoutes.get(
+  '/:studentId/monthly/:monthNumber/pdf',
+  validate({ params: monthlyEvaluationParamsSchema }),
+  downloadSupervisorMonthlyReportPdfHandler
 );
 
 export default evaluationsRoutes;

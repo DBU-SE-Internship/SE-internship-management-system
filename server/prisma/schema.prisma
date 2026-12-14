@@ -392,8 +392,10 @@ model User {
   studentFinalEvaluations       SupervisorEvaluation[]  @relation("StudentFinalSupervisorEval")
   supervisorRecordedAttendance  Attendance[]            @relation("SupervisorRecordedAttendance")
   studentAttendances            Attendance[]            @relation("StudentAttendance")
-  supervisorFinalReports        SupervisorFinalReport[] @relation("SupervisorAuthoredFinalReport")
-  studentSupervisorFinalReports SupervisorFinalReport[] @relation("StudentSupervisorFinalReport")
+  supervisorFinalReports        SupervisorFinalReport[]   @relation("SupervisorAuthoredFinalReport")
+  studentSupervisorFinalReports SupervisorFinalReport[]   @relation("StudentSupervisorFinalReport")
+  supervisorMonthlyReports      SupervisorMonthlyReport[] @relation("SupervisorAuthoredMonthlyReport")
+  studentSupervisorMonthlyReports SupervisorMonthlyReport[] @relation("StudentSupervisorMonthlyReport")
   studentSupervisionVisits      SupervisionVisit[]      @relation("StudentSupervisionVisits")
   mentorSupervisionVisits       SupervisionVisit[]      @relation("MentorSupervisionVisits")
   supervisorSupervisionVisits   SupervisionVisit[]      @relation("SupervisorSupervisionVisits")
@@ -825,6 +827,7 @@ model Placement {
   attendances           Attendance[]
   supervisorEvaluations SupervisorEvaluation[]
   supervisorFinalReport SupervisorFinalReport?
+  supervisorMonthlyReports SupervisorMonthlyReport[]
   supervisionVisits     SupervisionVisit[]
   conversations         Conversation[]
   reports               Report[]
@@ -1079,6 +1082,7 @@ model SupervisorFinalReport {
   strengths           String?           @db.Text
   areasForImprovement String?           @db.Text
   recommendation      String?           @db.Text
+  dbuAssessment       Json?
   status              FinalReportStatus @default(DRAFT)
   submittedAt         DateTime?
   createdAt           DateTime          @default(now())
@@ -1091,6 +1095,40 @@ model SupervisorFinalReport {
   @@index([supervisorId])
   @@index([status])
   @@map("supervisor_final_reports")
+}
+
+model SupervisorMonthlyReport {
+  id                   String    @id @default(cuid())
+  placementId          String
+  supervisorId         String
+  studentId            String
+  monthNumber          Int
+  monthLabel           String
+  status               String    @default("DRAFT")
+  scores               Json
+  generalSubtotal      Float
+  personalSubtotal     Float
+  professionalSubtotal Float
+  totalPercentage      Float
+  remark               String?   @db.Text
+  submittedToHead      Boolean   @default(false)
+  digitalSignature     Json?
+  attendanceSnapshot   Json?
+  pdfFileName          String?
+  pdfContent           Bytes?
+  submittedAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  placement  Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  supervisor User      @relation("SupervisorAuthoredMonthlyReport", fields: [supervisorId], references: [id], onDelete: Restrict)
+  student    User      @relation("StudentSupervisorMonthlyReport", fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([placementId, monthNumber])
+  @@index([supervisorId])
+  @@index([studentId, monthNumber])
+  @@index([status])
+  @@map("supervisor_monthly_reports")
 }
 
 model SupervisionVisit {

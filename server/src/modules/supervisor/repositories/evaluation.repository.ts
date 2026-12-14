@@ -1,10 +1,14 @@
 import { prisma } from '../../../config/prisma';
+import { ROLES, USER_STATUSES } from '../../../shared/constants/roles';
 import {
+  mapPrismaPlacementRecord,
   mapPrismaTaskRecord,
+  PLACEMENT_WITH_RELATIONS_INCLUDE,
   TASK_WITH_RELATIONS_INCLUDE,
 } from './placement.mapper';
 import type {
   AttendanceRecord,
+  SupervisorPlacementRecord,
   SupervisorTaskRecord,
 } from '../types/supervisor.records';
 import type { EvaluationRecordDetails } from '../types/evaluations.types';
@@ -60,6 +64,24 @@ export interface ISupervisorEvaluationRepository {
   findSubmittedStudentEvaluationSnapshot(
     studentId: string
   ): Promise<StudentPlacementEvaluationSnapshot | null>;
+  findPlacementsWithSupervisorByIds(placementIds: string[]): Promise<
+    Array<{
+      placement: SupervisorPlacementRecord;
+      supervisorDisplayName: string;
+      attendances: AttendanceRecord[];
+    }>
+  >;
+  notifyDepartmentHeadMonthlyReport(params: {
+    placementId: string;
+    studentName: string;
+    studentIdentifier: string;
+    monthNumber: 1 | 2 | 3 | 4;
+    monthLabel: string;
+    totalPercentage: number;
+    totalAbsentInMonth: number;
+    supervisorName: string;
+  }): Promise<void>;
+  findUserIdentifierById(userId: string): Promise<string | null>;
 }
 
 function mapEvaluationRow(row: {
@@ -296,6 +318,76 @@ class PrismaSupervisorEvaluationRepository
         remark: record.remark,
       })),
     };
+  }
+
+  async findPlacementsWithSupervisorByIds(placementIds: string[]): Promise<
+    Array<{
+      placement: SupervisorPlacementRecord;
+      supervisorDisplayName: string;
+      attendances: AttendanceRecord[];
+    }>
+  > {
+    if (placementIds.length === 0) return [];
+    const placements = await prisma.placement.findMany({
+      where: { id: { in: placementIds } },
+      include: {
+        ...PLACEMENT_WITH_RELATIONS_INCLUDE,
+        supervisor: { select: { name: true } },
+        attendances: { orderBy: { date: 'asc' } },
+      },
+    });
+
+    return placements.map((row) => ({
+      placement: mapPrismaPlacementRecord(row),
+      supervisorDisplayName: row.supervisor?.name ?? 'Company Supervisor',
+      attendances: row.attendances.map((record) => ({
+        id: record.id,
+        placementId: record.placementId,
+        supervisorId: record.supervisorId,
+        date: record.date.toISOString().slice(0, 10),
+        status: record.status,
+        remark: record.remark,
+      })),
+    }));
+  }
+
+  async notifyDepartmentHeadMonthlyReport(params: {
+    placementId: string;
+    studentName: string;
+    studentIdentifier: string;
+    monthNumber: 1 | 2 | 3 | 4;
+    monthLabel: string;
+    totalPercentage: number;
+    totalAbsentInMonth: number;
+    supervisorName: string;
+  }): Promise<void> {
+    const heads = await prisma.user.findMany({
+      where: {
+        role: ROLES.DEPARTMENT_HEAD,
+        status: USER_STATUSES.ACTIVE,
+      },
+      select: { id: true },
+    });
+    if (heads.length === 0) return;
+
+    await prisma.notification.createMany({
+      data: heads.map((head) => ({
+        recipientId: head.id,
+        title: `Supervisor Month ${params.monthNumber} Report Submitted`,
+        message: `${params.supervisorName} submitted ${params.monthLabel} combined report for ${params.studentName} (${params.studentIdentifier}): Evaluation ${params.totalPercentage.toFixed(2)}%, ${params.totalAbsentInMonth} absent day(s) in period.`,
+        type: 'REPORT',
+        entityType: 'SUPERVISOR_MONTHLY_REPORT',
+        entityId: `${params.placementId}:month:${params.monthNumber}`,
+      })),
+    });
+  }
+
+  async findUserIdentifierById(userId: string): Promise<string | null> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { identifier: true },
+    });
+    return user?.identifier ?? null;
   }
 }
 

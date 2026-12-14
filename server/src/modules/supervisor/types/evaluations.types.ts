@@ -1,4 +1,8 @@
 import type {
+  AbsenceAlertLevelDTO,
+  MonthlySheetWeekRowDTO,
+} from './attendance.types';
+import type {
   EvaluationSummaryRecord,
   SupervisorTaskRecord,
 } from './supervisor.records';
@@ -109,6 +113,26 @@ export interface DbuCriterionScoresDTO {
   projectQuality: number;
 }
 
+export interface MonthlyAttendanceSnapshotDTO {
+  periodNumber: 1 | 2 | 3 | 4;
+  periodStartDate: string;
+  periodEndDate: string;
+  isPeriodComplete: boolean;
+  totalPresentInMonth: number;
+  totalAbsentInMonth: number;
+  totalLateInMonth: number;
+  totalExcusedInMonth: number;
+  cumulativeAbsentDays: number;
+  absenceStatus: AbsenceAlertLevelDTO;
+  weeks: MonthlySheetWeekRowDTO[];
+}
+
+export interface MonthlyDigitalSignatureDTO {
+  signedByName: string;
+  signedByIdentifier: string;
+  signedAt: string;
+}
+
 export interface MonthlyEvaluationRecordDTO {
   monthNumber: 1 | 2 | 3 | 4;
   monthLabel: string;
@@ -121,6 +145,41 @@ export interface MonthlyEvaluationRecordDTO {
   remark: string | null;
   updatedAt: string | null;
   submittedAt: string | null;
+  submittedToHead: boolean;
+  digitalSignature: MonthlyDigitalSignatureDTO | null;
+  pdfFileName: string | null;
+  pdfUrl: string | null;
+  attendanceSnapshot: MonthlyAttendanceSnapshotDTO | null;
+}
+
+export interface DepartmentHeadMonthlyReportDTO {
+  placementId: string;
+  student: {
+    id: string;
+    name: string;
+    identifier: string;
+    department: string;
+    academicYear: string;
+  };
+  companyName: string;
+  supervisorId: string;
+  supervisorName: string;
+  monthNumber: 1 | 2 | 3 | 4;
+  monthLabel: string;
+  submittedAt: string;
+  digitalSignature: MonthlyDigitalSignatureDTO | null;
+  pdfFileName: string | null;
+  pdfUrl: string | null;
+  evaluation: MonthlyEvaluationRecordDTO;
+  attendanceSheet: MonthlyAttendanceSnapshotDTO;
+}
+
+export interface ListDepartmentHeadMonthlyReportsQueryInput {
+  page: number;
+  limit: number;
+  search?: string;
+  monthNumber?: 1 | 2 | 3 | 4;
+  studentId?: string;
 }
 
 export interface DbuOverallSummaryDTO {
@@ -173,6 +232,7 @@ export interface SupervisorEvaluationDetailDTO {
   rawTasksAwardedScore: number;
   totalPercentage: number;
   monthlyEvaluations: MonthlyEvaluationRecordDTO[];
+  monthlyAttendanceSheets: MonthlyAttendanceSnapshotDTO[];
   overallDbuSummary: DbuOverallSummaryDTO;
 }
 
@@ -213,6 +273,7 @@ export interface SubmitEvaluationInput {
 export interface MonthlyEvaluationActionInput {
   monthLabel?: string;
   remark?: string | null;
+  signatureName?: string;
   scores: DbuCriterionScoresDTO;
 }
 

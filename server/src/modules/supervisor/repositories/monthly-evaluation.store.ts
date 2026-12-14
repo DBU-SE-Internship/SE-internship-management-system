@@ -1,10 +1,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { Prisma } from '@prisma/client';
+import { prisma } from '../../../config/prisma';
 import {
+  EMPTY_DBU_SCORES,
   buildEmptyMonthlyEvaluations,
   computeDbuRubricTotals,
 } from '../domain/dbu-evaluation.policy';
 import type {
+  DbuCriterionScoresDTO,
+  MonthlyAttendanceSnapshotDTO,
+  MonthlyDigitalSignatureDTO,
   MonthlyEvaluationActionInput,
   MonthlyEvaluationRecordDTO,
 } from '../types/evaluations.types';
@@ -16,121 +22,328 @@ function resolveServerRoot(): string {
     : path.resolve(process.cwd(), 'server');
 }
 
-const MONTHLY_EVAL_DIR = path.join(
+const LEGACY_MONTHLY_EVAL_DIR = path.join(
   resolveServerRoot(),
   'uploads',
   'supervisor-evaluations'
 );
 
-function resolvePlacementFilePath(placementId: string): string {
+function resolveLegacyPlacementFilePath(placementId: string): string {
   const safeId =
     path.basename(placementId.trim()).replace(/[^a-zA-Z0-9_-]/g, '_') ||
     'unknown';
-  return path.join(MONTHLY_EVAL_DIR, `${safeId}.json`);
+  return path.join(LEGACY_MONTHLY_EVAL_DIR, `${safeId}.json`);
+}
+
+function normalizeScores(raw: unknown): DbuCriterionScoresDTO {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...EMPTY_DBU_SCORES };
+  }
+  return {
+    ...EMPTY_DBU_SCORES,
+    ...(raw as Partial<DbuCriterionScoresDTO>),
+  };
+}
+
+function normalizeDigitalSignature(
+  raw: unknown
+): MonthlyDigitalSignatureDTO | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Partial<MonthlyDigitalSignatureDTO>;
+  if (
+    typeof obj.signedByName === 'string' &&
+    typeof obj.signedByIdentifier === 'string' &&
+    typeof obj.signedAt === 'string'
+  ) {
+    return {
+      signedByName: obj.signedByName,
+      signedByIdentifier: obj.signedByIdentifier,
+      signedAt: obj.signedAt,
+    };
+  }
+  return null;
+}
+
+function normalizeAttendanceSnapshot(
+  raw: unknown
+): MonthlyAttendanceSnapshotDTO | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  return raw as MonthlyAttendanceSnapshotDTO;
+}
+
+async function readLegacyMonthsFromDisk(
+  placementId: string
+): Promise<MonthlyEvaluationRecordDTO[] | null> {
+  try {
+    const raw = await fs.readFile(
+      resolveLegacyPlacementFilePath(placementId),
+      'utf8'
+    );
+    const parsed = JSON.parse(raw) as Partial<MonthlyEvaluationRecordDTO>[];
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+
+    const defaults = buildEmptyMonthlyEvaluations();
+    return defaults.map((def) => {
+      const match = parsed.find((m) => m.monthNumber === def.monthNumber);
+      if (!match || !match.scores) {
+        return def;
+      }
+      const scores = normalizeScores(match.scores);
+      const totals = computeDbuRubricTotals(scores);
+      return {
+        monthNumber: def.monthNumber,
+        monthLabel:
+          typeof match.monthLabel === 'string' && match.monthLabel.trim()
+            ? match.monthLabel
+            : def.monthLabel,
+        status:
+          match.status === 'SUBMITTED'
+            ? 'SUBMITTED'
+            : match.status === 'DRAFT'
+              ? 'DRAFT'
+              : 'NOT_STARTED',
+        scores,
+        generalSubtotal: totals.generalSubtotal,
+        personalSubtotal: totals.personalSubtotal,
+        professionalSubtotal: totals.professionalSubtotal,
+        totalPercentage: totals.totalPercentage,
+        remark: typeof match.remark === 'string' ? match.remark : null,
+        updatedAt: typeof match.updatedAt === 'string' ? match.updatedAt : null,
+        submittedAt:
+          typeof match.submittedAt === 'string' ? match.submittedAt : null,
+        submittedToHead:
+          typeof match.submittedToHead === 'boolean'
+            ? match.submittedToHead
+            : match.status === 'SUBMITTED',
+        digitalSignature: normalizeDigitalSignature(match.digitalSignature),
+        pdfFileName:
+          typeof match.pdfFileName === 'string' ? match.pdfFileName : null,
+        pdfUrl: typeof match.pdfUrl === 'string' ? match.pdfUrl : null,
+        attendanceSnapshot: normalizeAttendanceSnapshot(match.attendanceSnapshot),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export interface UpsertMonthlyReportOptions {
+  supervisorId?: string;
+  studentId?: string;
+  attendanceSnapshot?: MonthlyAttendanceSnapshotDTO | null;
+  digitalSignature?: MonthlyDigitalSignatureDTO | null;
+  pdfFileName?: string | null;
 }
 
 export interface IMonthlyEvaluationStore {
   findByPlacementId(placementId: string): Promise<MonthlyEvaluationRecordDTO[]>;
+  listAllStoredPlacementIds(): Promise<string[]>;
   upsertMonth(
     placementId: string,
     monthNumber: 1 | 2 | 3 | 4,
     input: MonthlyEvaluationActionInput,
-    targetStatus: 'DRAFT' | 'SUBMITTED'
+    targetStatus: 'DRAFT' | 'SUBMITTED',
+    options?: UpsertMonthlyReportOptions
   ): Promise<MonthlyEvaluationRecordDTO[]>;
 }
 
-class FileMonthlyEvaluationStore implements IMonthlyEvaluationStore {
+class PrismaMonthlyEvaluationStore implements IMonthlyEvaluationStore {
   async findByPlacementId(
     placementId: string
   ): Promise<MonthlyEvaluationRecordDTO[]> {
-    try {
-      const raw = await fs.readFile(
-        resolvePlacementFilePath(placementId),
-        'utf8'
-      );
-      const parsed = JSON.parse(raw) as Partial<MonthlyEvaluationRecordDTO>[];
-      const defaults = buildEmptyMonthlyEvaluations();
-      if (!Array.isArray(parsed)) {
-        return defaults;
-      }
+    const [dbRows, legacyMonths] = await Promise.all([
+      prisma.supervisorMonthlyReport.findMany({
+        where: { placementId },
+        orderBy: { monthNumber: 'asc' },
+      }),
+      readLegacyMonthsFromDisk(placementId),
+    ]);
 
-      return defaults.map((def) => {
-        const match = parsed.find((m) => m.monthNumber === def.monthNumber);
-        if (!match || !match.scores) {
-          return def;
-        }
-        const totals = computeDbuRubricTotals(match.scores);
-        return {
-          monthNumber: def.monthNumber,
-          monthLabel:
-            typeof match.monthLabel === 'string' && match.monthLabel.trim()
-              ? match.monthLabel
-              : def.monthLabel,
-          status:
-            match.status === 'SUBMITTED'
-              ? 'SUBMITTED'
-              : match.status === 'DRAFT'
-                ? 'DRAFT'
-                : 'NOT_STARTED',
-          scores: match.scores,
-          generalSubtotal: totals.generalSubtotal,
-          personalSubtotal: totals.personalSubtotal,
-          professionalSubtotal: totals.professionalSubtotal,
-          totalPercentage: totals.totalPercentage,
-          remark: typeof match.remark === 'string' ? match.remark : null,
-          updatedAt:
-            typeof match.updatedAt === 'string' ? match.updatedAt : null,
-          submittedAt:
-            typeof match.submittedAt === 'string' ? match.submittedAt : null,
-        };
-      });
-    } catch {
-      return buildEmptyMonthlyEvaluations();
+    if (dbRows.length === 0) {
+      return legacyMonths ?? buildEmptyMonthlyEvaluations();
     }
+
+    const baseMonths = legacyMonths ?? buildEmptyMonthlyEvaluations();
+    const byMonth = new Map(dbRows.map((row) => [row.monthNumber, row]));
+
+    return baseMonths.map((fallback) => {
+      const row = byMonth.get(fallback.monthNumber);
+      if (!row) {
+        return fallback;
+      }
+      const scores = normalizeScores(row.scores);
+      const totals = computeDbuRubricTotals(scores);
+      return {
+        monthNumber: fallback.monthNumber,
+        monthLabel: row.monthLabel.trim() || fallback.monthLabel,
+        status:
+          row.status === 'SUBMITTED'
+            ? 'SUBMITTED'
+            : row.status === 'DRAFT'
+              ? 'DRAFT'
+              : 'NOT_STARTED',
+        scores,
+        generalSubtotal: totals.generalSubtotal,
+        personalSubtotal: totals.personalSubtotal,
+        professionalSubtotal: totals.professionalSubtotal,
+        totalPercentage: totals.totalPercentage,
+        remark: row.remark,
+        updatedAt: row.updatedAt.toISOString(),
+        submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
+        submittedToHead: row.submittedToHead,
+        digitalSignature: normalizeDigitalSignature(row.digitalSignature),
+        pdfFileName: row.pdfFileName,
+        pdfUrl: null,
+        attendanceSnapshot: normalizeAttendanceSnapshot(row.attendanceSnapshot),
+      };
+    });
+  }
+
+  async listAllStoredPlacementIds(): Promise<string[]> {
+    const [dbRows, diskEntries] = await Promise.all([
+      prisma.supervisorMonthlyReport.findMany({
+        distinct: ['placementId'],
+        select: { placementId: true },
+      }),
+      fs.readdir(LEGACY_MONTHLY_EVAL_DIR).catch(() => [] as string[]),
+    ]);
+
+    const ids = new Set<string>(dbRows.map((r) => r.placementId));
+    for (const name of diskEntries) {
+      if (name.endsWith('.json')) {
+        const id = name.slice(0, -'.json'.length).trim();
+        if (id) ids.add(id);
+      }
+    }
+    return Array.from(ids);
   }
 
   async upsertMonth(
     placementId: string,
     monthNumber: 1 | 2 | 3 | 4,
     input: MonthlyEvaluationActionInput,
-    targetStatus: 'DRAFT' | 'SUBMITTED'
+    targetStatus: 'DRAFT' | 'SUBMITTED',
+    options?: UpsertMonthlyReportOptions
   ): Promise<MonthlyEvaluationRecordDTO[]> {
-    const current = await this.findByPlacementId(placementId);
     const totals = computeDbuRubricTotals(input.scores);
-    const nowIso = new Date().toISOString();
+    const existingList = await this.findByPlacementId(placementId);
+    const existingItem = existingList.find((m) => m.monthNumber === monthNumber);
 
-    const updatedList = current.map((item) => {
-      if (item.monthNumber !== monthNumber) {
-        return item;
-      }
-      return {
+    let supervisorId = options?.supervisorId;
+    let studentId = options?.studentId;
+    if (!supervisorId || !studentId) {
+      const placement = await prisma.placement.findUnique({
+        where: { id: placementId },
+        select: { supervisorId: true, studentId: true },
+      });
+      supervisorId = supervisorId ?? placement?.supervisorId ?? '';
+      studentId = studentId ?? placement?.studentId ?? '';
+    }
+
+    const monthLabel =
+      input.monthLabel?.trim() ||
+      existingItem?.monthLabel ||
+      `Month ${monthNumber}`;
+    const remark =
+      input.remark !== undefined
+        ? input.remark?.trim() || null
+        : (existingItem?.remark ?? null);
+    const submittedAtDate =
+      targetStatus === 'SUBMITTED'
+        ? new Date()
+        : existingItem?.submittedAt
+          ? new Date(existingItem.submittedAt)
+          : null;
+    const submittedToHead =
+      targetStatus === 'SUBMITTED'
+        ? true
+        : (existingItem?.submittedToHead ?? false);
+    const digitalSignature =
+      targetStatus === 'SUBMITTED'
+        ? (options?.digitalSignature ?? existingItem?.digitalSignature ?? null)
+        : (existingItem?.digitalSignature ?? null);
+    const attendanceSnapshot =
+      targetStatus === 'SUBMITTED'
+        ? (options?.attendanceSnapshot ?? existingItem?.attendanceSnapshot ?? null)
+        : (existingItem?.attendanceSnapshot ?? null);
+    const pdfFileName =
+      targetStatus === 'SUBMITTED'
+        ? (options?.pdfFileName ?? existingItem?.pdfFileName ?? null)
+        : (existingItem?.pdfFileName ?? null);
+
+    await prisma.supervisorMonthlyReport.upsert({
+      where: {
+        placementId_monthNumber: {
+          placementId,
+          monthNumber,
+        },
+      },
+      create: {
+        placementId,
+        supervisorId,
+        studentId,
         monthNumber,
-        monthLabel: input.monthLabel?.trim() || item.monthLabel,
+        monthLabel,
         status: targetStatus,
-        scores: input.scores,
+        scores: input.scores as unknown as Prisma.InputJsonValue,
         generalSubtotal: totals.generalSubtotal,
         personalSubtotal: totals.personalSubtotal,
         professionalSubtotal: totals.professionalSubtotal,
         totalPercentage: totals.totalPercentage,
-        remark:
-          input.remark !== undefined
-            ? input.remark?.trim() || null
-            : item.remark,
-        updatedAt: nowIso,
-        submittedAt: targetStatus === 'SUBMITTED' ? nowIso : item.submittedAt,
-      };
+        remark,
+        submittedToHead,
+        ...(digitalSignature
+          ? {
+              digitalSignature:
+                digitalSignature as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+        ...(attendanceSnapshot
+          ? {
+              attendanceSnapshot:
+                attendanceSnapshot as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+        pdfFileName,
+        submittedAt: submittedAtDate,
+      },
+      update: {
+        supervisorId,
+        monthLabel,
+        status: targetStatus,
+        scores: input.scores as unknown as Prisma.InputJsonValue,
+        generalSubtotal: totals.generalSubtotal,
+        personalSubtotal: totals.personalSubtotal,
+        professionalSubtotal: totals.professionalSubtotal,
+        totalPercentage: totals.totalPercentage,
+        remark,
+        submittedToHead,
+        ...(digitalSignature
+          ? {
+              digitalSignature:
+                digitalSignature as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+        ...(attendanceSnapshot
+          ? {
+              attendanceSnapshot:
+                attendanceSnapshot as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
+        pdfFileName,
+        submittedAt: submittedAtDate,
+      },
     });
 
-    await fs.mkdir(MONTHLY_EVAL_DIR, { recursive: true });
-    await fs.writeFile(
-      resolvePlacementFilePath(placementId),
-      JSON.stringify(updatedList, null, 2),
-      'utf8'
-    );
-
-    return updatedList;
+    return this.findByPlacementId(placementId);
   }
 }
 
 export const monthlyEvaluationStore: IMonthlyEvaluationStore =
-  new FileMonthlyEvaluationStore();
+  new PrismaMonthlyEvaluationStore();

@@ -5,6 +5,7 @@ import type {
   DbuCriterionScoresDTO,
   DbuOverallSummaryDTO,
   DbuRubricCategoryKey,
+  MonthlyAttendanceSnapshotDTO,
   MonthlyEvaluationRecordDTO,
 } from '../types/evaluations.types';
 import type {
@@ -205,7 +206,70 @@ export function buildEmptyMonthlyEvaluations(): MonthlyEvaluationRecordDTO[] {
     remark: null,
     updatedAt: null,
     submittedAt: null,
+    submittedToHead: false,
+    digitalSignature: null,
+    pdfFileName: null,
+    pdfUrl: null,
+    attendanceSnapshot: null,
   }));
+}
+
+export function buildMonthlyAttendanceSnapshot(
+  placementStartDate: string,
+  placementEndDate: string,
+  attendances: AttendanceRecord[],
+  monthNumber: 1 | 2 | 3 | 4,
+  referenceTodayIso?: string
+): MonthlyAttendanceSnapshotDTO {
+  const attendanceInput = attendances.map((a) => ({
+    id: a.id,
+    date: a.date,
+    status: a.status,
+    remark: a.remark,
+  }));
+  const grid = ATTENDANCE_POLICY.buildDbuMonthlyGrid(
+    placementStartDate,
+    placementEndDate,
+    attendanceInput,
+    {
+      period: monthNumber,
+      referenceTodayIso,
+    }
+  );
+  const overallSummary = ATTENDANCE_POLICY.summarize(attendanceInput);
+  const hasPeriodInPlacement = grid.availablePeriods.some(
+    (p) => p.periodNumber === monthNumber
+  );
+
+  if (!hasPeriodInPlacement) {
+    return {
+      periodNumber: monthNumber,
+      periodStartDate: grid.periodStartDate,
+      periodEndDate: grid.periodEndDate,
+      isPeriodComplete: false,
+      totalPresentInMonth: 0,
+      totalAbsentInMonth: 0,
+      totalLateInMonth: 0,
+      totalExcusedInMonth: 0,
+      cumulativeAbsentDays: overallSummary.absentDays,
+      absenceStatus: overallSummary.absenceStatus,
+      weeks: [],
+    };
+  }
+
+  return {
+    periodNumber: monthNumber,
+    periodStartDate: grid.periodStartDate,
+    periodEndDate: grid.periodEndDate,
+    isPeriodComplete: grid.isPeriodComplete,
+    totalPresentInMonth: grid.totalPresentInMonth,
+    totalAbsentInMonth: grid.totalAbsentInMonth,
+    totalLateInMonth: grid.totalLateInMonth,
+    totalExcusedInMonth: grid.totalExcusedInMonth,
+    cumulativeAbsentDays: overallSummary.absentDays,
+    absenceStatus: overallSummary.absenceStatus,
+    weeks: grid.weeks,
+  };
 }
 
 export function computeTaskAndAttendanceSuggestions(

@@ -400,6 +400,26 @@ export interface DbuCriterionScores {
   projectQuality: number;
 }
 
+export interface MonthlyAttendanceSnapshot {
+  periodNumber: 1 | 2 | 3 | 4;
+  periodStartDate: string;
+  periodEndDate: string;
+  isPeriodComplete: boolean;
+  totalPresentInMonth: number;
+  totalAbsentInMonth: number;
+  totalLateInMonth: number;
+  totalExcusedInMonth: number;
+  cumulativeAbsentDays: number;
+  absenceStatus: AbsenceAlertLevel;
+  weeks: MonthlySheetWeekRow[];
+}
+
+export interface MonthlyDigitalSignature {
+  signedByName: string;
+  signedByIdentifier: string;
+  signedAt: string;
+}
+
 export interface MonthlyEvaluationRecord {
   monthNumber: 1 | 2 | 3 | 4;
   monthLabel: string;
@@ -412,6 +432,11 @@ export interface MonthlyEvaluationRecord {
   remark: string | null;
   updatedAt: string | null;
   submittedAt: string | null;
+  submittedToHead: boolean;
+  digitalSignature: MonthlyDigitalSignature | null;
+  pdfFileName: string | null;
+  pdfUrl: string | null;
+  attendanceSnapshot: MonthlyAttendanceSnapshot | null;
 }
 
 interface DbuOverallSummary {
@@ -464,12 +489,14 @@ export interface SupervisorEvaluationDetail {
   rawTasksAwardedScore: number;
   totalPercentage: number;
   monthlyEvaluations: MonthlyEvaluationRecord[];
+  monthlyAttendanceSheets: MonthlyAttendanceSnapshot[];
   overallDbuSummary: DbuOverallSummary;
 }
 
 export interface MonthlyEvaluationActionPayload {
   monthLabel?: string;
   remark?: string | null;
+  signatureName?: string;
   scores: DbuCriterionScores;
 }
 
@@ -898,14 +925,16 @@ export interface SupervisorNotificationsFeed {
 export interface MonthlySheetDayCell {
   date: string | null;
   dayOfMonth: number | null;
+  displayDate: string | null;
   status: AttendanceStatus | null;
   remark: string | null;
   recordId: string | null;
 }
 
-interface MonthlySheetWeekRow {
+export interface MonthlySheetWeekRow {
   weekNumber: number;
   weekLabel: string;
+  dateRangeLabel: string;
   monday: MonthlySheetDayCell;
   tuesday: MonthlySheetDayCell;
   wednesday: MonthlySheetDayCell;
@@ -913,9 +942,26 @@ interface MonthlySheetWeekRow {
   friday: MonthlySheetDayCell;
 }
 
+export interface DbuReportingPeriodSummary {
+  periodNumber: number;
+  startDate: string;
+  endDate: string;
+  label: string;
+  isPeriodComplete: boolean;
+}
+
 export interface DbuMonthlyAttendanceSheet {
   month: string;
   monthLabel: string;
+  periodNumber: number;
+  periodStartDate: string;
+  periodEndDate: string;
+  nextPeriodStartDate: string | null;
+  isPeriodComplete: boolean;
+  placementStartDate: string;
+  placementEndDate: string;
+  workingDaysPolicy: 'MON_FRI';
+  availablePeriods: DbuReportingPeriodSummary[];
   studentId: string;
   studentName: string;
   studentIdentifier: string;

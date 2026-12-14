@@ -7,7 +7,6 @@ import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import {
   fetchSupervisorMonthlyAttendanceSheet,
@@ -60,7 +59,7 @@ function DayCellBox({
         className="flex w-full flex-col items-center gap-1 rounded p-1 transition hover:bg-muted/50"
       >
         <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-          {cell.dayOfMonth}
+          {cell.displayDate ?? cell.dayOfMonth}
         </span>
         {badgeInfo ? (
           <Badge variant={badgeInfo.variant}>{badgeInfo.label}</Badge>
@@ -95,8 +94,8 @@ export function DbuMonthlyAttendanceCard({
   const [selectedStudentId, setSelectedStudentId] = useState(
     () => initialStudentId || students[0]?.studentId || ''
   );
-  const [selectedMonth, setSelectedMonth] = useState(() =>
-    new Date().toISOString().slice(0, 7)
+  const [selectedPeriod, setSelectedPeriod] = useState<number | undefined>(
+    undefined
   );
   const [sheet, setSheet] = useState<DbuMonthlyAttendanceSheet | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(selectedStudentId));
@@ -111,7 +110,7 @@ export function DbuMonthlyAttendanceCard({
     try {
       const data = await fetchSupervisorMonthlyAttendanceSheet(
         effectiveStudentId,
-        selectedMonth
+        selectedPeriod
       );
       setSheet(data);
     } catch (err: unknown) {
@@ -124,13 +123,13 @@ export function DbuMonthlyAttendanceCard({
     } finally {
       setIsLoading(false);
     }
-  }, [effectiveStudentId, selectedMonth]);
+  }, [effectiveStudentId, selectedPeriod]);
 
   useEffect(() => {
     if (!effectiveStudentId) return;
     let active = true;
 
-    fetchSupervisorMonthlyAttendanceSheet(effectiveStudentId, selectedMonth)
+    fetchSupervisorMonthlyAttendanceSheet(effectiveStudentId, selectedPeriod)
       .then((data) => {
         if (active) {
           setSheet(data);
@@ -156,7 +155,7 @@ export function DbuMonthlyAttendanceCard({
     return () => {
       active = false;
     };
-  }, [effectiveStudentId, selectedMonth]);
+  }, [effectiveStudentId, selectedPeriod]);
 
   if (students.length === 0) {
     return (
@@ -173,12 +172,12 @@ export function DbuMonthlyAttendanceCard({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <CardTitle className="text-base">
-              Official DBU Monthly Attendance Sheet (Pages 4–5)
+              Official DBU Monthly Attendance Sheet (4 Weeks — Pages 4–5)
             </CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              Monday–Friday attendance grid by week. Click any weekday cell to
-              log or edit attendance for that date. Sickness absences require a
-              doctor&apos;s certificate note under Excused.
+              Each reporting month covers 4 weekly sections of 7 days starting
+              from the student&apos;s placement start date (Monday–Friday working
+              days only). Click any working day cell to log or edit attendance.
             </p>
           </div>
           <Button
@@ -199,20 +198,32 @@ export function DbuMonthlyAttendanceCard({
             onChange={(e) => {
               setIsLoading(true);
               setSelectedStudentId(e.target.value);
+              setSelectedPeriod(undefined);
             }}
             options={students.map((s) => ({
               value: s.studentId,
               label: `${s.studentName} (${s.studentIdentifier})`,
             }))}
           />
-          <Input
-            label="Month"
-            type="month"
-            value={selectedMonth}
+          <Select
+            label="Reporting Period (4 Weeks)"
+            value={String(selectedPeriod ?? sheet?.periodNumber ?? 1)}
+            disabled={!sheet || sheet.availablePeriods.length === 0}
             onChange={(e) => {
-              setIsLoading(true);
-              setSelectedMonth(e.target.value);
+              const nextPeriod = Number(e.target.value);
+              if (Number.isFinite(nextPeriod)) {
+                setIsLoading(true);
+                setSelectedPeriod(nextPeriod);
+              }
             }}
+            options={
+              sheet?.availablePeriods.map((p) => ({
+                value: String(p.periodNumber),
+                label: p.isPeriodComplete
+                  ? `${p.label} — Complete`
+                  : `${p.label} — In Progress`,
+              })) ?? [{ value: '1', label: 'Month 1' }]
+            }
           />
         </div>
       </CardHeader>
@@ -262,11 +273,46 @@ export function DbuMonthlyAttendanceCard({
                 </span>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Month: </span>
+                <span className="text-xs text-muted-foreground">
+                  Reporting Period:{' '}
+                </span>
                 <span className="font-semibold text-foreground">
                   {sheet.monthLabel}
                 </span>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs print:hidden">
+              <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                <span>
+                  Placement:{' '}
+                  <strong className="text-foreground">
+                    {sheet.placementStartDate}
+                  </strong>{' '}
+                  to{' '}
+                  <strong className="text-foreground">
+                    {sheet.placementEndDate}
+                  </strong>
+                </span>
+                <span>&bull;</span>
+                <span>Working Days: Mon–Fri</span>
+                {sheet.nextPeriodStartDate && (
+                  <>
+                    <span>&bull;</span>
+                    <span>
+                      Next period starts:{' '}
+                      <strong className="text-foreground">
+                        {sheet.nextPeriodStartDate}
+                      </strong>
+                    </span>
+                  </>
+                )}
+              </div>
+              <Badge variant={sheet.isPeriodComplete ? 'success' : 'warning'}>
+                {sheet.isPeriodComplete
+                  ? 'Period Complete — Report Ready'
+                  : `In Progress (Ends ${sheet.periodEndDate})`}
+              </Badge>
             </div>
 
             <div className="overflow-x-auto">
@@ -297,7 +343,10 @@ export function DbuMonthlyAttendanceCard({
                   {sheet.weeks.map((week) => (
                     <tr key={week.weekNumber}>
                       <td className="border border-border bg-muted/20 px-3 py-2 font-semibold text-foreground">
-                        {week.weekLabel}
+                        <div>{week.weekLabel}</div>
+                        <div className="text-[11px] font-normal text-muted-foreground">
+                          {week.dateRangeLabel}
+                        </div>
                       </td>
                       <DayCellBox
                         cell={week.monday}
