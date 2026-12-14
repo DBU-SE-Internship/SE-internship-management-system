@@ -5,6 +5,7 @@ import {
 } from '../domain/final-report.builder';
 import { supervisorNotificationEventBus } from '../domain/notifications.events';
 import {
+  EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
   finalReportAssessmentStore,
   type IFinalReportAssessmentStore,
 } from '../repositories/final-report-assessment.store';
@@ -18,6 +19,7 @@ import {
 } from '../repositories/placement.repository';
 import { verifySupervisorPlacementAccess } from '../shared/placement-access.guard';
 import type {
+  DbuFinalReportAssessmentDTO,
   DepartmentHeadSubmittedReportDTO,
   FinalReportDetailDTO,
   FinalReportListItemDTO,
@@ -113,7 +115,7 @@ export class SupervisorFinalReportsService {
       this.placementRepo
     );
 
-    const [tasks, attendances, evaluations, existingReport, assessment] =
+    const [tasks, attendances, evaluations, existingReport, legacyAssessment] =
       await Promise.all([
         this.placementRepo.findTasksByPlacementIds([placement.id]),
         this.placementRepo.findAttendanceByPlacementIds([placement.id]),
@@ -121,6 +123,8 @@ export class SupervisorFinalReportsService {
         this.reportRepo.findByPlacementId(placement.id),
         this.assessmentStore.findByPlacementId(placement.id),
       ]);
+
+    const assessment = existingReport?.dbuAssessment ?? legacyAssessment;
 
     return new FinalReportBuilder()
       .withPlacement(placement)
@@ -148,13 +152,53 @@ export class SupervisorFinalReportsService {
     const existing = await this.reportRepo.findByPlacementId(placement.id);
     FINAL_REPORT_POLICY.assertEditable(existing?.status ?? 'NOT_STARTED');
 
-    const [tasks, attendances, evaluations, currentAssessment] =
+    const [tasks, attendances, evaluations, legacyAssessment] =
       await Promise.all([
         this.placementRepo.findTasksByPlacementIds([placement.id]),
         this.placementRepo.findAttendanceByPlacementIds([placement.id]),
         this.placementRepo.findEvaluationsByPlacementIds([placement.id]),
         this.assessmentStore.findByPlacementId(placement.id),
       ]);
+
+    const currentAssessment =
+      existing?.dbuAssessment ??
+      legacyAssessment ??
+      EMPTY_DBU_FINAL_REPORT_ASSESSMENT;
+
+    const mergedAssessment: DbuFinalReportAssessmentDTO = input.dbuAssessment
+      ? {
+          organizationBenefit:
+            input.dbuAssessment.organizationBenefit ??
+            currentAssessment.organizationBenefit,
+          functionalArea:
+            input.dbuAssessment.functionalArea ??
+            currentAssessment.functionalArea,
+          functionalAreaStrengths:
+            input.dbuAssessment.functionalAreaStrengths ??
+            currentAssessment.functionalAreaStrengths,
+          overallExperienceRating:
+            input.dbuAssessment.overallExperienceRating !== undefined
+              ? input.dbuAssessment.overallExperienceRating
+              : currentAssessment.overallExperienceRating,
+          observedDevelopment:
+            input.dbuAssessment.observedDevelopment ??
+            currentAssessment.observedDevelopment,
+          completedProjectsSummary:
+            input.dbuAssessment.completedProjectsSummary ??
+            currentAssessment.completedProjectsSummary,
+          projectRating:
+            input.dbuAssessment.projectRating !== undefined
+              ? input.dbuAssessment.projectRating
+              : currentAssessment.projectRating,
+          wouldEmployAgain:
+            input.dbuAssessment.wouldEmployAgain !== undefined
+              ? input.dbuAssessment.wouldEmployAgain
+              : currentAssessment.wouldEmployAgain,
+          employAgainReason:
+            input.dbuAssessment.employAgainReason ??
+            currentAssessment.employAgainReason,
+        }
+      : currentAssessment;
 
     const assembled = new FinalReportBuilder()
       .withPlacement(placement)
@@ -165,33 +209,26 @@ export class SupervisorFinalReportsService {
       .withDbuAssessment(currentAssessment)
       .buildDetail();
 
-    const [saved, savedAssessment] = await Promise.all([
-      this.reportRepo.upsertReport({
-        placementId: placement.id,
-        supervisorId,
-        studentId: placement.studentId,
-        completionSummary: input.completionSummary.trim(),
-        tasksOverview:
-          input.tasksOverview !== undefined
-            ? input.tasksOverview.trim() || null
-            : assembled.tasksOverview,
-        attendanceOverview:
-          input.attendanceOverview !== undefined
-            ? input.attendanceOverview.trim() || null
-            : assembled.attendanceOverview,
-        strengths: input.strengths?.trim() || null,
-        areasForImprovement: input.areasForImprovement?.trim() || null,
-        recommendation: input.recommendation?.trim() || null,
-        status: 'DRAFT',
-        submittedAt: null,
-      }),
-      input.dbuAssessment
-        ? this.assessmentStore.saveByPlacementId(
-            placement.id,
-            input.dbuAssessment
-          )
-        : Promise.resolve(currentAssessment),
-    ]);
+    const saved = await this.reportRepo.upsertReport({
+      placementId: placement.id,
+      supervisorId,
+      studentId: placement.studentId,
+      completionSummary: input.completionSummary.trim(),
+      tasksOverview:
+        input.tasksOverview !== undefined
+          ? input.tasksOverview.trim() || null
+          : assembled.tasksOverview,
+      attendanceOverview:
+        input.attendanceOverview !== undefined
+          ? input.attendanceOverview.trim() || null
+          : assembled.attendanceOverview,
+      strengths: input.strengths?.trim() || null,
+      areasForImprovement: input.areasForImprovement?.trim() || null,
+      recommendation: input.recommendation?.trim() || null,
+      dbuAssessment: mergedAssessment,
+      status: 'DRAFT',
+      submittedAt: null,
+    });
 
     return new FinalReportBuilder()
       .withPlacement(placement)
@@ -199,7 +236,7 @@ export class SupervisorFinalReportsService {
       .withTasks(tasks, evaluations[0])
       .withAttendance(attendances)
       .withExistingReport(saved)
-      .withDbuAssessment(savedAssessment)
+      .withDbuAssessment(mergedAssessment)
       .buildDetail();
   }
 
@@ -229,32 +266,32 @@ export class SupervisorFinalReportsService {
     const dbu = input.dbuAssessment;
     const recommendationSummary = `${input.recommendation.trim()} [Overall Rating: ${dbu.overallExperienceRating}, Project Rating: ${dbu.projectRating}, Would Employ Again: ${dbu.wouldEmployAgain}]`;
 
-    const [submitted, savedAssessment] = await Promise.all([
-      this.reportRepo.upsertReport({
-        placementId: placement.id,
-        supervisorId,
-        studentId: placement.studentId,
-        completionSummary: input.completionSummary.trim(),
-        tasksOverview: input.tasksOverview.trim(),
-        attendanceOverview: input.attendanceOverview.trim(),
-        strengths: input.strengths.trim(),
-        areasForImprovement: input.areasForImprovement?.trim() || null,
-        recommendation: recommendationSummary,
-        status: 'SUBMITTED',
-        submittedAt: new Date(),
-      }),
-      this.assessmentStore.saveByPlacementId(placement.id, {
-        organizationBenefit: dbu.organizationBenefit.trim(),
-        functionalArea: dbu.functionalArea.trim(),
-        functionalAreaStrengths: dbu.functionalAreaStrengths.trim(),
-        overallExperienceRating: dbu.overallExperienceRating,
-        observedDevelopment: dbu.observedDevelopment.trim(),
-        completedProjectsSummary: dbu.completedProjectsSummary.trim(),
-        projectRating: dbu.projectRating,
-        wouldEmployAgain: dbu.wouldEmployAgain,
-        employAgainReason: dbu.employAgainReason?.trim() ?? '',
-      }),
-    ]);
+    const submittedAssessment: DbuFinalReportAssessmentDTO = {
+      organizationBenefit: dbu.organizationBenefit.trim(),
+      functionalArea: dbu.functionalArea.trim(),
+      functionalAreaStrengths: dbu.functionalAreaStrengths.trim(),
+      overallExperienceRating: dbu.overallExperienceRating,
+      observedDevelopment: dbu.observedDevelopment.trim(),
+      completedProjectsSummary: dbu.completedProjectsSummary.trim(),
+      projectRating: dbu.projectRating,
+      wouldEmployAgain: dbu.wouldEmployAgain,
+      employAgainReason: dbu.employAgainReason?.trim() ?? '',
+    };
+
+    const submitted = await this.reportRepo.upsertReport({
+      placementId: placement.id,
+      supervisorId,
+      studentId: placement.studentId,
+      completionSummary: input.completionSummary.trim(),
+      tasksOverview: input.tasksOverview.trim(),
+      attendanceOverview: input.attendanceOverview.trim(),
+      strengths: input.strengths.trim(),
+      areasForImprovement: input.areasForImprovement?.trim() || null,
+      recommendation: recommendationSummary,
+      dbuAssessment: submittedAssessment,
+      status: 'SUBMITTED',
+      submittedAt: new Date(),
+    });
 
     supervisorNotificationEventBus.emit({
       supervisorId,
@@ -274,7 +311,7 @@ export class SupervisorFinalReportsService {
       .withTasks(tasks, evaluations[0])
       .withAttendance(attendances)
       .withExistingReport(submitted)
-      .withDbuAssessment(savedAssessment)
+      .withDbuAssessment(submittedAssessment)
       .buildDetail();
   }
 

@@ -1,4 +1,4 @@
-import { apiClient } from '@/lib/api-client';
+import { apiClient, apiFetchBlob } from '@/lib/api-client';
 import type { ApiErrorResponse, ApiResponse, PaginatedResponse } from '@/types/api.types';
 import type {
   AssignedStudentListItem,
@@ -330,6 +330,20 @@ export async function submitSupervisorMonthlyEvaluation(
     }
   );
   return response.data;
+}
+
+export async function downloadSupervisorMonthlyReportPdf(
+  studentId: string,
+  monthNumber: 1 | 2 | 3 | 4
+): Promise<{ blob: Blob; fileName: string }> {
+  const { blob, fileName } = await apiFetchBlob(
+    `/supervisor/evaluations/${encodeURIComponent(studentId)}/monthly/${monthNumber}/pdf?download=true`
+  );
+  return {
+    blob,
+    fileName:
+      fileName ?? `DBU-Month-${monthNumber}-Combined-Report-${studentId}.pdf`,
+  };
 }
 
 export async function fetchDailyAttendanceSheet(

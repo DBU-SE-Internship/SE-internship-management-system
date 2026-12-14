@@ -111,6 +111,7 @@ export interface DepartmentHeadSubmittedReportDTO {
   strengths: string | null;
   areasForImprovement: string | null;
   recommendation: string | null;
+  dbuAssessment: DbuFinalReportAssessmentDTO | null;
   submittedAt: string;
 }
 
@@ -125,6 +126,7 @@ export interface StoredFinalReportRecord {
   strengths: string | null;
   areasForImprovement: string | null;
   recommendation: string | null;
+  dbuAssessment: DbuFinalReportAssessmentDTO | null;
   status: 'DRAFT' | 'SUBMITTED';
   submittedAt: string | null;
   createdAt: string;

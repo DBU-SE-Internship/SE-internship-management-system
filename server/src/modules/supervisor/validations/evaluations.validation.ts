@@ -104,6 +104,20 @@ export const monthlyEvaluationActionSchema = z
   .object({
     monthLabel: z.string().trim().min(1).max(60).optional(),
     remark: z.string().trim().max(1000).nullable().optional(),
+    signatureName: z.string().trim().min(2).max(120).optional(),
     scores: dbuCriterionScoresSchema,
   })
   .strict();
+
+export const listDepartmentHeadMonthlyReportsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  search: z.string().trim().max(120).optional(),
+  monthNumber: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(4)
+    .optional() as z.ZodType<1 | 2 | 3 | 4 | undefined>,
+  studentId: z.string().trim().min(1).optional(),
+});

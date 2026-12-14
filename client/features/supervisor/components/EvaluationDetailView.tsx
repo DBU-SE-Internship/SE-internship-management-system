@@ -29,117 +29,14 @@ import type {
   SupervisorEvaluationDetail,
   WeightedTaskComponent,
 } from '../types/supervisor.types';
-
-interface RubricRowConfig {
-  key: DbuCriterionKey;
-  label: string;
-  description: string;
-  maxWeight: number;
-}
-
-const GENERAL_CRITERIA: ReadonlyArray<RubricRowConfig> = [
-  {
-    key: 'ethicalBehavior',
-    label: 'Ethical Behavior',
-    description:
-      'Takes responsibility for personal behavior and makes decisions to the best interest of Company and its stakeholders.',
-    maxWeight: 5,
-  },
-  {
-    key: 'reliability',
-    label: 'Reliability',
-    description: 'Is punctual and does not need to be managed at every step.',
-    maxWeight: 5,
-  },
-  {
-    key: 'dedication',
-    label: 'Dedication',
-    description:
-      'Does whatever it takes in time and effort to complete the job.',
-    maxWeight: 5,
-  },
-  {
-    key: 'effectiveCommunication',
-    label: 'Effective Communication & Teamwork',
-    description: 'Effective communication and teamwork skills of the intern.',
-    maxWeight: 5,
-  },
-  {
-    key: 'teamCooperation',
-    label: 'Team Cooperation',
-    description:
-      'Works efficiently as a member of a team and cooperates with organizational procedures.',
-    maxWeight: 5,
-  },
-];
-
-const PERSONAL_CRITERIA: ReadonlyArray<RubricRowConfig> = [
-  {
-    key: 'professionalTools',
-    label: 'Ability to Use Professional Tools',
-    description:
-      'Hardware, software, new Software Development Platforms, etc.',
-    maxWeight: 5,
-  },
-  {
-    key: 'taskCompletion',
-    label: 'Ability to Successfully Complete a Given Task',
-    description: 'Completes assigned workplace tasks independently and cleanly.',
-    maxWeight: 5,
-  },
-  {
-    key: 'problemSolving',
-    label: 'Ability to Identify & Solve Software Engineering Problems',
-    description: 'Diagnoses issues and applies sound engineering solutions.',
-    maxWeight: 5,
-  },
-  {
-    key: 'professionalDevelopment',
-    label: 'Professional Development Displayed',
-    description: 'Growth in engineering practices throughout the internship.',
-    maxWeight: 5,
-  },
-  {
-    key: 'innovationAwareness',
-    label: 'Entrepreneurship, Innovation & Sustainability Awareness',
-    description:
-      'Awareness in project management, risk management, and change management.',
-    maxWeight: 5,
-  },
-];
-
-const PROFESSIONAL_CRITERIA: ReadonlyArray<RubricRowConfig> = [
-  {
-    key: 'technicalSkills',
-    label: 'Technical Skills',
-    description: 'Applied software engineering technical competence.',
-    maxWeight: 5,
-  },
-  {
-    key: 'organizationalSkills',
-    label: 'Organizational Skills',
-    description: 'Work planning, time organization, and structured execution.',
-    maxWeight: 5,
-  },
-  {
-    key: 'timelyProjectDelivery',
-    label: 'Project Completion & Task Delivery on Time',
-    description: 'Delivering milestones and assigned tasks on schedule.',
-    maxWeight: 15,
-  },
-  {
-    key: 'projectQuality',
-    label: 'Quality of the Project',
-    description: 'Overall engineering quality of the project developed.',
-    maxWeight: 25,
-  },
-];
-
-const ALL_CRITERIA: ReadonlyArray<RubricRowConfig> = [
-  ...GENERAL_CRITERIA,
-  ...PERSONAL_CRITERIA,
-  ...PROFESSIONAL_CRITERIA,
-];
+import { CombinedMonthlyReportModal } from './CombinedMonthlyReportModal';
+import {
+  ALL_CRITERIA,
+  GENERAL_CRITERIA,
+  PERSONAL_CRITERIA,
+  PROFESSIONAL_CRITERIA,
+  type RubricRowConfig,
+} from './dbu-rubric.constants';
 
 type ScoreInputMap = Record<DbuCriterionKey, string>;
 type ScoreErrorMap = Partial<Record<DbuCriterionKey, string>>;
@@ -468,6 +365,10 @@ function EvaluationDetailContent({
     scoresToInputMap(selectedServerMonth.scores)
   );
   const [remark, setRemark] = useState(selectedServerMonth.remark ?? '');
+  const [signatureName, setSignatureName] = useState(
+    selectedServerMonth.digitalSignature?.signedByName ?? detail.supervisorName
+  );
+  const [signatureError, setSignatureError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<MonthValidationErrors>({
     scores: {},
   });
@@ -479,6 +380,9 @@ function EvaluationDetailContent({
 
   const [showEvidence, setShowEvidence] = useState(false);
   const [confirmingFinalSubmit, setConfirmingFinalSubmit] = useState(false);
+  const [previewMonthNumber, setPreviewMonthNumber] = useState<
+    1 | 2 | 3 | 4 | null
+  >(null);
   const [isMutating, setIsMutating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -494,6 +398,10 @@ function EvaluationDetailContent({
     setMonthLabel(next.monthLabel);
     setScoreInputs(scoresToInputMap(next.scores));
     setRemark(next.remark ?? '');
+    setSignatureName(
+      next.digitalSignature?.signedByName ?? detail.supervisorName
+    );
+    setSignatureError(null);
     setFieldErrors({ scores: {} });
     setActionError(null);
     setActionSuccess(null);
@@ -594,6 +502,12 @@ function EvaluationDetailContent({
 
     const validation = validateMonthFields(monthLabel, remark, scoreInputs);
     setFieldErrors(validation.errors);
+    const trimmedSignature = signatureName.trim();
+    if (submitMonth && trimmedSignature.length < 2) {
+      setSignatureError('Enter your full name (min 2 characters) to sign.');
+      return;
+    }
+    setSignatureError(null);
     if (!validation.isValid) {
       return;
     }
@@ -602,6 +516,7 @@ function EvaluationDetailContent({
     const payload: MonthlyEvaluationActionPayload = {
       monthLabel: monthLabel.trim(),
       remark: remark.trim() || null,
+      ...(submitMonth ? { signatureName: trimmedSignature } : {}),
       scores: validation.parsedScores,
     };
 
@@ -609,8 +524,9 @@ function EvaluationDetailContent({
       if (submitMonth) {
         await onSubmitMonthly(selectedMonthNumber, payload);
         setActionSuccess(
-          `${payload.monthLabel} performance evaluation submitted (${monthTotal.toFixed(2)}%).`
+          `${payload.monthLabel} combined report (Attendance Sheet + ${monthTotal.toFixed(2)}% Performance Evaluation) submitted to Department Head.`
         );
+        setPreviewMonthNumber(selectedMonthNumber);
       } else {
         await onSaveMonthlyDraft(selectedMonthNumber, payload);
         setActionSuccess(`${payload.monthLabel} draft saved.`);
@@ -681,10 +597,31 @@ function EvaluationDetailContent({
     }
   };
 
+  const previewMonthRecord = useMemo(
+    () =>
+      previewMonthNumber
+        ? (detail.monthlyEvaluations.find(
+            (m) => m.monthNumber === previewMonthNumber
+          ) ?? null)
+        : null,
+    [detail.monthlyEvaluations, previewMonthNumber]
+  );
+
+  const previewAttendanceSheet = useMemo(
+    () =>
+      previewMonthNumber
+        ? detail.monthlyAttendanceSheets?.find(
+            (s) => s.periodNumber === previewMonthNumber
+          )
+        : undefined,
+    [detail.monthlyAttendanceSheets, previewMonthNumber]
+  );
+
   const { overallDbuSummary } = detail;
 
   return (
-    <div className="space-y-6">
+    <>
+      <div className={cn('space-y-6', previewMonthNumber !== null && 'print:hidden')}>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div>
@@ -709,14 +646,25 @@ function EvaluationDetailContent({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-          >
-            Print DBU Monthly Form
-          </Button>
+          {selectedServerMonth.status === 'SUBMITTED' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPreviewMonthNumber(selectedMonthNumber)}
+            >
+              View / Print Month {selectedMonthNumber} Report
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => window.print()}
+            >
+              Print DBU Monthly Form
+            </Button>
+          )}
           <Link
             href={`/supervisor/reports/${encodeURIComponent(detail.student.id)}`}
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
@@ -815,7 +763,9 @@ function EvaluationDetailContent({
                         : 'outline'
                   }
                 >
-                  {formatEnum(month.status)}
+                  {month.status === 'SUBMITTED'
+                    ? 'Sent to Head'
+                    : formatEnum(month.status)}
                 </Badge>
               </div>
               <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -981,34 +931,67 @@ function EvaluationDetailContent({
           </div>
         </CardContent>
 
-        {!isOverallLocked && (
-          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 print:hidden">
-            <span className="text-xs text-muted-foreground">
-              {selectedServerMonth.submittedAt
-                ? `Submitted ${formatDate(selectedServerMonth.submittedAt)}`
-                : selectedServerMonth.updatedAt
-                  ? `Draft saved ${formatDate(selectedServerMonth.updatedAt)}`
-                  : 'Not saved yet'}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isMutating}
-                onClick={() => void handleSaveMonth(false)}
-              >
-                Save Month {selectedMonthNumber} Draft
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                isLoading={isMutating}
-                onClick={() => void handleSaveMonth(true)}
-              >
-                {selectedServerMonth.status === 'SUBMITTED'
-                  ? `Update Month ${selectedMonthNumber}`
-                  : `Submit Month ${selectedMonthNumber}`}
-              </Button>
+        {(selectedServerMonth.status === 'SUBMITTED' || !isOverallLocked) && (
+          <CardFooter className="flex flex-col items-stretch gap-3 border-t border-border pt-4 print:hidden">
+            {!isOverallLocked && (
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <Input
+                  label="Supervisor Digital Signature (applied to PDF & Department Head Submission)"
+                  value={signatureName}
+                  disabled={isMutating}
+                  error={signatureError ?? undefined}
+                  onChange={(e) => {
+                    setSignatureName(e.target.value);
+                    if (e.target.value.trim().length >= 2) {
+                      setSignatureError(null);
+                    }
+                  }}
+                  placeholder="Type your full name to digitally sign..."
+                  className="h-9 bg-background"
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-muted-foreground">
+                {selectedServerMonth.submittedAt
+                  ? `Signed by ${selectedServerMonth.digitalSignature?.signedByName ?? detail.supervisorName} & sent to Head (PDF + JSON) on ${formatDate(selectedServerMonth.submittedAt)}`
+                  : selectedServerMonth.updatedAt
+                    ? `Draft saved ${formatDate(selectedServerMonth.updatedAt)}`
+                    : 'Not saved yet'}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {selectedServerMonth.status === 'SUBMITTED' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPreviewMonthNumber(selectedMonthNumber)}
+                  >
+                    View / Download Combined Report
+                  </Button>
+                )}
+                {!isOverallLocked && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isMutating}
+                      onClick={() => void handleSaveMonth(false)}
+                    >
+                      Save Month {selectedMonthNumber} Draft
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      isLoading={isMutating}
+                      onClick={() => void handleSaveMonth(true)}
+                    >
+                      {selectedServerMonth.status === 'SUBMITTED'
+                        ? `Resign & Resend Month ${selectedMonthNumber} to Head`
+                        : `Sign & Submit Month ${selectedMonthNumber} to Head`}
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           </CardFooter>
         )}
@@ -1130,7 +1113,18 @@ function EvaluationDetailContent({
           </div>
         )}
       </div>
-    </div>
+      </div>
+
+      {previewMonthRecord && (
+        <CombinedMonthlyReportModal
+          open={previewMonthNumber !== null}
+          detail={detail}
+          month={previewMonthRecord}
+          attendanceSheet={previewAttendanceSheet}
+          onClose={() => setPreviewMonthNumber(null)}
+        />
+      )}
+    </>
   );
 }
 

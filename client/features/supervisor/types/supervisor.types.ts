@@ -400,6 +400,26 @@ export interface DbuCriterionScores {
   projectQuality: number;
 }
 
+export interface MonthlyAttendanceSnapshot {
+  periodNumber: 1 | 2 | 3 | 4;
+  periodStartDate: string;
+  periodEndDate: string;
+  isPeriodComplete: boolean;
+  totalPresentInMonth: number;
+  totalAbsentInMonth: number;
+  totalLateInMonth: number;
+  totalExcusedInMonth: number;
+  cumulativeAbsentDays: number;
+  absenceStatus: AbsenceAlertLevel;
+  weeks: MonthlySheetWeekRow[];
+}
+
+export interface MonthlyDigitalSignature {
+  signedByName: string;
+  signedByIdentifier: string;
+  signedAt: string;
+}
+
 export interface MonthlyEvaluationRecord {
   monthNumber: 1 | 2 | 3 | 4;
   monthLabel: string;
@@ -412,6 +432,11 @@ export interface MonthlyEvaluationRecord {
   remark: string | null;
   updatedAt: string | null;
   submittedAt: string | null;
+  submittedToHead: boolean;
+  digitalSignature: MonthlyDigitalSignature | null;
+  pdfFileName: string | null;
+  pdfUrl: string | null;
+  attendanceSnapshot: MonthlyAttendanceSnapshot | null;
 }
 
 interface DbuOverallSummary {
@@ -464,12 +489,14 @@ export interface SupervisorEvaluationDetail {
   rawTasksAwardedScore: number;
   totalPercentage: number;
   monthlyEvaluations: MonthlyEvaluationRecord[];
+  monthlyAttendanceSheets: MonthlyAttendanceSnapshot[];
   overallDbuSummary: DbuOverallSummary;
 }
 
 export interface MonthlyEvaluationActionPayload {
   monthLabel?: string;
   remark?: string | null;
+  signatureName?: string;
   scores: DbuCriterionScores;
 }
 
@@ -904,7 +931,7 @@ export interface MonthlySheetDayCell {
   recordId: string | null;
 }
 
-interface MonthlySheetWeekRow {
+export interface MonthlySheetWeekRow {
   weekNumber: number;
   weekLabel: string;
   dateRangeLabel: string;

@@ -1,8 +1,11 @@
 import { AppError } from '../../../shared/utils/AppError';
+import type { PaginationMeta } from '../../../shared/types/common.types';
 import {
   aggregateDbuMonthlyEvaluations,
+  buildMonthlyAttendanceSnapshot,
   computeDbuRubricTotals,
 } from '../domain/dbu-evaluation.policy';
+import { buildCombinedMonthlyReportPdf } from '../domain/monthly-report.pdf';
 import { WEIGHTED_EVALUATION_POLICY } from '../domain/evaluation.strategy';
 import { supervisorNotificationEventBus } from '../domain/notifications.events';
 import {
@@ -14,13 +17,21 @@ import {
   type IMonthlyEvaluationStore,
 } from '../repositories/monthly-evaluation.store';
 import {
+  monthlyReportPdfStore,
+  type IMonthlyReportPdfStore,
+} from '../repositories/monthly-report-pdf.store';
+import {
   supervisorPlacementRepository,
   type ISupervisorPlacementRepository,
 } from '../repositories/placement.repository';
 import { verifySupervisorPlacementAccess } from '../shared/placement-access.guard';
 import type {
+  DepartmentHeadMonthlyReportDTO,
   EvaluationDraftInput,
   EvaluationRecordDetails,
+  ListDepartmentHeadMonthlyReportsQueryInput,
+  MonthlyAttendanceSnapshotDTO,
+  MonthlyDigitalSignatureDTO,
   MonthlyEvaluationActionInput,
   MonthlyEvaluationRecordDTO,
   StudentEvaluationViewDTO,
@@ -45,6 +56,45 @@ function hasExplicitLegacyOverrides(
     input.dailyContributionsScore !== undefined ||
     input.attendanceScore !== undefined
   );
+}
+
+function buildMonthlyPdfUrl(
+  studentId: string,
+  monthNumber: 1 | 2 | 3 | 4,
+  scope: 'SUPERVISOR' | 'HEAD'
+): string {
+  const encodedStudent = encodeURIComponent(studentId);
+  return scope === 'HEAD'
+    ? `/api/supervisor/department-head/monthly-reports/${encodedStudent}/${monthNumber}/pdf`
+    : `/api/supervisor/evaluations/${encodedStudent}/monthly/${monthNumber}/pdf`;
+}
+
+function buildDefaultMonthlyPdfFileName(
+  studentIdentifier: string,
+  monthNumber: 1 | 2 | 3 | 4
+): string {
+  const safeStudent = studentIdentifier.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `DBU-Month-${monthNumber}-Combined-Report-${safeStudent}.pdf`;
+}
+
+function decorateMonthlyWithPdfUrls(
+  months: MonthlyEvaluationRecordDTO[],
+  studentId: string,
+  studentIdentifier: string,
+  scope: 'SUPERVISOR' | 'HEAD'
+): MonthlyEvaluationRecordDTO[] {
+  return months.map((m) => {
+    if (m.status !== 'SUBMITTED') {
+      return m;
+    }
+    return {
+      ...m,
+      pdfFileName:
+        m.pdfFileName ??
+        buildDefaultMonthlyPdfFileName(studentIdentifier, m.monthNumber),
+      pdfUrl: m.pdfUrl ?? buildMonthlyPdfUrl(studentId, m.monthNumber, scope),
+    };
+  });
 }
 
 function buildEvaluationDetailDTO(
@@ -99,6 +149,23 @@ function buildEvaluationDetailDTO(
       ? record.percentage
       : computed.totalPercentage;
 
+  const monthlyAttendanceSheets: MonthlyAttendanceSnapshotDTO[] = (
+    [1, 2, 3, 4] as const
+  ).map((monthNumber) => {
+    const monthRecord = monthlyEvaluations.find(
+      (m) => m.monthNumber === monthNumber
+    );
+    if (monthRecord?.status === 'SUBMITTED' && monthRecord.attendanceSnapshot) {
+      return monthRecord.attendanceSnapshot;
+    }
+    return buildMonthlyAttendanceSnapshot(
+      placement.startDate,
+      placement.endDate,
+      attendances,
+      monthNumber
+    );
+  });
+
   return {
     placementId: placement.id,
     companyName: placement.companyName,
@@ -139,7 +206,13 @@ function buildEvaluationDetailDTO(
     rawTasksMaxScore: computed.rawTasksMaxScore,
     rawTasksAwardedScore: computed.rawTasksAwardedScore,
     totalPercentage: resolvedPercentage,
-    monthlyEvaluations,
+    monthlyEvaluations: decorateMonthlyWithPdfUrls(
+      monthlyEvaluations,
+      placement.studentId,
+      placement.studentIdentifier,
+      'SUPERVISOR'
+    ),
+    monthlyAttendanceSheets,
     overallDbuSummary,
   };
 }
@@ -148,7 +221,8 @@ class SupervisorEvaluationsService {
   constructor(
     private readonly evaluationRepo: ISupervisorEvaluationRepository,
     private readonly placementRepo: ISupervisorPlacementRepository,
-    private readonly monthlyStore: IMonthlyEvaluationStore = monthlyEvaluationStore
+    private readonly monthlyStore: IMonthlyEvaluationStore = monthlyEvaluationStore,
+    private readonly pdfStore: IMonthlyReportPdfStore = monthlyReportPdfStore
   ) {}
 
   async listEvaluations(
@@ -286,24 +360,85 @@ class SupervisorEvaluationsService {
       this.placementRepo
     );
 
-    const [tasks, attendances, existingRecord] = await Promise.all([
-      this.placementRepo.findTasksByPlacementIds([placement.id]),
-      this.placementRepo.findAttendanceByPlacementIds([placement.id]),
-      this.evaluationRepo.findEvaluationRecordByPlacementAndSupervisor(
-        placement.id,
-        supervisorId
-      ),
-    ]);
+    const [tasks, attendances, existingRecord, supervisorIdentifier] =
+      await Promise.all([
+        this.placementRepo.findTasksByPlacementIds([placement.id]),
+        this.placementRepo.findAttendanceByPlacementIds([placement.id]),
+        this.evaluationRepo.findEvaluationRecordByPlacementAndSupervisor(
+          placement.id,
+          supervisorId
+        ),
+        targetStatus === 'SUBMITTED'
+          ? this.evaluationRepo.findUserIdentifierById(supervisorId)
+          : Promise.resolve(null),
+      ]);
 
     WEIGHTED_EVALUATION_POLICY.assertCanSaveDraft(existingRecord?.status);
-    computeDbuRubricTotals(input.scores);
+    const rubricTotals = computeDbuRubricTotals(input.scores);
+
+    const attendanceSnapshot =
+      targetStatus === 'SUBMITTED'
+        ? buildMonthlyAttendanceSnapshot(
+            placement.startDate,
+            placement.endDate,
+            attendances,
+            monthNumber
+          )
+        : null;
+
+    const digitalSignature: MonthlyDigitalSignatureDTO | null =
+      targetStatus === 'SUBMITTED'
+        ? {
+            signedByName: input.signatureName?.trim() || supervisorName,
+            signedByIdentifier: `${supervisorIdentifier || supervisorId}-${Date.now()}`,
+            signedAt: new Date().toISOString(),
+          }
+        : null;
+
+    const pdfFileName =
+      targetStatus === 'SUBMITTED'
+        ? buildDefaultMonthlyPdfFileName(
+            placement.studentIdentifier,
+            monthNumber
+          )
+        : null;
 
     const updatedMonthly = await this.monthlyStore.upsertMonth(
       placement.id,
       monthNumber,
       input,
-      targetStatus
+      targetStatus,
+      {
+        supervisorId,
+        studentId: placement.studentId,
+        attendanceSnapshot,
+        digitalSignature,
+        pdfFileName,
+      }
     );
+
+    const updatedMonthRecord = updatedMonthly.find(
+      (m) => m.monthNumber === monthNumber
+    );
+    if (
+      targetStatus === 'SUBMITTED' &&
+      attendanceSnapshot &&
+      updatedMonthRecord
+    ) {
+      const generatedPdf = buildCombinedMonthlyReportPdf({
+        studentName: placement.studentName,
+        studentIdentifier: placement.studentIdentifier,
+        studentDepartment: placement.studentDepartment,
+        academicYear: placement.academicYear,
+        companyName: placement.companyName,
+        supervisorName,
+        monthNumber,
+        evaluation: updatedMonthRecord,
+        attendanceSheet: attendanceSnapshot,
+        digitalSignature,
+      });
+      await this.pdfStore.savePdf(placement.id, monthNumber, generatedPdf.buffer);
+    }
 
     const summary = aggregateDbuMonthlyEvaluations(
       updatedMonthly,
@@ -328,6 +463,36 @@ class SupervisorEvaluationsService {
       status: 'DRAFT',
       submittedAt: null,
     });
+
+    if (targetStatus === 'SUBMITTED' && attendanceSnapshot) {
+      const monthLabel = input.monthLabel?.trim() || `Month ${monthNumber}`;
+      supervisorNotificationEventBus.emit({
+        supervisorId,
+        type: 'EVALUATION_SUBMITTED',
+        category: 'EVALUATION',
+        title: `Month ${monthNumber} Combined Report Submitted to Head`,
+        message: `Submitted ${monthLabel} combined report for ${placement.studentName} (Evaluation ${rubricTotals.totalPercentage.toFixed(2)}%, ${attendanceSnapshot.totalAbsentInMonth} absent day(s)).`,
+        actionUrl: `/supervisor/evaluations/${encodeURIComponent(placement.studentId)}`,
+        entityId: `${placement.id}:month:${monthNumber}`,
+        studentId: placement.studentId,
+        occurredAt: new Date().toISOString(),
+      });
+
+      try {
+        await this.evaluationRepo.notifyDepartmentHeadMonthlyReport({
+          placementId: placement.id,
+          studentName: placement.studentName,
+          studentIdentifier: placement.studentIdentifier,
+          monthNumber,
+          monthLabel,
+          totalPercentage: rubricTotals.totalPercentage,
+          totalAbsentInMonth: attendanceSnapshot.totalAbsentInMonth,
+          supervisorName,
+        });
+      } catch {
+        // Non-blocking notification fan-out
+      }
+    }
 
     return buildEvaluationDetailDTO(
       placement,
@@ -634,10 +799,247 @@ class SupervisorEvaluationsService {
       },
     };
   }
+
+  async listDepartmentHeadMonthlyReports(
+    query: ListDepartmentHeadMonthlyReportsQueryInput
+  ): Promise<{
+    items: DepartmentHeadMonthlyReportDTO[];
+    pagination: PaginationMeta;
+  }> {
+    const placementIds = await this.monthlyStore.listAllStoredPlacementIds();
+    const [placementBundles, storedLists] = await Promise.all([
+      this.evaluationRepo.findPlacementsWithSupervisorByIds(placementIds),
+      Promise.all(
+        placementIds.map((pid) => this.monthlyStore.findByPlacementId(pid))
+      ),
+    ]);
+
+    const bundleByPlacementId = new Map(
+      placementBundles.map((b) => [b.placement.id, b])
+    );
+    const search = query.search?.trim().toLowerCase() ?? '';
+    const allItems: DepartmentHeadMonthlyReportDTO[] = [];
+
+    for (let i = 0; i < placementIds.length; i++) {
+      const placementId = placementIds[i];
+      const bundle = bundleByPlacementId.get(placementId);
+      if (!bundle) continue;
+
+      const { placement, supervisorDisplayName, attendances } = bundle;
+      if (query.studentId && placement.studentId !== query.studentId) {
+        continue;
+      }
+
+      if (search) {
+        const matches =
+          placement.studentName.toLowerCase().includes(search) ||
+          placement.studentIdentifier.toLowerCase().includes(search) ||
+          placement.companyName.toLowerCase().includes(search) ||
+          supervisorDisplayName.toLowerCase().includes(search);
+        if (!matches) continue;
+      }
+
+      const months = storedLists[i] ?? [];
+      for (const monthRecord of months) {
+        if (monthRecord.status !== 'SUBMITTED') continue;
+        if (
+          query.monthNumber !== undefined &&
+          monthRecord.monthNumber !== query.monthNumber
+        ) {
+          continue;
+        }
+
+        const attendanceSheet =
+          monthRecord.attendanceSnapshot ??
+          buildMonthlyAttendanceSnapshot(
+            placement.startDate,
+            placement.endDate,
+            attendances,
+            monthRecord.monthNumber
+          );
+
+        const pdfFileName =
+          monthRecord.pdfFileName ??
+          buildDefaultMonthlyPdfFileName(
+            placement.studentIdentifier,
+            monthRecord.monthNumber
+          );
+        const pdfUrl = buildMonthlyPdfUrl(
+          placement.studentId,
+          monthRecord.monthNumber,
+          'HEAD'
+        );
+
+        allItems.push({
+          placementId: placement.id,
+          student: {
+            id: placement.studentId,
+            name: placement.studentName,
+            identifier: placement.studentIdentifier,
+            department: placement.studentDepartment,
+            academicYear: placement.academicYear,
+          },
+          companyName: placement.companyName,
+          supervisorId: placement.supervisorId,
+          supervisorName: supervisorDisplayName,
+          monthNumber: monthRecord.monthNumber,
+          monthLabel: monthRecord.monthLabel,
+          submittedAt:
+            monthRecord.submittedAt ??
+            monthRecord.updatedAt ??
+            new Date(0).toISOString(),
+          digitalSignature: monthRecord.digitalSignature,
+          pdfFileName,
+          pdfUrl,
+          evaluation: {
+            ...monthRecord,
+            pdfFileName,
+            pdfUrl,
+          },
+          attendanceSheet,
+        });
+      }
+    }
+
+    allItems.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+
+    const totalItems = allItems.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / query.limit));
+    const offset = (query.page - 1) * query.limit;
+
+    return {
+      items: allItems.slice(offset, offset + query.limit),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        totalItems,
+        totalPages,
+        hasNextPage: query.page < totalPages,
+        hasPrevPage: query.page > 1,
+      },
+    };
+  }
+
+  async getDepartmentHeadMonthlyReportDetail(
+    studentId: string,
+    monthNumber: 1 | 2 | 3 | 4
+  ): Promise<DepartmentHeadMonthlyReportDTO> {
+    const result = await this.listDepartmentHeadMonthlyReports({
+      page: 1,
+      limit: 50,
+      studentId,
+      monthNumber,
+    });
+    const match = result.items[0];
+    if (!match) {
+      throw new AppError(
+        `Submitted Month ${monthNumber} report not found for this student.`,
+        404,
+        'NOT_FOUND'
+      );
+    }
+    return match;
+  }
+
+  async getSupervisorMonthlyReportPdf(
+    supervisorId: string,
+    studentId: string,
+    monthNumber: 1 | 2 | 3 | 4,
+    supervisorName = 'Company Supervisor'
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    const placement = await verifySupervisorPlacementAccess(
+      supervisorId,
+      studentId,
+      this.placementRepo
+    );
+    const [monthly, attendances] = await Promise.all([
+      this.monthlyStore.findByPlacementId(placement.id),
+      this.placementRepo.findAttendanceByPlacementIds([placement.id]),
+    ]);
+    const monthRecord = monthly.find((m) => m.monthNumber === monthNumber);
+    if (!monthRecord || monthRecord.status !== 'SUBMITTED') {
+      throw new AppError(
+        `Submitted Month ${monthNumber} report not found for this student.`,
+        404,
+        'NOT_FOUND'
+      );
+    }
+
+    const fileName =
+      monthRecord.pdfFileName ??
+      buildDefaultMonthlyPdfFileName(placement.studentIdentifier, monthNumber);
+    const existingBuffer = await this.pdfStore.readPdf(placement.id, monthNumber);
+    if (existingBuffer) {
+      return { fileName, buffer: existingBuffer };
+    }
+
+    const attendanceSheet =
+      monthRecord.attendanceSnapshot ??
+      buildMonthlyAttendanceSnapshot(
+        placement.startDate,
+        placement.endDate,
+        attendances,
+        monthNumber
+      );
+    const generated = buildCombinedMonthlyReportPdf({
+      studentName: placement.studentName,
+      studentIdentifier: placement.studentIdentifier,
+      studentDepartment: placement.studentDepartment,
+      academicYear: placement.academicYear,
+      companyName: placement.companyName,
+      supervisorName,
+      monthNumber,
+      evaluation: monthRecord,
+      attendanceSheet,
+      digitalSignature: monthRecord.digitalSignature,
+    });
+    await this.pdfStore.savePdf(placement.id, monthNumber, generated.buffer);
+    return { fileName, buffer: generated.buffer };
+  }
+
+  async getDepartmentHeadMonthlyReportPdf(
+    studentId: string,
+    monthNumber: 1 | 2 | 3 | 4
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    const report = await this.getDepartmentHeadMonthlyReportDetail(
+      studentId,
+      monthNumber
+    );
+    const fileName =
+      report.pdfFileName ??
+      buildDefaultMonthlyPdfFileName(report.student.identifier, monthNumber);
+    const existingBuffer = await this.pdfStore.readPdf(
+      report.placementId,
+      monthNumber
+    );
+    if (existingBuffer) {
+      return { fileName, buffer: existingBuffer };
+    }
+
+    const generated = buildCombinedMonthlyReportPdf({
+      studentName: report.student.name,
+      studentIdentifier: report.student.identifier,
+      studentDepartment: report.student.department,
+      academicYear: report.student.academicYear,
+      companyName: report.companyName,
+      supervisorName: report.supervisorName,
+      monthNumber,
+      evaluation: report.evaluation,
+      attendanceSheet: report.attendanceSheet,
+      digitalSignature: report.digitalSignature,
+    });
+    await this.pdfStore.savePdf(
+      report.placementId,
+      monthNumber,
+      generated.buffer
+    );
+    return { fileName, buffer: generated.buffer };
+  }
 }
 
 export const supervisorEvaluationsService = new SupervisorEvaluationsService(
   supervisorEvaluationRepository,
   supervisorPlacementRepository,
-  monthlyEvaluationStore
+  monthlyEvaluationStore,
+  monthlyReportPdfStore
 );

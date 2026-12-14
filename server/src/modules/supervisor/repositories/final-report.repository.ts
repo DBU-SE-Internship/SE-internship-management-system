@@ -1,10 +1,15 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import type {
+  DbuFinalReportAssessmentDTO,
   DepartmentHeadSubmittedReportDTO,
   ListSubmittedReportsQueryInput,
   StoredFinalReportRecord,
 } from '../types/final-reports.types';
+import {
+  EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
+  finalReportAssessmentStore,
+} from './final-report-assessment.store';
 import { formatStudentDisplayName } from './placement.mapper';
 
 interface UpsertFinalReportData {
@@ -17,6 +22,7 @@ interface UpsertFinalReportData {
   strengths: string | null;
   areasForImprovement: string | null;
   recommendation: string | null;
+  dbuAssessment?: DbuFinalReportAssessmentDTO | null;
   status: 'DRAFT' | 'SUBMITTED';
   submittedAt: Date | null;
 }
@@ -32,6 +38,7 @@ const REPORT_SELECT = {
   strengths: true,
   areasForImprovement: true,
   recommendation: true,
+  dbuAssessment: true,
   status: true,
   submittedAt: true,
   createdAt: true,
@@ -41,6 +48,18 @@ const REPORT_SELECT = {
 type RawFinalReport = Prisma.SupervisorFinalReportGetPayload<{
   select: typeof REPORT_SELECT;
 }>;
+
+function parseStoredAssessment(
+  raw: Prisma.JsonValue | null | undefined
+): DbuFinalReportAssessmentDTO | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  return {
+    ...EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
+    ...(raw as Partial<DbuFinalReportAssessmentDTO>),
+  };
+}
 
 function mapReportRecord(row: RawFinalReport): StoredFinalReportRecord {
   return {
@@ -54,6 +73,7 @@ function mapReportRecord(row: RawFinalReport): StoredFinalReportRecord {
     strengths: row.strengths,
     areasForImprovement: row.areasForImprovement,
     recommendation: row.recommendation,
+    dbuAssessment: parseStoredAssessment(row.dbuAssessment),
     status: row.status,
     submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -101,6 +121,10 @@ class PrismaSupervisorFinalReportRepository
   async upsertReport(
     data: UpsertFinalReportData
   ): Promise<StoredFinalReportRecord> {
+    const assessmentJson = data.dbuAssessment
+      ? (data.dbuAssessment as unknown as Prisma.InputJsonValue)
+      : undefined;
+
     const saved = await prisma.supervisorFinalReport.upsert({
       where: { placementId: data.placementId },
       create: {
@@ -113,6 +137,7 @@ class PrismaSupervisorFinalReportRepository
         strengths: data.strengths,
         areasForImprovement: data.areasForImprovement,
         recommendation: data.recommendation,
+        ...(assessmentJson !== undefined ? { dbuAssessment: assessmentJson } : {}),
         status: data.status,
         submittedAt: data.submittedAt,
       },
@@ -123,6 +148,7 @@ class PrismaSupervisorFinalReportRepository
         strengths: data.strengths,
         areasForImprovement: data.areasForImprovement,
         recommendation: data.recommendation,
+        ...(assessmentJson !== undefined ? { dbuAssessment: assessmentJson } : {}),
         status: data.status,
         submittedAt: data.submittedAt,
       },
@@ -202,26 +228,36 @@ class PrismaSupervisorFinalReportRepository
       }),
     ]);
 
-    const items: DepartmentHeadSubmittedReportDTO[] = rows.map((row) => ({
-      reportId: row.id,
-      placementId: row.placementId,
-      studentId: row.studentId,
-      studentName: formatStudentDisplayName(row.student),
-      studentIdentifier:
-        row.student.studentProfile?.studentId ?? row.student.identifier,
-      studentDepartment:
-        row.student.studentProfile?.department ?? 'Software Engineering',
-      companyName: row.placement.company.name,
-      supervisorId: row.supervisorId,
-      supervisorName: row.supervisor.name,
-      completionSummary: row.completionSummary,
-      tasksOverview: row.tasksOverview,
-      attendanceOverview: row.attendanceOverview,
-      strengths: row.strengths,
-      areasForImprovement: row.areasForImprovement,
-      recommendation: row.recommendation,
-      submittedAt: (row.submittedAt ?? row.updatedAt).toISOString(),
-    }));
+    const items: DepartmentHeadSubmittedReportDTO[] = await Promise.all(
+      rows.map(async (row) => {
+        const dbAssessment = parseStoredAssessment(row.dbuAssessment);
+        const assessment =
+          dbAssessment ??
+          (await finalReportAssessmentStore.findByPlacementId(row.placementId));
+
+        return {
+          reportId: row.id,
+          placementId: row.placementId,
+          studentId: row.studentId,
+          studentName: formatStudentDisplayName(row.student),
+          studentIdentifier:
+            row.student.studentProfile?.studentId ?? row.student.identifier,
+          studentDepartment:
+            row.student.studentProfile?.department ?? 'Software Engineering',
+          companyName: row.placement.company.name,
+          supervisorId: row.supervisorId,
+          supervisorName: row.supervisor.name,
+          completionSummary: row.completionSummary,
+          tasksOverview: row.tasksOverview,
+          attendanceOverview: row.attendanceOverview,
+          strengths: row.strengths,
+          areasForImprovement: row.areasForImprovement,
+          recommendation: row.recommendation,
+          dbuAssessment: assessment,
+          submittedAt: (row.submittedAt ?? row.updatedAt).toISOString(),
+        };
+      })
+    );
 
     return { items, totalItems };
   }
