@@ -9,6 +9,8 @@ const envSchema = z.object({
     .min(32, 'BETTER_AUTH_SECRET must be at least 32 characters long'),
   BETTER_AUTH_URL: z.string().url().default('http://localhost:5000'),
   CLIENT_URL: z.string().url().default('http://localhost:3000'),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(1).default('SEIMS <onboarding@resend.dev>'),
 });
 
 const parsed = envSchema.safeParse(process.env);

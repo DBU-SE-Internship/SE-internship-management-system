@@ -1,14 +1,24 @@
 import { Router } from 'express';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
-import { loginRateLimiter } from '../../shared/middleware/rateLimiter';
+import {
+  loginRateLimiter,
+  passwordResetRateLimiter,
+} from '../../shared/middleware/rateLimiter';
 import { validate } from '../../shared/middleware/validate';
 import {
   changePasswordHandler,
+  forgotPasswordHandler,
   getMeHandler,
   loginHandler,
   logoutHandler,
+  resetPasswordHandler,
 } from './auth.controller';
-import { changePasswordSchema, portalLoginSchema } from './auth.validation';
+import {
+  changePasswordSchema,
+  forgotPasswordSchema,
+  portalLoginSchema,
+  resetPasswordSchema,
+} from './auth.validation';
 
 const router = Router();
 
@@ -25,6 +35,17 @@ router.post(
   authenticateSession,
   validate({ body: changePasswordSchema }),
   changePasswordHandler
+);
+router.post(
+  '/forgot-password',
+  passwordResetRateLimiter,
+  validate({ body: forgotPasswordSchema }),
+  forgotPasswordHandler
+);
+router.post(
+  '/reset-password',
+  validate({ body: resetPasswordSchema }),
+  resetPasswordHandler
 );
 
 export default router;

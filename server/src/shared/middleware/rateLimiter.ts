@@ -47,3 +47,9 @@ export const loginRateLimiter = createRateLimiter({
   max: 20,
   message: 'Too many login attempts. Please wait 15 minutes and try again.',
 });
+
+export const passwordResetRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+  message: 'Too many password reset requests. Please wait 15 minutes and try again.',
+});

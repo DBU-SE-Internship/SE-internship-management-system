@@ -314,4 +314,65 @@ describe('Dual-Portal Authentication & Security Rules (#36-#44)', () => {
       });
     }
   });
+
+  it('supports forgot-password (anti-enumeration) and reset-password with token', async () => {
+    const unknownRes = await fetch(`${baseUrl}/api/portal-auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'does.not.exist@dbu.edu.et' }),
+    });
+    assert.equal(unknownRes.status, 200);
+
+    const reqRes = await fetch(`${baseUrl}/api/portal-auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: TEMP_PARTNER_EMAIL }),
+    });
+    assert.equal(reqRes.status, 200);
+
+    const partnerUser = await prisma.user.findUnique({
+      where: { email: TEMP_PARTNER_EMAIL },
+      select: { id: true },
+    });
+    assert.ok(partnerUser);
+
+    const verification = await prisma.verification.findFirst({
+      where: { value: partnerUser.id, identifier: { startsWith: 'reset-password:' } },
+      orderBy: { createdAt: 'desc' },
+    });
+    assert.ok(verification, 'Verification reset token should be created');
+    const token = verification.identifier.replace('reset-password:', '');
+
+    const badReset = await fetch(`${baseUrl}/api/portal-auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: 'invalid-token-123',
+        newPassword: 'ResetPass@1234',
+        confirmPassword: 'ResetPass@1234',
+      }),
+    });
+    assert.equal(badReset.status, 400);
+
+    const resetRes = await fetch(`${baseUrl}/api/portal-auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        newPassword: 'ResetPass@1234',
+        confirmPassword: 'ResetPass@1234',
+      }),
+    });
+    assert.equal(resetRes.status, 200);
+
+    const loginNew = await fetch(`${baseUrl}/api/portal-auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: TEMP_PARTNER_EMAIL,
+        password: 'ResetPass@1234',
+      }),
+    });
+    assert.equal(loginNew.status, 200);
+  });
 });

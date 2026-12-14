@@ -24,3 +24,23 @@ export async function changePassword(
     body: JSON.stringify(payload),
   });
 }
+
+export async function requestPasswordReset(
+  email: string
+): Promise<ApiResponse<null>> {
+  return apiClient<null>('/portal-auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(payload: {
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<ApiResponse<null>> {
+  return apiClient<null>('/portal-auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

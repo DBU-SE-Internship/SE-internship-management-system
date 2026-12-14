@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { requestPasswordReset } from '../api/auth.api';
 import {
   forgotPasswordSchema,
   type ForgotPasswordFormValues,
@@ -22,6 +23,7 @@ import {
 
 export function ForgotPasswordForm() {
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const {
     register,
@@ -36,7 +38,18 @@ export function ForgotPasswordForm() {
   });
 
   const onSubmit = async (values: ForgotPasswordFormValues) => {
-    setSubmittedEmail(values.email.toLowerCase());
+    setServerError(null);
+    const normalizedEmail = values.email.toLowerCase();
+    try {
+      await requestPasswordReset(normalizedEmail);
+      setSubmittedEmail(normalizedEmail);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Unable to send reset instructions. Please try again.';
+      setServerError(message);
+    }
   };
 
   if (submittedEmail) {
@@ -125,6 +138,11 @@ export function ForgotPasswordForm() {
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <CardContent className="space-y-4">
+          {serverError && (
+            <Alert variant="error" title="Request failed">
+              {serverError}
+            </Alert>
+          )}
           <Input
             type="email"
             label="Email Address"

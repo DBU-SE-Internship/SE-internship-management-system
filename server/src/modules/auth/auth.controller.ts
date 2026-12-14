@@ -1,7 +1,18 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../shared/utils/apiResponse';
-import { changeUserPassword, login, logoutSession } from './auth.service';
-import type { ChangePasswordDTO, PortalLoginDTO } from './auth.validation';
+import {
+  changeUserPassword,
+  login,
+  logoutSession,
+  requestPasswordReset,
+  resetUserPassword,
+} from './auth.service';
+import type {
+  ChangePasswordDTO,
+  ForgotPasswordDTO,
+  PortalLoginDTO,
+  ResetPasswordDTO,
+} from './auth.validation';
 
 function applyCookies(res: Response, cookies: string[]): void {
   if (cookies.length > 0) {
@@ -62,6 +73,40 @@ export async function changePasswordHandler(
       res,
       { redirectTo: result.redirectTo },
       'Password updated successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function forgotPasswordHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    await requestPasswordReset(req.body as ForgotPasswordDTO, req.headers);
+    ApiResponse.success(
+      res,
+      null,
+      'If an account with that email exists, password reset instructions have been sent.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetPasswordHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    await resetUserPassword(req.body as ResetPasswordDTO, req.headers);
+    ApiResponse.success(
+      res,
+      null,
+      'Your password has been reset successfully. You can now sign in.'
     );
   } catch (error) {
     next(error);

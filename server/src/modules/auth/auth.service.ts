@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { fromNodeHeaders } from 'better-auth/node';
+import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 import { auth } from '../../lib/auth';
 import {
@@ -15,7 +16,12 @@ import {
   type ChangePasswordResult,
   type PortalLoginResult,
 } from './auth.types';
-import type { ChangePasswordDTO, PortalLoginDTO } from './auth.validation';
+import type {
+  ChangePasswordDTO,
+  ForgotPasswordDTO,
+  PortalLoginDTO,
+  ResetPasswordDTO,
+} from './auth.validation';
 
 export async function login(
   dto: PortalLoginDTO,
@@ -146,4 +152,39 @@ export async function changeUserPassword(
     redirectTo: ROLE_DASHBOARD_PATHS[role],
     cookies: changeResponse.headers.getSetCookie(),
   };
+}
+
+export async function requestPasswordReset(
+  dto: ForgotPasswordDTO,
+  headers: IncomingHttpHeaders
+): Promise<void> {
+  await auth.api.requestPasswordReset({
+    body: {
+      email: dto.email,
+      redirectTo: `${env.CLIENT_URL}/reset-password`,
+    },
+    headers: fromNodeHeaders(headers),
+  });
+}
+
+export async function resetUserPassword(
+  dto: ResetPasswordDTO,
+  headers: IncomingHttpHeaders
+): Promise<void> {
+  const response = await auth.api.resetPassword({
+    body: {
+      token: dto.token,
+      newPassword: dto.newPassword,
+    },
+    headers: fromNodeHeaders(headers),
+    asResponse: true,
+  });
+
+  if (!response.ok) {
+    throw new AppError(
+      'Invalid or expired password reset token. Please request a new reset link.',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
 }
