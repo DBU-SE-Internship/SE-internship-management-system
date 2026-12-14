@@ -12,13 +12,10 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { cn, formatDate, formatEnum } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { useCompanyPlacements } from '../hooks/useCompanyPlacements';
 import type { CompanyPlacementStatus } from '../types/placements.types';
-import {
-  downloadPlacementLetterPdf,
-  placementStatusVariant,
-} from './placement-ui.utils';
+import { downloadPlacementLetterPdf } from './placement-ui.utils';
 
 const PAGE_SIZE = 10;
 
@@ -300,20 +297,12 @@ export function AssignedStudentsWorkspace() {
                       Supervisor
                     </th>
                     <th scope="col" className="px-4 py-3 font-medium">
-                      Supervisor status
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-medium">
-                      Placement status
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-medium">
                       Actions
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {placements.map((item) => {
-                    const hasSupervisor = item.supervisor !== null;
-                    return (
+                  {placements.map((item) => (
                       <tr key={item.id} className="align-middle">
                         <td className="px-4 py-4">
                           <p className="font-medium text-foreground">
@@ -334,17 +323,11 @@ export function AssignedStudentsWorkspace() {
                           </p>
                         </td>
                         <td className="px-4 py-4 text-foreground">
-                          {item.supervisor?.fullName ?? 'Not assigned'}
-                        </td>
-                        <td className="px-4 py-4">
-                          <Badge variant={hasSupervisor ? 'success' : 'outline'}>
-                            {hasSupervisor ? 'Assigned' : 'Not assigned'}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-4">
-                          <Badge variant={placementStatusVariant(item.status)}>
-                            {formatEnum(item.status)}
-                          </Badge>
+                          {item.supervisor ? (
+                            <span>{item.supervisor.fullName}</span>
+                          ) : (
+                            <Badge variant="outline">Not assigned</Badge>
+                          )}
                         </td>
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-2">
@@ -370,8 +353,7 @@ export function AssignedStudentsWorkspace() {
                           </div>
                         </td>
                       </tr>
-                    );
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>
