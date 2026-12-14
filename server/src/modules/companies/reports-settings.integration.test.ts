@@ -192,8 +192,11 @@ describe('Company Rep Reports & Settings (/api/companies/me/reports, /api/compan
       }),
     });
     assert.equal(studRes.status, 201);
-    const studBody = (await studRes.json()) as { data: { userId: string } };
-    studentUserId = studBody.data.userId;
+    const studUser = await prisma.user.findUniqueOrThrow({
+      where: { email: STUDENT_EMAIL },
+      select: { id: true },
+    });
+    studentUserId = studUser.id;
 
     const studLoginRes = await fetch(`${baseUrl}/api/portal-auth/login`, {
       method: 'POST',
