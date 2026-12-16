@@ -265,11 +265,7 @@ function ApplicationDecisionTable({
                   {formatScore(application.score.finalScore)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  GPA {formatScore(application.score.gpaScore)}
-                  <br />
-                  Skills {formatScore(application.score.skillMatchScore)}
-                  <br />
-                  Location {formatScore(application.score.locationMatchScore)}
+                  GPA (100% weight): {formatScore(application.score.gpaScore)}
                 </p>
                 {application.score.unavailableCriteria.length > 0 && (
                   <p className="mt-1 max-w-[190px] text-xs text-secondary-foreground">
