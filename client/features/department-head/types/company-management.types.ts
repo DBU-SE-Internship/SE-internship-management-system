@@ -55,6 +55,7 @@ export interface InternshipOpportunity {
 }
 
 export interface ManagedCompanyDetails extends ManagedCompanySummary {
+  representativeEmail: string | null;
   opportunities: InternshipOpportunity[];
 }
 
