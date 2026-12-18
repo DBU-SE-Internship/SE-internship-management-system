@@ -9,6 +9,7 @@ import {
   type PortalType,
 } from '../src/shared/constants/roles';
 
+
 interface DemoAccount {
   role: Role;
   email: string;
@@ -38,31 +39,31 @@ async function ensureDemoAccount(
 
     const user = existing
       ? await tx.user.update({
-          where: { id: existing.id },
-          data: {
-            name: account.name,
-            identifier: account.identifier,
-            role: account.role,
-            portalType: account.portalType,
-            status: USER_STATUSES.ACTIVE,
-            emailVerified: true,
-            createdById,
-            companyId,
-          },
-        })
+        where: { id: existing.id },
+        data: {
+          name: account.name,
+          identifier: account.identifier,
+          role: account.role,
+          portalType: account.portalType,
+          status: USER_STATUSES.ACTIVE,
+          emailVerified: true,
+          createdById,
+          companyId,
+        },
+      })
       : await tx.user.create({
-          data: {
-            name: account.name,
-            email: account.email,
-            identifier: account.identifier,
-            role: account.role,
-            portalType: account.portalType,
-            status: USER_STATUSES.ACTIVE,
-            emailVerified: true,
-            createdById,
-            companyId,
-          },
-        });
+        data: {
+          name: account.name,
+          email: account.email,
+          identifier: account.identifier,
+          role: account.role,
+          portalType: account.portalType,
+          status: USER_STATUSES.ACTIVE,
+          emailVerified: true,
+          createdById,
+          companyId,
+        },
+      });
 
     const credential = await tx.account.findFirst({
       where: { userId: user.id, providerId: 'credential' },
@@ -130,62 +131,62 @@ async function main(): Promise<void> {
     account: DemoAccount;
     companyId?: string;
   }> = [
-    {
-      account: {
-        role: ROLES.STUDENT,
-        email: process.env.SEED_STUDENT_EMAIL || 'student@example.com',
-        password: process.env.SEED_STUDENT_PASSWORD || 'Student@1234',
-        identifier: 'SEED-DEMO-STUDENT-001',
-        name: 'Demo Student',
-        portalType: PORTAL_TYPES.INSIDER,
+      {
+        account: {
+          role: ROLES.STUDENT,
+          email: process.env.SEED_STUDENT_EMAIL || 'student@example.com',
+          password: process.env.SEED_STUDENT_PASSWORD || 'Student@1234',
+          identifier: 'SEED-DEMO-STUDENT-001',
+          name: 'Demo Student',
+          portalType: PORTAL_TYPES.INSIDER,
+        },
       },
-    },
-    {
-      account: {
-        role: ROLES.MENTOR,
-        email: process.env.SEED_MENTOR_EMAIL || 'mentor@example.com',
-        password: process.env.SEED_MENTOR_PASSWORD || 'Mentor@1234',
-        identifier: 'SEED-DEMO-MENTOR-001',
-        name: 'Mr. Demo Mentor',
-        portalType: PORTAL_TYPES.INSIDER,
+      {
+        account: {
+          role: ROLES.MENTOR,
+          email: process.env.SEED_MENTOR_EMAIL || 'mentor@example.com',
+          password: process.env.SEED_MENTOR_PASSWORD || 'Mentor@1234',
+          identifier: 'SEED-DEMO-MENTOR-001',
+          name: 'Mr. Demo Mentor',
+          portalType: PORTAL_TYPES.INSIDER,
+        },
       },
-    },
-    {
-      account: {
-        role: ROLES.COMPANY_REP,
-        email: process.env.SEED_COMPANY_REP_EMAIL || 'company-rep@example.com',
-        password: process.env.SEED_COMPANY_REP_PASSWORD || 'Company@1234',
-        identifier: 'SEED-DEMO-COMPANY-REP-001',
-        name: 'Demo Company Representative',
-        portalType: PORTAL_TYPES.OUTSIDER,
+      {
+        account: {
+          role: ROLES.COMPANY_REP,
+          email: process.env.SEED_COMPANY_REP_EMAIL || 'company-rep@example.com',
+          password: process.env.SEED_COMPANY_REP_PASSWORD || 'Company@1234',
+          identifier: 'SEED-DEMO-COMPANY-REP-001',
+          name: 'Demo Company Representative',
+          portalType: PORTAL_TYPES.OUTSIDER,
+        },
+        companyId: company.id,
       },
-      companyId: company.id,
-    },
-    {
-      account: {
-        role: ROLES.SUPERVISOR,
-        email: process.env.SEED_SUPERVISOR_EMAIL || 'supervisor@example.com',
-        password: process.env.SEED_SUPERVISOR_PASSWORD || 'Supervisor@1234',
-        identifier: 'SEED-DEMO-SUPERVISOR-001',
-        name: 'Demo Industry Supervisor',
-        portalType: PORTAL_TYPES.OUTSIDER,
+      {
+        account: {
+          role: ROLES.SUPERVISOR,
+          email: process.env.SEED_SUPERVISOR_EMAIL || 'supervisor@example.com',
+          password: process.env.SEED_SUPERVISOR_PASSWORD || 'Supervisor@1234',
+          identifier: 'SEED-DEMO-SUPERVISOR-001',
+          name: 'Demo Industry Supervisor',
+          portalType: PORTAL_TYPES.OUTSIDER,
+        },
+        companyId: company.id,
       },
-      companyId: company.id,
-    },
-    {
-      account: {
-        role: ROLES.DEFENSE_COMMITTEE,
-        email:
-          process.env.SEED_DEFENSE_COMMITTEE_EMAIL ||
-          'defense-committee@example.com',
-        password:
-          process.env.SEED_DEFENSE_COMMITTEE_PASSWORD || 'Committee@1234',
-        identifier: 'SEED-DEMO-COMMITTEE-001',
-        name: 'Demo Defense Committee Member',
-        portalType: PORTAL_TYPES.INSIDER,
+      {
+        account: {
+          role: ROLES.DEFENSE_COMMITTEE,
+          email:
+            process.env.SEED_DEFENSE_COMMITTEE_EMAIL ||
+            'defense-committee@example.com',
+          password:
+            process.env.SEED_DEFENSE_COMMITTEE_PASSWORD || 'Committee@1234',
+          identifier: 'SEED-DEMO-COMMITTEE-001',
+          name: 'Demo Defense Committee Member',
+          portalType: PORTAL_TYPES.INSIDER,
+        },
       },
-    },
-  ];
+    ];
 
   for (const { account, companyId } of demoAccounts) {
     const user = await ensureDemoAccount(
