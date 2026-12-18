@@ -707,63 +707,7 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     });
     assert.equal(expiredSubmit.status, 400);
 
-    // 2. Upload optional PDF resume & certificate (and verify invalid file / cross-student isolation)
-    const badTypeRes = await fetch(`${baseUrl}/api/student/resumes`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'X-File-Name': 'malware.exe',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.from('MZ-fake-exe'),
-    });
-    assert.equal(badTypeRes.status, 400);
-
-    const oversizedRes = await fetch(`${baseUrl}/api/student/resumes`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-File-Name': 'large.pdf',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.alloc(5 * 1024 * 1024 + 10, 0x25),
-    });
-    assert.equal(oversizedRes.status, 413);
-
-    const uploadRes = await fetch(`${baseUrl}/api/student/resumes`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-File-Name': 'shambel_cv.pdf',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.from('%PDF-1.4 sample resume'),
-    });
-    assert.equal(uploadRes.status, 201);
-    const uploadBody = (await uploadRes.json()) as {
-      data: { fileUrl: string; originalName: string };
-    };
-
-    const otherDownloadRes = await fetch(`${baseUrl}${uploadBody.data.fileUrl}`, {
-      headers: { Cookie: COOKIES.studentB },
-    });
-    assert.equal(otherDownloadRes.status, 403);
-
-    const certUploadRes = await fetch(`${baseUrl}/api/student/documents`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-File-Name': 'internship_certificate.pdf',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.from('%PDF-1.4 internship certificate'),
-    });
-    assert.equal(certUploadRes.status, 201);
-    const certUploadBody = (await certUploadRes.json()) as {
-      data: { fileUrl: string; originalName: string };
-    };
-
-    // 3. Successful application submission persisted in PostgreSQL
+    // 2. Successful application submission persisted in PostgreSQL
     const submitRes = await fetch(`${baseUrl}/api/student/applications`, {
       method: 'POST',
       headers: {

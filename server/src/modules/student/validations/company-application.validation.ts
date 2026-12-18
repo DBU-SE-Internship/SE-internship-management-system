@@ -21,14 +21,6 @@ export const applicationIdParamSchema = z.object({
   applicationId: z.string().trim().min(1, 'Application ID is required.'),
 });
 
-export const resumeIdParamSchema = z.object({
-  resumeId: z.string().trim().min(1, 'Resume ID is required.'),
-});
-
-export const documentIdParamSchema = z.object({
-  documentId: z.string().trim().min(1, 'Document ID is required.'),
-});
-
 export const applicationFilterQuerySchema = z.object({
   status: z
     .enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'])
@@ -54,7 +46,5 @@ export const submitApplicationSchema = z.object({
 export type CompanySearchQueryDTO = z.infer<typeof companySearchQuerySchema>;
 export type CapacityIdParamDTO = z.infer<typeof capacityIdParamSchema>;
 export type ApplicationIdParamDTO = z.infer<typeof applicationIdParamSchema>;
-export type ResumeIdParamDTO = z.infer<typeof resumeIdParamSchema>;
-export type DocumentIdParamDTO = z.infer<typeof documentIdParamSchema>;
 export type ApplicationFilterQueryDTO = z.infer<typeof applicationFilterQuerySchema>;
 export type SubmitApplicationDTO = z.infer<typeof submitApplicationSchema>;

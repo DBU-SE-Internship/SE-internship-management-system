@@ -1,7 +1,6 @@
-import express, { Router } from 'express';
+import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
 import {
-  downloadStudentResumeHandler,
   getAvailableCompanyByIdHandler,
   getAvailableCompanyCriteriaHandler,
   getCompanyFiltersHandler,
@@ -10,8 +9,6 @@ import {
   listAvailableCompaniesHandler,
   listStudentApplicationsHandler,
   submitApplicationHandler,
-  uploadStudentDocumentHandler,
-  uploadStudentResumeHandler,
   withdrawApplicationHandler,
 } from '../controllers/company-application.controller';
 import {
@@ -19,8 +16,6 @@ import {
   applicationIdParamSchema,
   capacityIdParamSchema,
   companySearchQuerySchema,
-  documentIdParamSchema,
-  resumeIdParamSchema,
   submitApplicationSchema,
 } from '../validations/company-application.validation';
 
@@ -42,29 +37,6 @@ companyApplicationRoutes.get(
   '/companies/:capacityId/criteria',
   validate({ params: capacityIdParamSchema }),
   getAvailableCompanyCriteriaHandler
-);
-
-const rawDocumentParser = express.raw({
-  type: [
-    'application/pdf',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/octet-stream',
-  ],
-  limit: '6mb',
-});
-
-// Optional resume & certificate uploads (PDF/DOCX up to 5MB)
-companyApplicationRoutes.post('/resumes', rawDocumentParser, uploadStudentResumeHandler);
-companyApplicationRoutes.get(
-  '/resumes/:resumeId',
-  validate({ params: resumeIdParamSchema }),
-  downloadStudentResumeHandler
-);
-companyApplicationRoutes.post('/documents', rawDocumentParser, uploadStudentDocumentHandler);
-companyApplicationRoutes.get(
-  '/documents/:documentId',
-  validate({ params: documentIdParamSchema }),
-  downloadStudentResumeHandler
 );
 
 // Student eligibility, application submission, tracking & withdrawal (#29, #30, #31, #32)

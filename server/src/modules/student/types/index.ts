@@ -31,8 +31,6 @@ export type {
   ReportStatus,
   ReportType,
   ReportVersionDTO,
-  StudentAcademicMilestoneItemDTO,
-  StudentAcademicMilestonesDTO,
   StudentAppealDTO,
   StudentApplicationDTO,
   StudentAssignedMentorDetailsDTO,
@@ -60,6 +58,4 @@ export type {
   StudentTaskType,
   UploadedAppealEvidenceDTO,
   UploadedReportFileDTO,
-  UploadedResumeDTO,
-  UploadedResumeRecord,
 } from './student.types';

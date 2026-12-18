@@ -54,9 +54,8 @@ export interface CompanyFilterOptions {
 
 export interface CompanySearchFilters extends PaginationParams {
   industrySector?: string;
-  academicYear?: string;
   minSlots?: number;
-  sortBy?: 'companyName' | 'remainingSlots' | 'academicYear' | 'createdAt';
+  sortBy?: 'companyName' | 'remainingSlots' | 'createdAt';
 }
 
 export interface StudentEligibility {
@@ -485,33 +484,6 @@ export interface StudentDefenseScheduleItem {
   };
   createdAt: string;
   updatedAt: string;
-}
-
-export interface StudentAcademicMilestoneItem {
-  key:
-    | 'INTERNSHIP_START'
-    | 'INTERIM_REPORT_DEADLINE'
-    | 'FINAL_REPORT_DEADLINE'
-    | 'INTERNSHIP_END'
-    | 'DEFENSE_SESSION';
-  title: string;
-  description: string;
-  date: string;
-  status: 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE' | 'RESCHEDULED';
-}
-
-export interface StudentAcademicMilestones {
-  hasPlacement: boolean;
-  placementId: string | null;
-  companyName: string | null;
-  academicYear: string | null;
-  internshipStartDate: string | null;
-  internshipEndDate: string | null;
-  interimReportDeadline: string | null;
-  finalReportDeadline: string | null;
-  interimReportStatus: ReportStatus | null;
-  finalReportStatus: ReportStatus | null;
-  milestones: StudentAcademicMilestoneItem[];
 }
 
 export type PlacementRunStatusType =

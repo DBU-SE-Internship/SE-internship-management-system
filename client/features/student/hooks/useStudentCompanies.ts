@@ -25,7 +25,6 @@ const DEFAULT_FILTERS: CompanySearchFilters = {
   limit: 9,
   search: '',
   industrySector: '',
-  academicYear: '',
   sortBy: 'createdAt',
   order: 'desc',
 };

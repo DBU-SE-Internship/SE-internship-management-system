@@ -1141,12 +1141,24 @@ async function main(): Promise<void> {
       },
     });
 
-    await prisma.defensePanelMember.create({
-      data: {
-        roomId: defenseRoom.id,
-        userId: dcMember.id,
-        panelRole: 'CHAIR',
-      },
+    await prisma.defensePanelMember.createMany({
+      data: [
+        {
+          roomId: defenseRoom.id,
+          userId: dcMember.id,
+          panelRole: 'CHAIR',
+        },
+        {
+          roomId: defenseRoom.id,
+          userId: committeeMembers[(i + 1) % 10].id,
+          panelRole: 'SECRETARY',
+        },
+        {
+          roomId: defenseRoom.id,
+          userId: committeeMembers[(i + 2) % 10].id,
+          panelRole: 'MEMBER',
+        },
+      ],
     });
 
     const startTime = new Date(defenseDate);
@@ -1288,21 +1300,89 @@ async function main(): Promise<void> {
     });
   }
 
-  // Notification for demoApplicant
-  await prisma.notification.create({
+  // Defense Room, Panel Members & Upcoming Schedule for demoApplicant (student@example.com)
+  const demoDefenseDate = daysFromNow(7);
+  const demoDefenseRoom = await prisma.defenseRoom.create({
     data: {
-      recipientId: demoApplicant.id,
-      title: 'Application Cycle Open',
-      message: 'The 2026 internship application cycle is open. You can submit remaining preferences.',
-      type: 'PLACEMENT',
-      entityType: 'APPLICATION_CYCLE',
-      entityId: 'global',
-      isRead: false,
+      name: 'SE Demo Defense Hall',
+      buildingLocation: 'ICT Building, Room 204',
+      date: demoDefenseDate,
+      sessionWindow: 'Morning 08:30 - 12:30',
+      createdById: departmentHead.id,
     },
   });
 
+  await prisma.defensePanelMember.createMany({
+    data: [
+      {
+        roomId: demoDefenseRoom.id,
+        userId: committeeMembers[0].id,
+        panelRole: 'CHAIR',
+      },
+      {
+        roomId: demoDefenseRoom.id,
+        userId: committeeMembers[1].id,
+        panelRole: 'SECRETARY',
+      },
+      {
+        roomId: demoDefenseRoom.id,
+        userId: committeeMembers[2].id,
+        panelRole: 'MEMBER',
+      },
+    ],
+  });
+
+  const demoStartTime = new Date(demoDefenseDate);
+  demoStartTime.setHours(9, 0, 0, 0);
+  const demoEndTime = new Date(demoDefenseDate);
+  demoEndTime.setHours(9, 45, 0, 0);
+
+  const demoSchedule = await prisma.defenseSchedule.create({
+    data: {
+      roomId: demoDefenseRoom.id,
+      studentId: demoApplicant.id,
+      projectTitle: 'Full-Stack Software Engineering Internship Defense',
+      scheduledStartTime: demoStartTime,
+      scheduledEndTime: demoEndTime,
+      status: 'SCHEDULED',
+    },
+  });
+
+  // Notifications for demoApplicant & primary Defense Committee member
+  await prisma.notification.createMany({
+    data: [
+      {
+        recipientId: demoApplicant.id,
+        title: 'Application Cycle Open',
+        message: 'The 2026 internship application cycle is open. You can submit remaining preferences.',
+        type: 'PLACEMENT',
+        entityType: 'APPLICATION_CYCLE',
+        entityId: 'global',
+        isRead: false,
+      },
+      {
+        recipientId: demoApplicant.id,
+        title: 'Defense Schedule Assigned',
+        message: 'Your internship defense has been scheduled in SE Demo Defense Hall (ICT Building, Room 204).',
+        type: 'DEFENSE',
+        entityType: 'DEFENSE_SCHEDULE',
+        entityId: demoSchedule.id,
+        isRead: false,
+      },
+      {
+        recipientId: committeeMembers[0].id,
+        title: 'Defense Panel Assignment',
+        message: 'You are assigned as Chair for Demo Student in SE Demo Defense Hall.',
+        type: 'DEFENSE',
+        entityType: 'DEFENSE_SCHEDULE',
+        entityId: demoSchedule.id,
+        isRead: false,
+      },
+    ],
+  });
+
   console.log(
-    '[Seed] Reset and seeded 10 Companies, 10 Company Reps, 10 Capacities, 10 Mentors, 10 Supervisors, 10 Defense Committee members, 10 Placed Students + 1 Demo Applicant (12 Applications), 10 Placements, Tasks, Reports, Attendance, Visits, Defense Evaluations, Grades, Appeals, and Notifications.'
+    '[Seed] Reset and seeded 10 Companies, 10 Company Reps, 10 Capacities, 10 Mentors, 10 Supervisors, 10 Defense Committee members, 10 Placed Students + 1 Demo Applicant (12 Applications, Demo Defense Schedule), 10 Placements, Tasks, Reports, Attendance, Visits, Defense Evaluations, Grades, Appeals, and Notifications.'
   );
 }
 
