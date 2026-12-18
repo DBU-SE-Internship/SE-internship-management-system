@@ -21,6 +21,10 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import {
+  ALLOWED_FILE_ACCEPT,
+  validateSelectedFile,
+} from '@/lib/file-validation';
+import {
   createSupervisorTask,
   fetchSupervisorProjects,
   getSupervisorErrorMessage,
@@ -82,7 +86,6 @@ interface FormFieldErrors {
 }
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx'];
 
 function toDateInputValue(isoDate: string | null | undefined): string {
   if (!isoDate) return '';
@@ -182,21 +185,11 @@ export function TaskForm(props: TaskFormProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const lowerName = file.name.toLowerCase();
-    const validExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
-    if (!validExt) {
+    const validationError = validateSelectedFile(file, MAX_ATTACHMENT_BYTES);
+    if (validationError) {
       setFieldErrors((prev) => ({
         ...prev,
-        attachment: 'Only .pdf, .doc, and .docx documents are allowed.',
-      }));
-      e.target.value = '';
-      return;
-    }
-
-    if (file.size === 0 || file.size > MAX_ATTACHMENT_BYTES) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        attachment: 'Document must be between 1 byte and 5 MB.',
+        attachment: validationError,
       }));
       e.target.value = '';
       return;
@@ -625,7 +618,7 @@ export function TaskForm(props: TaskFormProps) {
               <input
                 id="task-brief-doc"
                 type="file"
-                accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                accept={ALLOWED_FILE_ACCEPT}
                 disabled={isBusy}
                 onChange={(e) => void handleFileChange(e)}
                 className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted cursor-pointer"

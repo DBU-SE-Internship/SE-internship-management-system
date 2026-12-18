@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  ALLOWED_FILE_EXTENSIONS,
+  ALLOWED_FILE_MIME_TYPES_SET,
+} from '../../../shared/constants/fileTypes';
 
 const taskTypeEnum = z.enum(['TASK', 'PROJECT']);
 
@@ -28,16 +32,13 @@ const orderEnum = z.enum(['asc', 'desc']);
 
 export const MAX_ATTACHMENT_SIZE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_ATTACHMENT_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ...ALLOWED_FILE_MIME_TYPES_SET,
   'application/octet-stream',
 ]);
-const ALLOWED_ATTACHMENT_EXTENSIONS = ['.pdf', '.doc', '.docx'];
 
 export function hasAllowedAttachmentExtension(fileName: string): boolean {
   const lower = fileName.toLowerCase();
-  return ALLOWED_ATTACHMENT_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return ALLOWED_FILE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 function isSafeHttpUrl(url: string): boolean {

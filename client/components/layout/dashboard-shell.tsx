@@ -71,6 +71,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/defense-committee/candidates':   'Candidates',
   '/defense-committee/evaluations':  'Evaluations',
   '/defense-committee/notifications':'Notifications',
+  // Shared
+  '/settings':                       'Account Settings',
 };
 
 interface SessionUserShape {
@@ -87,6 +89,9 @@ function isPathAllowedForRole(
   role: Role,
   hasDefenseAccess = false
 ): boolean {
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) {
+    return true;
+  }
   if (
     role === 'MENTOR' &&
     hasDefenseAccess &&

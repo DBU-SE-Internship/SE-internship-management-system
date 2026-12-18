@@ -5,6 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatDate, formatEnum } from '@/lib/utils';
+import {
+  ALLOWED_FILE_ACCEPT,
+  validateSelectedFile,
+} from '@/lib/file-validation';
 import type {
   StudentAssignedTaskItem,
   SubmitTaskWorkPayload,
@@ -12,7 +16,6 @@ import type {
 } from '../types/student.types';
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx'];
 
 function isSafeHttpUrl(url: string): boolean {
   try {
@@ -66,23 +69,9 @@ export function TaskSubmissionModal({
     if (!file) return;
 
     setErrorMessage(null);
-    const lowerName = file.name.toLowerCase();
-    if (!ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
-      setErrorMessage(
-        'Only .pdf, .doc, and .docx deliverable files are supported.'
-      );
-      event.target.value = '';
-      return;
-    }
-
-    if (file.size === 0) {
-      setErrorMessage('Uploaded document cannot be empty.');
-      event.target.value = '';
-      return;
-    }
-
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setErrorMessage('Uploaded document must not exceed 5 MB.');
+    const validationError = validateSelectedFile(file, MAX_ATTACHMENT_BYTES);
+    if (validationError) {
+      setErrorMessage(validationError);
       event.target.value = '';
       return;
     }
@@ -307,7 +296,7 @@ export function TaskSubmissionModal({
               <input
                 id="taskAttachmentUpload"
                 type="file"
-                accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                accept={ALLOWED_FILE_ACCEPT}
                 disabled={isSubmitting || isUploading}
                 onChange={(e) => void handleFileChange(e)}
                 className="block w-full cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground file:mr-3 file:rounded file:border-0 file:bg-primary-light file:px-3 file:py-1 file:text-xs file:font-medium file:text-primary"
