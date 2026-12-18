@@ -248,6 +248,10 @@ export async function upsertMentorEvaluation(
     },
   });
 
+  if (dto.submit) {
+    await tryAutoConsolidateAndPublishGrade(placementId);
+  }
+
   return {
     id: saved.id,
     placementId: saved.placementId,
@@ -385,10 +389,7 @@ export async function listDepartmentalConsolidation(): Promise<
   });
 }
 
-export async function calculateAndUpsertDepartmentalGrade(
-  placementId: string,
-  dto: CalculateDepartmentalGradeDTO
-) {
+async function loadPlacementEvaluationInputs(placementId: string) {
   const placement = await prisma.placement.findUnique({
     where: { id: placementId },
     include: {
@@ -403,15 +404,7 @@ export async function calculateAndUpsertDepartmentalGrade(
   });
 
   if (!placement) {
-    throw new AppError('Placement not found.', 404, 'NOT_FOUND');
-  }
-
-  if (placement.departmentalGrade?.isPublished) {
-    throw new AppError(
-      'This departmental grade is already published. Unpublish it before recalculating.',
-      409,
-      'CONFLICT'
-    );
+    return null;
   }
 
   const [weights, activeRubric, finalizedDefenseEvals] = await Promise.all([
@@ -465,11 +458,13 @@ export async function calculateAndUpsertDepartmentalGrade(
   }
 
   if (missing.length > 0) {
-    throw new AppError(
-      `Cannot calculate final grade. Missing: ${missing.join(', ')}.`,
-      422,
-      'VALIDATION_ERROR'
-    );
+    return {
+      placement,
+      weights,
+      ready: false as const,
+      missing,
+      scores: null,
+    };
   }
 
   const supervisorScore = round2(
@@ -483,37 +478,113 @@ export async function calculateAndUpsertDepartmentalGrade(
     normalizedDefenseRatios.reduce((sum, r) => sum + r, 0) /
     normalizedDefenseRatios.length;
   const defenseScore = round2(avgDefenseRatio * weights.defenseWeight);
-
   const totalScore = round2(supervisorScore + mentorScore + defenseScore);
   const letterGrade = computeLetterGrade(totalScore);
+
+  return {
+    placement,
+    weights,
+    ready: true as const,
+    missing: [],
+    scores: {
+      supervisorScore,
+      supervisorMaxScore: weights.supervisorWeight,
+      mentorScore,
+      mentorMaxScore: weights.mentorWeight,
+      defenseScore,
+      defenseMaxScore: weights.defenseWeight,
+      totalScore,
+      totalMaxScore: 100,
+      letterGrade,
+    },
+  };
+}
+
+/**
+ * Automatically computes and publishes a student's DepartmentalGrade once all
+ * three evaluation sources (Supervisor, Mentor, Defense Committee) are ready.
+ */
+export async function tryAutoConsolidateAndPublishGrade(
+  placementId: string
+): Promise<boolean> {
+  const inputs = await loadPlacementEvaluationInputs(placementId);
+  if (!inputs || !inputs.ready || !inputs.scores) {
+    return false;
+  }
+
+  if (inputs.placement.departmentalGrade?.isPublished) {
+    return true;
+  }
+
+  const now = new Date();
+  const saved = await prisma.departmentalGrade.upsert({
+    where: { placementId },
+    create: {
+      placementId,
+      studentId: inputs.placement.studentId,
+      ...inputs.scores,
+      remarks: null,
+      isPublished: true,
+      publishedAt: now,
+    },
+    update: {
+      ...inputs.scores,
+      isPublished: true,
+      publishedAt: now,
+    },
+  });
+
+  await prisma.notification.create({
+    data: {
+      recipientId: inputs.placement.studentId,
+      title: 'Final Internship Grade Published',
+      message: `Your final internship grade (${saved.totalScore}/100, ${saved.letterGrade}) has been finalized automatically.`,
+      type: 'SYSTEM',
+      entityType: 'DepartmentalGrade',
+      entityId: saved.id,
+    },
+  });
+
+  return true;
+}
+
+export async function calculateAndUpsertDepartmentalGrade(
+  placementId: string,
+  dto: CalculateDepartmentalGradeDTO
+) {
+  const inputs = await loadPlacementEvaluationInputs(placementId);
+
+  if (!inputs) {
+    throw new AppError('Placement not found.', 404, 'NOT_FOUND');
+  }
+
+  if (inputs.placement.departmentalGrade?.isPublished) {
+    throw new AppError(
+      'This departmental grade is already published. Unpublish it before recalculating.',
+      409,
+      'CONFLICT'
+    );
+  }
+
+  if (!inputs.ready || !inputs.scores) {
+    throw new AppError(
+      `Cannot calculate final grade. Missing: ${inputs.missing.join(', ')}.`,
+      422,
+      'VALIDATION_ERROR'
+    );
+  }
 
   const saved = await prisma.departmentalGrade.upsert({
     where: { placementId },
     create: {
       placementId,
-      studentId: placement.studentId,
-      supervisorScore,
-      supervisorMaxScore: weights.supervisorWeight,
-      mentorScore,
-      mentorMaxScore: weights.mentorWeight,
-      defenseScore,
-      defenseMaxScore: weights.defenseWeight,
-      totalScore,
-      totalMaxScore: 100,
-      letterGrade,
+      studentId: inputs.placement.studentId,
+      ...inputs.scores,
       remarks: dto.remarks ?? null,
     },
     update: {
-      supervisorScore,
-      supervisorMaxScore: weights.supervisorWeight,
-      mentorScore,
-      mentorMaxScore: weights.mentorWeight,
-      defenseScore,
-      defenseMaxScore: weights.defenseWeight,
-      totalScore,
-      totalMaxScore: 100,
-      letterGrade,
-      remarks: dto.remarks ?? placement.departmentalGrade?.remarks ?? null,
+      ...inputs.scores,
+      remarks: dto.remarks ?? inputs.placement.departmentalGrade?.remarks ?? null,
     },
   });
 

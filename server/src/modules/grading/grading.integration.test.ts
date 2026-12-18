@@ -402,54 +402,30 @@ describe('Grading System Module (/api/grading)', () => {
     assert.equal(lockedRes.status, 403);
   });
 
-  it('calculates 25/25/50 DepartmentalGrade and controls student visibility via publish', async () => {
-    const calcRes = await fetch(
-      `${baseUrl}/api/grading/departmental/${placementId}/calculate`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
-        body: JSON.stringify({ remarks: 'Consolidated final grade' }),
-      }
-    );
-    const calcBody = (await calcRes.json()) as {
-      data: {
-        id: string;
-        supervisorScore: number;
-        mentorScore: number;
-        defenseScore: number;
-        totalScore: number;
-        letterGrade: string;
-        isPublished: boolean;
-      };
-    };
-
-    assert.equal(calcRes.status, 200);
-    assert.equal(calcBody.data.supervisorScore, 40);
-    assert.equal(calcBody.data.mentorScore, 20);
-    assert.equal(calcBody.data.defenseScore, 20);
-    assert.equal(calcBody.data.totalScore, 80);
-    assert.equal(calcBody.data.letterGrade, 'A-');
-    assert.equal(calcBody.data.isPublished, false);
-    gradeId = calcBody.data.id;
-
-    // Hidden from student before publish
-    const prePublishRes = await fetch(
+  it('auto-calculates & publishes 25/25/50 DepartmentalGrade when all 3 actors submit, and supports DH unpublish/recalculate', async () => {
+    // Automatically consolidated & published as soon as mentor submitted the 3rd evaluation
+    const autoPublishedRes = await fetch(
       `${baseUrl}/api/student/grades/departmental`,
       { headers: { Cookie: studentCookie } }
     );
-    const prePublishBody = (await prePublishRes.json()) as { data: unknown };
-    assert.equal(prePublishRes.status, 200);
-    assert.equal(prePublishBody.data, null);
-
-    // Publish grade
-    const pubRes = await fetch(
-      `${baseUrl}/api/grading/departmental/${gradeId}/publish`,
-      {
-        method: 'PATCH',
-        headers: { Cookie: dhCookie },
-      }
-    );
-    assert.equal(pubRes.status, 200);
+    const autoPublishedBody = (await autoPublishedRes.json()) as {
+      data: {
+        id: string;
+        totalScore: number;
+        letterGrade: string;
+        isPublished: boolean;
+        components: Array<{ key: string; score: number | null }>;
+      } | null;
+    };
+    assert.equal(autoPublishedRes.status, 200);
+    assert.ok(autoPublishedBody.data);
+    assert.equal(autoPublishedBody.data.components[0]?.score, 40);
+    assert.equal(autoPublishedBody.data.components[1]?.score, 20);
+    assert.equal(autoPublishedBody.data.components[2]?.score, 20);
+    assert.equal(autoPublishedBody.data.totalScore, 80);
+    assert.equal(autoPublishedBody.data.letterGrade, 'A-');
+    assert.equal(autoPublishedBody.data.isPublished, true);
+    gradeId = autoPublishedBody.data.id;
 
     // Recalculate while published is blocked with 409 CONFLICT
     const recalcBlocked = await fetch(
@@ -462,16 +438,39 @@ describe('Grading System Module (/api/grading)', () => {
     );
     assert.equal(recalcBlocked.status, 409);
 
-    // Now visible to student
-    const postPublishRes = await fetch(
-      `${baseUrl}/api/student/grades/departmental`,
-      { headers: { Cookie: studentCookie } }
+    // Unpublish, recalculate with remarks, and republish manually
+    const unpubRes = await fetch(
+      `${baseUrl}/api/grading/departmental/${gradeId}/unpublish`,
+      {
+        method: 'PATCH',
+        headers: { Cookie: dhCookie },
+      }
     );
-    const postPublishBody = (await postPublishRes.json()) as {
-      data: { totalScore: number; letterGrade: string };
+    assert.equal(unpubRes.status, 200);
+
+    const calcRes = await fetch(
+      `${baseUrl}/api/grading/departmental/${placementId}/calculate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
+        body: JSON.stringify({ remarks: 'Consolidated final grade' }),
+      }
+    );
+    const calcBody = (await calcRes.json()) as {
+      data: { totalScore: number; letterGrade: string; isPublished: boolean };
     };
-    assert.equal(postPublishRes.status, 200);
-    assert.equal(postPublishBody.data.totalScore, 80);
-    assert.equal(postPublishBody.data.letterGrade, 'A-');
+    assert.equal(calcRes.status, 200);
+    assert.equal(calcBody.data.totalScore, 80);
+    assert.equal(calcBody.data.letterGrade, 'A-');
+    assert.equal(calcBody.data.isPublished, false);
+
+    const pubRes = await fetch(
+      `${baseUrl}/api/grading/departmental/${gradeId}/publish`,
+      {
+        method: 'PATCH',
+        headers: { Cookie: dhCookie },
+      }
+    );
+    assert.equal(pubRes.status, 200);
   });
 });

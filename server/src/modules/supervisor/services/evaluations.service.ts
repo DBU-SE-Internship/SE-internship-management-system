@@ -1,5 +1,6 @@
 import { AppError } from '../../../shared/utils/AppError';
 import type { PaginationMeta } from '../../../shared/types/common.types';
+import { tryAutoConsolidateAndPublishGrade } from '../../grading';
 import {
   aggregateDbuMonthlyEvaluations,
   buildMonthlyAttendanceSnapshot,
@@ -620,7 +621,7 @@ class SupervisorEvaluationsService {
     );
     const monthly = await this.monthlyStore.findByPlacementId(placement.id);
 
-    return this.evaluationRepo.runSubmitTransaction(
+    const submittedDetail = await this.evaluationRepo.runSubmitTransaction(
       placement.id,
       supervisorId,
       async ({ existingEvaluation, tasks, attendances, upsertSubmitted }) => {
@@ -748,6 +749,9 @@ class SupervisorEvaluationsService {
         );
       }
     );
+
+    await tryAutoConsolidateAndPublishGrade(placement.id);
+    return submittedDetail;
   }
 
   async getStudentVisibleEvaluation(

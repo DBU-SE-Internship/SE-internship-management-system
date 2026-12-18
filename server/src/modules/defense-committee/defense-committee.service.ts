@@ -1,6 +1,7 @@
 import { prisma } from '../../config/prisma';
 import { ROLES, type Role } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
+import { tryAutoConsolidateAndPublishGrade } from '../grading';
 import type {
   AssignedDefenseRoom,
   CandidateDeliverablesSummary,
@@ -489,6 +490,17 @@ export async function submitDefenseEvaluation(
 
     return evaluation;
   });
+
+  if (dto.isFinalized) {
+    const placement = await prisma.placement.findFirst({
+      where: { studentId: schedule.studentId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+    if (placement) {
+      await tryAutoConsolidateAndPublishGrade(placement.id);
+    }
+  }
 
   return {
     id: saved.id,
