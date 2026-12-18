@@ -9,9 +9,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import {
-  updateManagedCompanyStatus,
-} from '../api/company-management.api';
 import { useManagedCompanies } from '../hooks/useCompanyManagement';
 import type { CompanyStatus } from '../types/company-management.types';
 import { DepartmentHeadBackLink } from './DepartmentHeadBackLink';
@@ -41,9 +38,6 @@ export function CompanyManagementPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<CompanyStatus | 'ALL'>('ALL');
   const [page, setPage] = useState(1);
-  const [updatingCompanyId, setUpdatingCompanyId] = useState<string | null>(null);
-  const [mutationError, setMutationError] = useState<string | null>(null);
-  const [mutationSuccess, setMutationSuccess] = useState<string | null>(null);
   const filters = {
     page,
     limit: PAGE_SIZE,
@@ -57,31 +51,6 @@ export function CompanyManagementPage() {
     event.preventDefault();
     setPage(1);
     setSearch(searchInput.trim());
-  }
-
-  async function handleCompanyStatusChange(
-    companyId: string,
-    companyName: string,
-    currentStatus: CompanyStatus
-  ) {
-    const status = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    const action = status === 'ACTIVE' ? 'activate' : 'suspend';
-    if (!window.confirm(`Are you sure you want to ${action} ${companyName}?`)) return;
-
-    setMutationError(null);
-    setMutationSuccess(null);
-    setUpdatingCompanyId(companyId);
-    try {
-      await updateManagedCompanyStatus(companyId, status);
-      setMutationSuccess(`${companyName} is now ${status.toLowerCase()}.`);
-      refresh();
-    } catch (error: unknown) {
-      setMutationError(
-        error instanceof Error ? error.message : 'Unable to update company status.'
-      );
-    } finally {
-      setUpdatingCompanyId(null);
-    }
   }
 
   function clearFilters() {
@@ -124,17 +93,6 @@ export function CompanyManagementPage() {
         />
         <Button type="submit" variant="outline">Search</Button>
       </form>
-
-      {mutationError && (
-        <Alert variant="error" title="Company status update failed">
-          {mutationError}
-        </Alert>
-      )}
-      {mutationSuccess && (
-        <Alert variant="success" title="Company status updated">
-          {mutationSuccess}
-        </Alert>
-      )}
 
       {isLoading ? (
         <PageLoader message="Loading registered companies..." />
@@ -202,20 +160,6 @@ export function CompanyManagementPage() {
                         >
                           View
                         </Link>
-                        <Button
-                          size="sm"
-                          variant={company.partnershipStatus === 'ACTIVE' ? 'destructive' : 'outline'}
-                          isLoading={updatingCompanyId === company.id}
-                          onClick={() =>
-                            void handleCompanyStatusChange(
-                              company.id,
-                              company.name,
-                              company.partnershipStatus
-                            )
-                          }
-                        >
-                          {company.partnershipStatus === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                        </Button>
                       </div>
                     </td>
                   </tr>

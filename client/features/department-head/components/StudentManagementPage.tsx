@@ -13,7 +13,6 @@ import { Select } from '@/components/ui/select';
 import { YearPicker } from '@/components/ui/year-picker';
 import { cn, formatEnum } from '@/lib/utils';
 import { useDepartmentHeadStudents } from '../hooks/useStudentManagement';
-import { updateStudentAccountStatus } from '../api/student-management.api';
 import type {
   DepartmentHeadStudent,
   StudentAssignmentFilter,
@@ -90,8 +89,6 @@ export function StudentManagementPage() {
       mode: PlacementAdjustmentMode;
     } | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [accountStatusError, setAccountStatusError] = useState<string | null>(null);
-  const [updatingAccountId, setUpdatingAccountId] = useState<string | null>(null);
   const filters = {
     page,
     limit: PAGE_SIZE,
@@ -136,31 +133,6 @@ export function StudentManagementPage() {
     setSelectedPlacementAdjustment(null);
     setSuccessMessage(message);
     refresh();
-  }
-
-  async function handleAccountStatusChange(student: DepartmentHeadStudent) {
-    const status = student.accountStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-    const action = status === 'ACTIVE' ? 'activate' : 'deactivate';
-    if (!window.confirm(`Are you sure you want to ${action} ${student.fullName}?`)) {
-      return;
-    }
-
-    setAccountStatusError(null);
-    setSuccessMessage(null);
-    setUpdatingAccountId(student.id);
-    try {
-      await updateStudentAccountStatus(student.studentId, status);
-      setSuccessMessage(
-        `${student.fullName}'s account is now ${status.toLowerCase()}.`
-      );
-      refresh();
-    } catch (error: unknown) {
-      setAccountStatusError(
-        error instanceof Error ? error.message : 'Unable to update student account status.'
-      );
-    } finally {
-      setUpdatingAccountId(null);
-    }
   }
 
   const hasFilters =
@@ -209,12 +181,6 @@ export function StudentManagementPage() {
           {successMessage}
         </Alert>
       )}
-      {accountStatusError && (
-        <Alert variant="error" title="Could not update student account">
-          {accountStatusError}
-        </Alert>
-      )}
-
       <form
         onSubmit={applyFilters}
         className="grid items-end gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(180px,0.8fr)_minmax(180px,0.8fr)_auto_auto]"
@@ -423,24 +389,6 @@ export function StudentManagementPage() {
                             }
                           >
                             Assign Internship
-                          </Button>
-                        )}
-                        {(student.accountStatus === 'ACTIVE' ||
-                          student.accountStatus === 'INACTIVE') && (
-                          <Button
-                            size="sm"
-                            variant={
-                              student.accountStatus === 'ACTIVE'
-                                ? 'destructive'
-                                : 'outline'
-                            }
-                            disabled={updatingAccountId === student.id}
-                            isLoading={updatingAccountId === student.id}
-                            onClick={() => void handleAccountStatusChange(student)}
-                          >
-                            {student.accountStatus === 'ACTIVE'
-                              ? 'Deactivate'
-                              : 'Activate'}
                           </Button>
                         )}
                       </div>

@@ -138,8 +138,6 @@ export const placementMatchingResultSchema = z
           skills: z.number(),
           location: z.number(),
         }),
-        locationPolicy: z.string(),
-        missingSkillsPolicy: z.string(),
         excludedCriteria: z.array(z.string()),
       })
       .passthrough(),

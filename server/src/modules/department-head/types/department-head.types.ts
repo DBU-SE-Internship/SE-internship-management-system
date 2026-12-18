@@ -390,6 +390,7 @@ export interface CompanyCapacityDTO {
 }
 
 export interface CompanyDetailsDTO extends CompanyListItemDTO {
+  representativeEmail: string | null;
   opportunities: CompanyCapacityDTO[];
 }
 

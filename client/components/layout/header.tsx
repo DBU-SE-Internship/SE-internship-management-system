@@ -17,6 +17,12 @@ import {
 } from '@/features/student/api/student.api';
 import { STUDENT_NOTIFICATIONS_UPDATED_EVENT } from '@/features/student/hooks/useStudentNotifications';
 import {
+  DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+  fetchDepartmentHeadNotifications,
+  markAllDepartmentHeadNotificationsAsRead,
+  markDepartmentHeadNotificationAsRead,
+} from '@/features/department-head';
+import {
   fetchSupervisorNotifications,
   getSupervisorNotificationsStreamUrl,
   markAllSupervisorNotificationsRead,
@@ -29,6 +35,12 @@ interface HeaderBellItem {
   message: string;
   actionHref: string;
   isRead: boolean;
+}
+
+function getBellErrorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'Unable to update notifications.';
 }
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -55,6 +67,8 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   );
   const [unreadCount, setUnreadCount] = useState(0);
   const [bellRefreshNonce, setBellRefreshNonce] = useState(0);
+  const [bellLoading, setBellLoading] = useState(true);
+  const [bellError, setBellError] = useState<string | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -64,6 +78,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
 
   const activeRole = user?.role;
   const hasBellDrawer =
+    activeRole === 'DEPARTMENT_HEAD' ||
     activeRole === 'MENTOR' ||
     activeRole === 'STUDENT' ||
     activeRole === 'SUPERVISOR';
@@ -73,8 +88,23 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
 
     async function fetchBellData() {
       if (!activeRole) return;
+      setBellLoading(true);
+      setBellError(null);
       try {
-        if (activeRole === 'MENTOR') {
+        if (activeRole === 'DEPARTMENT_HEAD') {
+          const data = await fetchDepartmentHeadNotifications();
+          if (!active) return;
+          setBellNotifications(
+            data.items.slice(0, 5).map((item) => ({
+              id: item.id,
+              title: item.title,
+              message: item.message,
+              actionHref: item.actionUrl,
+              isRead: item.isRead,
+            }))
+          );
+          setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'MENTOR') {
           const data = await fetchMentorNotifications();
           if (!active) return;
           setBellNotifications(data.items.slice(0, 5));
@@ -100,8 +130,10 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
           );
           setUnreadCount(data.unreadCount);
         }
-      } catch {
-        // Ignore transient bell fetch errors
+      } catch (error) {
+        if (active) setBellError(getBellErrorMessage(error));
+      } finally {
+        if (active) setBellLoading(false);
       }
     }
 
@@ -117,6 +149,10 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     };
 
     window.addEventListener(STUDENT_NOTIFICATIONS_UPDATED_EVENT, handleSync);
+    window.addEventListener(
+      DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+      handleSync
+    );
     window.addEventListener('supervisor:notifications-updated', handleSync);
     window.addEventListener('focus', handleSync);
 
@@ -134,6 +170,10 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     return () => {
       window.removeEventListener(
         STUDENT_NOTIFICATIONS_UPDATED_EVENT,
+        handleSync
+      );
+      window.removeEventListener(
+        DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
         handleSync
       );
       window.removeEventListener(
@@ -165,19 +205,90 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     return null;
   }
 
+  const role = user.role;
+
   async function handleLogout() {
     setProfileOpen(false);
     await signOut();
     window.location.assign('/login');
   }
 
+  async function handleMarkAllNotificationsRead() {
+    try {
+      if (role === 'DEPARTMENT_HEAD') {
+        await markAllDepartmentHeadNotificationsAsRead();
+        window.dispatchEvent(
+          new CustomEvent(DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT)
+        );
+      } else if (role === 'MENTOR') {
+        await markAllMentorNotificationsRead();
+      } else if (role === 'STUDENT') {
+        await markAllStudentNotificationsRead();
+        window.dispatchEvent(
+          new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+        );
+      } else if (role === 'SUPERVISOR') {
+        await markAllSupervisorNotificationsRead();
+      }
+
+      setBellError(null);
+      setUnreadCount(0);
+      setBellNotifications((prev) =>
+        prev.map((item) => ({ ...item, isRead: true }))
+      );
+    } catch (error) {
+      setBellError(getBellErrorMessage(error));
+      setBellRefreshNonce((prev) => prev + 1);
+    }
+  }
+
+  function handleBellItemClick(item: HeaderBellItem) {
+    setNotificationsOpen(false);
+    if (item.isRead) return;
+
+    setUnreadCount((count) => Math.max(0, count - 1));
+    setBellNotifications((prev) =>
+      prev.map((notification) =>
+        notification.id === item.id
+          ? { ...notification, isRead: true }
+          : notification
+      )
+    );
+
+    void (async () => {
+      try {
+        if (role === 'DEPARTMENT_HEAD') {
+          await markDepartmentHeadNotificationAsRead(item.id);
+          window.dispatchEvent(
+            new CustomEvent(DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT)
+          );
+        } else if (role === 'MENTOR') {
+          await markMentorNotificationRead(item.id);
+        } else if (role === 'STUDENT') {
+          await markStudentNotificationRead(item.id);
+          window.dispatchEvent(
+            new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+          );
+        } else if (role === 'SUPERVISOR') {
+          await markSupervisorNotificationRead(item.id);
+        }
+        setBellError(null);
+      } catch (error) {
+        setBellError(getBellErrorMessage(error));
+        setBellRefreshNonce((prev) => prev + 1);
+      }
+    })();
+  }
+
   const initial = user.name?.charAt(0)?.toUpperCase() ?? 'U';
   const notificationsPageHref =
-    activeRole === 'STUDENT'
-      ? '/student/notifications'
-      : activeRole === 'SUPERVISOR'
-        ? '/supervisor/notifications'
-        : '/mentor/notifications';
+    activeRole === 'DEPARTMENT_HEAD'
+      ? '/department-head/notifications'
+      : activeRole === 'STUDENT'
+        ? '/student/notifications'
+        : activeRole === 'SUPERVISOR'
+          ? '/supervisor/notifications'
+          : '/mentor/notifications';
 
   return (
     /* Same bg-primary as the sidebar and landing page header */
@@ -243,22 +354,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                 {unreadCount > 0 && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (user.role === 'MENTOR') {
-                        await markAllMentorNotificationsRead();
-                      } else if (user.role === 'STUDENT') {
-                        await markAllStudentNotificationsRead();
-                        window.dispatchEvent(
-                          new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
-                        );
-                      } else if (user.role === 'SUPERVISOR') {
-                        await markAllSupervisorNotificationsRead();
-                      }
-                      setUnreadCount(0);
-                      setBellNotifications((prev) =>
-                        prev.map((n) => ({ ...n, isRead: true }))
-                      );
-                    }}
+                    onClick={() => void handleMarkAllNotificationsRead()}
                     className="text-xs font-medium text-primary hover:underline"
                   >
                     Mark all read
@@ -266,8 +362,27 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                 )}
               </div>
 
+              {bellError && (
+                <div className="flex items-center justify-between gap-3 border-b border-border bg-destructive/5 px-4 py-2">
+                  <p className="text-xs text-destructive" role="alert">
+                    {bellError}
+                  </p>
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium text-primary hover:underline"
+                    onClick={() => setBellRefreshNonce((prev) => prev + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
               <div className="max-h-80 divide-y divide-border/60 overflow-y-auto">
-                {bellNotifications.length === 0 ? (
+                {bellLoading ? (
+                  <p className="p-4 text-center text-xs text-muted-foreground">
+                    Loading recent notifications...
+                  </p>
+                ) : bellNotifications.length === 0 ? (
                   <p className="p-4 text-center text-xs text-muted-foreground">
                     No notifications yet.
                   </p>
@@ -276,30 +391,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                     <Link
                       key={item.id}
                       href={item.actionHref}
-                      onClick={() => {
-                        setNotificationsOpen(false);
-                        if (!item.isRead) {
-                          if (user.role === 'MENTOR') {
-                            void markMentorNotificationRead(item.id);
-                          } else if (user.role === 'STUDENT') {
-                            void markStudentNotificationRead(item.id).then(() => {
-                              window.dispatchEvent(
-                                new CustomEvent(
-                                  STUDENT_NOTIFICATIONS_UPDATED_EVENT
-                                )
-                              );
-                            });
-                          } else if (user.role === 'SUPERVISOR') {
-                            void markSupervisorNotificationRead(item.id);
-                          }
-                          setUnreadCount((c) => Math.max(0, c - 1));
-                          setBellNotifications((prev) =>
-                            prev.map((n) =>
-                              n.id === item.id ? { ...n, isRead: true } : n
-                            )
-                          );
-                        }
-                      }}
+                      onClick={() => handleBellItemClick(item)}
                       className={`block px-4 py-3 transition hover:bg-muted/50 ${
                         item.isRead ? 'opacity-75' : 'bg-primary/[0.03]'
                       }`}
