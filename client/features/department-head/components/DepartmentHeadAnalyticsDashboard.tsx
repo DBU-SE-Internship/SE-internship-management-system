@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Alert } from '@/components/feedback/alert';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
@@ -69,19 +70,64 @@ function MetricCard({
   label,
   value,
   detail,
+  icon,
 }: {
   label: string;
   value: string;
   detail: string;
+  icon: 'students' | 'mentors' | 'companies' | 'internships';
 }) {
+  const iconContent: Record<typeof icon, ReactNode> = {
+    students: (
+      <>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+        <circle cx="10" cy="7" r="4" />
+        <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+      </>
+    ),
+    mentors: (
+      <>
+        <circle cx="9" cy="8" r="4" />
+        <path d="M3 21v-2a6 6 0 0 1 12 0v2M19 8v6m-3-3h6" />
+      </>
+    ),
+    companies: (
+      <>
+        <path d="M4 21V5l8-2 8 2v16M4 9h16M8 9v3m4-3v3m4-3v3M8 21v-5h8v5" />
+      </>
+    ),
+    internships: (
+      <>
+        <rect x="3" y="7" width="18" height="14" rx="2" />
+        <path d="M8 7V4h8v3m-13 6h18m-12 0v2h6v-2" />
+      </>
+    ),
+  };
+
   return (
-    <Card>
-      <CardContent className="p-5">
-        <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
-          {value}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+    <Card className="h-full transition-shadow hover:shadow-md">
+      <CardContent className="flex h-full items-start justify-between gap-4 pt-5">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-muted-foreground">{label}</p>
+          <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
+            {value}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+        </div>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary">
+          <svg
+            aria-hidden="true"
+            className="h-5 w-5"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.8"
+            viewBox="0 0 24 24"
+          >
+            {iconContent[icon]}
+          </svg>
+        </span>
       </CardContent>
     </Card>
   );
@@ -155,52 +201,46 @@ export function DepartmentHeadAnalyticsDashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-col justify-between gap-5 rounded-2xl border border-primary/15 bg-primary-light p-6 sm:flex-row sm:items-center">
+      <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-            Department overview
-          </p>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Department Head Dashboard
+          <p className="text-sm font-medium text-primary">Department overview</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Dashboard
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Batch-scoped insights into student placements, internship activity,
-            company participation, and mentor assignments.
+            A snapshot of student placements, internship activity, companies,
+            and mentor assignments.
           </p>
         </div>
-        {selectedBatch && selectedBatchIsOfficial && (
-          <Link
-            className={buttonVariants({ variant: 'primary' })}
-            href="/department-head/placements"
-          >
-            Manage placements
-          </Link>
-        )}
-      </section>
-
-      <Card>
-        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="w-full max-w-sm">
-            <Select
-              label="Student batch"
-              value={selectedBatch ?? ''}
-              options={batchOptions}
-              placeholder={
-                batchOptions.length === 0 ? 'No student batches available' : undefined
-              }
-              disabled={batchOptions.length <= 1}
-              onChange={(event) => {
-                setState({ status: 'loading' });
-                setRequestedBatch(event.currentTarget.value);
-              }}
-            />
-            <p className="mt-2 text-sm font-medium text-foreground">
-              {selectedBatch
-                ? formatBatchLabel(selectedBatch)
-                : 'No batch selected'}
-            </p>
+        <div className="flex flex-col gap-3 sm:items-end">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-end">
+            {selectedBatch && selectedBatchIsOfficial && (
+              <Link
+                className={buttonVariants({ variant: 'primary' })}
+                href="/department-head/placements"
+              >
+                Manage placements
+              </Link>
+            )}
+            <div className="w-full sm:w-64">
+              <Select
+                // label="Batch"
+                value={selectedBatch ?? ''}
+                options={batchOptions}
+                placeholder={
+                  batchOptions.length === 0
+                    ? 'No student batches available'
+                    : undefined
+                }
+                disabled={batchOptions.length <= 1}
+                onChange={(event) => {
+                  setState({ status: 'loading' });
+                  setRequestedBatch(event.currentTarget.value);
+                }}
+              />
+            </div>
           </div>
-          <div className="flex flex-col items-start gap-2 sm:items-end">
+          {/* <div className="flex flex-wrap items-center gap-2 sm:justify-end">
             {selectedBatch && (
               <Badge variant={selectedBatchIsOfficial ? 'success' : 'outline'}>
                 {selectedBatchIsOfficial
@@ -209,16 +249,13 @@ export function DepartmentHeadAnalyticsDashboard() {
               </Badge>
             )}
             <p className="text-xs text-muted-foreground">
-              {batchSelection.officiallyActiveBatches.length > 0
-                ? `Official batch: ${batchSelection.officiallyActiveBatches
-                    .map(formatBatchLabel)
-                    .join(', ')}`
-                : 'No officially active batch is configured.'}
-              {!batchSelection.applicationCycleOpen && ' Application cycle is closed.'}
+              {batchSelection.applicationCycleOpen
+                ? 'Application cycle open'
+                : 'Application cycle closed'}
             </p>
-          </div>
-        </CardContent>
-      </Card>
+          </div> */}
+        </div>
+      </header>
 
       {selectedBatch && !selectedBatchIsOfficial && (
         <Alert variant="info" title="Historical batch">
@@ -279,189 +316,64 @@ function DashboardAnalyticsContent({
     ({ month, count }) => ({ label: formatMonth(month), value: count })
   );
   const assignedStudents = analytics.studentsWithMentorAssignment;
-  const averageWorkload =
-    analytics.mentorWorkloads.length > 0
-      ? (assignedStudents / analytics.mentorWorkloads.length).toFixed(1)
-      : '0';
+  const totalInternships =
+    analytics.internshipProgress.assigned +
+    analytics.internshipProgress.active +
+    analytics.internshipProgress.completed +
+    analytics.internshipProgress.terminated;
 
   return (
     <>
-      <section
-        aria-label="Department key performance indicators"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <MetricCard
-          label="Registered students"
-          value={formatNumber(analytics.registeredStudents)}
-          detail={`${formatNumber(analytics.placedStudents)} placed`}
-        />
-        <MetricCard
-          label="Placement success"
-          value={`${analytics.placementSuccessRate.toFixed(1)}%`}
-          detail={`${formatNumber(analytics.unplacedStudents)} students unplaced`}
-        />
-        <MetricCard
-          label="Awaiting manual review"
-          value={formatNumber(analytics.awaitingManualReviewStudents)}
-          detail="Unique students in pending placement reviews"
-        />
-        <MetricCard
-          label="Internship applications"
-          value={formatNumber(analytics.applicationsCount)}
-          detail={`${formatNumber(
-            analytics.applicationStatuses.find(
-              ({ status }) => status === 'PENDING'
-            )?.count ?? 0
-          )} pending`}
-        />
-        <MetricCard
-          label="Participating companies"
-          value={formatNumber(analytics.participatingCompanies)}
-          detail={`${formatNumber(analytics.associatedOpportunities)} associated opportunities`}
-        />
-        <MetricCard
-          label="Mentors assigned"
-          value={formatNumber(analytics.mentorWorkloads.length)}
-          detail={`${formatNumber(analytics.mentorAssignmentCount)} batch assignments`}
-        />
-        <MetricCard
-          label="Students with a mentor"
-          value={formatNumber(assignedStudents)}
-          detail={`${averageWorkload} students per assigned mentor`}
-        />
-        <MetricCard
-          label="Internships completed"
-          value={formatNumber(analytics.internshipProgress.completed)}
-          detail={`${analytics.internshipProgress.completionRate.toFixed(1)}% of non-terminated internships`}
-        />
-      </section>
+      <section className="grid gap-4 lg:grid-cols-12">
+        <div
+          aria-label="Department key performance indicators"
+          className="grid gap-4 sm:grid-cols-2 lg:col-span-8"
+          role="group"
+        >
+          <MetricCard
+            label="Registered students"
+            value={formatNumber(analytics.registeredStudents)}
+            detail={`${formatNumber(analytics.placedStudents)} placed · ${analytics.placementSuccessRate.toFixed(1)}% success`}
+            icon="students"
+          />
+          <MetricCard
+            label="Mentors assigned"
+            value={formatNumber(analytics.mentorWorkloads.length)}
+            detail={`${formatNumber(assignedStudents)} students supported`}
+            icon="mentors"
+          />
+          <MetricCard
+            label="Participating companies"
+            value={formatNumber(analytics.participatingCompanies)}
+            detail={`${formatNumber(analytics.associatedOpportunities)} associated opportunities`}
+            icon="companies"
+          />
+          <MetricCard
+            label="Total internships"
+            value={formatNumber(totalInternships)}
+            detail={`${formatNumber(analytics.internshipProgress.active)} active · ${formatNumber(analytics.internshipProgress.completed)} completed`}
+            icon="internships"
+          />
+        </div>
 
-      <section className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
+        <Card className="lg:col-span-4">
+          <CardHeader className="pb-3">
             <CardTitle>Student placement status</CardTitle>
             <CardDescription>
-              Unique students in the selected batch, grouped by placement.
+              Placement progress in the selected batch
             </CardDescription>
           </CardHeader>
           <CardContent>
             <DonutChart
               ariaLabel="Donut chart of placed and unplaced students"
               centerLabel="students"
+              className="lg:flex-col 2xl:flex-row"
               data={buildPlacementStatusData(analytics)}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Internship application status</CardTitle>
-            <CardDescription>
-              Application records submitted by students in this batch.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarChart
-              ariaLabel="Bar chart of internship application statuses"
-              data={applicationStatusData}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Monthly internship applications</CardTitle>
-            <CardDescription>
-              Monthly application volume for the selected batch, up to 12 months.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <LineChart
-              ariaLabel="Line chart of monthly internship application counts"
-              data={applicationTrend}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Internship progress</CardTitle>
-            <CardDescription>
-              Placement records for students in the selected batch.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <DonutChart
-              ariaLabel="Donut chart of internship progress statuses"
-              centerLabel="placements"
-              data={[
-                {
-                  label: 'Assigned',
-                  value: analytics.internshipProgress.assigned,
-                  color: 'muted',
-                },
-                {
-                  label: 'Active',
-                  value: analytics.internshipProgress.active,
-                  color: 'primary',
-                },
-                {
-                  label: 'Completed',
-                  value: analytics.internshipProgress.completed,
-                  color: 'secondary',
-                },
-                {
-                  label: 'Terminated',
-                  value: analytics.internshipProgress.terminated,
-                  color: 'danger',
-                },
-              ]}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Company participation</CardTitle>
-            <CardDescription>
-              Students engaged with each company through applications or
-              placements.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarChart
-              ariaLabel="Bar chart of students engaged by participating company"
-              data={companyParticipationData}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Mentor workload</CardTitle>
-            <CardDescription>
-              Students assigned to each mentor in the selected batch.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarChart
-              ariaLabel="Bar chart of batch students assigned to each mentor"
-              data={mentorWorkloadData}
             />
           </CardContent>
         </Card>
       </section>
 
-      {selectedBatchIsOfficial && (
-        <div className="flex justify-end">
-          <Link
-            className={cn(buttonVariants({ variant: 'outline' }))}
-            href="/department-head/reports"
-          >
-            Open reports
-          </Link>
-        </div>
-      )}
     </>
   );
 }
