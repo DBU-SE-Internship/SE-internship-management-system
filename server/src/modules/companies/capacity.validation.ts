@@ -34,7 +34,7 @@ export const createCapacitySchema = z
     academicYear: academicYearSchema,
     semester: semesterSchema,
     totalCapacity: totalCapacitySchema,
-    status: z.enum(['DRAFT', 'SUBMITTED']).default('DRAFT'),
+    status: z.enum(['DRAFT', 'APPROVED']).default('DRAFT'),
   })
   .strict();
 

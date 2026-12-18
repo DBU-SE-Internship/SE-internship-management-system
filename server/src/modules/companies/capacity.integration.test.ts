@@ -36,6 +36,7 @@ let compAId = '';
 let compBId = '';
 let draftCapacityId = '';
 let secondDraftId = '';
+let legacyReviewCapacityId = '';
 
 function extractSessionCookie(setCookieHeaders: string[]): string {
   const tokenCookie = setCookieHeaders.find((c) =>
@@ -285,7 +286,46 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.equal(restoreRes.status, 200);
   });
 
-  it('validates input and creates a DRAFT capacity announcement (#361)', async () => {
+  it('publishes full internship opportunities as approved for Company Representatives', async () => {
+    const createRes = await fetch(
+      `${baseUrl}/api/companies/${compAId}/opportunities`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          title: 'Pre-approved Software Internship',
+          description: 'Software engineering internship placement.',
+          internshipType: 'ACADEMIC',
+          availablePositions: ['Software Engineer'],
+          academicYear: '2030',
+          capacity: 4,
+          maleCapacity: 2,
+          femaleCapacity: 2,
+          minimumGpa: 3,
+          requiredSkills: ['TypeScript'],
+          applicationDeadline: '2099-12-31',
+          duration: '12 weeks',
+          location: 'Addis Ababa',
+          action: 'PUBLISH',
+        }),
+      }
+    );
+    const body = (await createRes.json()) as {
+      success: boolean;
+      data: { id: string; status: string };
+    };
+
+    assert.equal(createRes.status, 201);
+    assert.equal(body.data.status, 'APPROVED');
+    const saved = await prisma.companyCapacity.findUniqueOrThrow({
+      where: { id: body.data.id },
+      select: { approvedById: true, publishedById: true },
+    });
+    assert.equal(saved.approvedById, null);
+    assert.ok(saved.publishedById);
+  });
+
+  it('validates input and creates DRAFT or immediately APPROVED capacity announcements (#361)', async () => {
     const invalidCapacityRes = await fetch(`${baseUrl}/api/companies/me/capacities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: repACookie },
@@ -349,6 +389,43 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       }),
     });
     assert.equal(dupRes.status, 409);
+
+    const publishRes = await fetch(`${baseUrl}/api/companies/me/capacities`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+      body: JSON.stringify({
+        academicYear: '2029',
+        semester: 'FIRST',
+        totalCapacity: 4,
+        status: 'APPROVED',
+      }),
+    });
+    const publishBody = (await publishRes.json()) as {
+      data: {
+        id: string;
+        status: string;
+        submittedAt: string | null;
+        histories: Array<{ action: string; toStatus: string }>;
+      };
+    };
+    assert.equal(publishRes.status, 201);
+    assert.equal(publishBody.data.status, 'APPROVED');
+    assert.equal(publishBody.data.submittedAt, null);
+    assert.deepEqual(
+      publishBody.data.histories.map(({ action, toStatus }) => ({
+        action,
+        toStatus,
+      })),
+      [{ action: 'CREATED', toStatus: 'APPROVED' }]
+    );
+
+    const publishedRecord = await prisma.companyCapacity.findUniqueOrThrow({
+      where: { id: publishBody.data.id },
+      select: { approvedById: true, publishedById: true, approvedAt: true },
+    });
+    assert.equal(publishedRecord.approvedById, null);
+    assert.ok(publishedRecord.publishedById);
+    assert.ok(publishedRecord.approvedAt);
   });
 
   it('updates and deletes own DRAFT announcements, and blocks cross-company access (#362, #363)', async () => {
@@ -431,7 +508,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.equal(detailRes.status, 200);
   });
 
-  it('submits a DRAFT announcement, locks edits/deletes, and returns full status history (#364, #365)', async () => {
+  it('publishes a DRAFT announcement as approved and returns full status history (#364, #365)', async () => {
     const submitRes = await fetch(
       `${baseUrl}/api/companies/me/capacities/${draftCapacityId}/submit`,
       { method: 'POST', headers: { Cookie: repACookie } }
@@ -445,10 +522,10 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       };
     };
     assert.equal(submitRes.status, 200);
-    assert.equal(submitBody.data.status, 'SUBMITTED');
-    assert.ok(submitBody.data.submittedAt);
+    assert.equal(submitBody.data.status, 'APPROVED');
+    assert.equal(submitBody.data.submittedAt, null);
 
-    // Editing, deleting, or re-submitting a SUBMITTED announcement must fail
+    // Capacity edits and deleting published announcements remain blocked.
     const editSubmitted = await fetch(
       `${baseUrl}/api/companies/me/capacities/${draftCapacityId}`,
       {
@@ -465,11 +542,11 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     );
     assert.equal(deleteSubmitted.status, 403);
 
-    const resubmitInvalid = await fetch(
+    const publishAgain = await fetch(
       `${baseUrl}/api/companies/me/capacities/${draftCapacityId}/submit`,
       { method: 'POST', headers: { Cookie: repACookie } }
     );
-    assert.equal(resubmitInvalid.status, 400);
+    assert.equal(publishAgain.status, 400);
 
     // #365 Status & History Retrieval
     const historyRes = await fetch(
@@ -488,10 +565,10 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.equal(historyRes.status, 200);
     assert.equal(historyBody.data.capacityId, draftCapacityId);
     assert.equal(historyBody.data.companyId, compAId);
-    assert.equal(historyBody.data.currentStatus, 'SUBMITTED');
+    assert.equal(historyBody.data.currentStatus, 'APPROVED');
     assert.deepEqual(
       historyBody.data.histories.map((h) => h.action),
-      ['CREATED', 'DRAFT_UPDATED', 'SUBMITTED']
+      ['CREATED', 'DRAFT_UPDATED', 'APPROVED']
     );
     assert.ok(historyBody.data.histories[0].actorName);
 
@@ -499,7 +576,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.notEqual(compAId, compBId);
   });
 
-  it('prevents non-approved capacities from appearing in student-facing endpoints (#369)', async () => {
+  it('makes published capacities visible in student-facing endpoints (#369)', async () => {
     const res = await fetch(`${baseUrl}/api/companies/approved-capacities`, {
       headers: { Cookie: studentCookie },
     });
@@ -510,15 +587,46 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.equal(res.status, 200);
     assert.equal(
       body.data.some((item) => item.id === draftCapacityId),
-      false,
-      'SUBMITTED capacity must not appear to students'
+      true,
+      'APPROVED capacity must appear to students'
     );
   });
 
-  it('integrates Department Head review workflow, revision requests, and notifications (#366, #368)', async () => {
+  it('keeps Department Head review available for legacy submitted capacities (#366, #368)', async () => {
+    const companyRep = await prisma.user.findFirst({
+      where: { companyId: compAId, role: 'COMPANY_REP' },
+      select: { id: true },
+    });
+    assert.ok(companyRep);
+    const legacyCapacity = await prisma.companyCapacity.create({
+      data: {
+        companyId: compAId,
+        title: 'Legacy Submitted Capacity',
+        academicYear: '2027',
+        semester: 'SECOND',
+        totalSlots: 4,
+        remainingSlots: 4,
+        status: 'SUBMITTED',
+        createdById: companyRep.id,
+        submittedAt: new Date(),
+      },
+    });
+    legacyReviewCapacityId = legacyCapacity.id;
+    await prisma.companyCapacityHistory.create({
+      data: {
+        capacityId: legacyReviewCapacityId,
+        actorId: companyRep.id,
+        action: 'CREATED',
+        fromStatus: null,
+        toStatus: 'SUBMITTED',
+        totalCapacitySnapshot: 4,
+        feedback: 'Legacy capacity awaiting Department Head review.',
+      },
+    });
+
     // Rep cannot approve or request revisions on their own announcement
     const repReviewAttempt = await fetch(
-      `${baseUrl}/api/companies/capacities/${draftCapacityId}/review`,
+      `${baseUrl}/api/companies/capacities/${legacyReviewCapacityId}/review`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: repACookie },
@@ -527,7 +635,8 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     );
     assert.equal(repReviewAttempt.status, 403);
 
-    // Department Head sees SUBMITTED announcement in pending queue
+    // New Company Rep publications do not enter the review queue; legacy
+    // SUBMITTED announcements remain reviewable.
     const pendingRes = await fetch(
       `${baseUrl}/api/companies/capacities/pending?companyId=${compAId}`,
       { headers: { Cookie: dhCookie } }
@@ -537,11 +646,12 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       data: Array<{ id: string; status: string; company: { name: string } }>;
     };
     assert.equal(pendingRes.status, 200);
-    assert.ok(pendingBody.data.some((c) => c.id === draftCapacityId));
+    assert.ok(pendingBody.data.some((c) => c.id === legacyReviewCapacityId));
+    assert.ok(!pendingBody.data.some((c) => c.id === draftCapacityId));
 
     // Requesting revision without feedback must fail with 422
     const missingFeedbackRes = await fetch(
-      `${baseUrl}/api/companies/capacities/${draftCapacityId}/review`,
+      `${baseUrl}/api/companies/capacities/${legacyReviewCapacityId}/review`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
@@ -557,7 +667,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
 
     try {
       const revisionRes = await fetch(
-        `${baseUrl}/api/companies/capacities/${draftCapacityId}/review`,
+        `${baseUrl}/api/companies/capacities/${legacyReviewCapacityId}/review`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
@@ -582,17 +692,17 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     }
   });
 
-  it('allows editing REVISION_REQUESTED announcement, resubmitting, and preserving history (#367, #368)', async () => {
+  it('allows editing and republishing a legacy REVISION_REQUESTED announcement (#367, #368)', async () => {
     // Deleting a REVISION_REQUESTED announcement is still forbidden
     const deleteRevision = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${draftCapacityId}`,
+      `${baseUrl}/api/companies/me/capacities/${legacyReviewCapacityId}`,
       { method: 'DELETE', headers: { Cookie: repACookie } }
     );
     assert.equal(deleteRevision.status, 403);
 
     // Edit capacity while in REVISION_REQUESTED
     const editRes = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${draftCapacityId}`,
+      `${baseUrl}/api/companies/me/capacities/${legacyReviewCapacityId}`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: repACookie },
@@ -607,9 +717,9 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.equal(editBody.data.status, 'REVISION_REQUESTED');
     assert.ok(editBody.data.reviewFeedback);
 
-    // Resubmit to Department Head
+    // Republish directly because the partnership is already approved.
     const resubmitRes = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${draftCapacityId}/resubmit`,
+      `${baseUrl}/api/companies/me/capacities/${legacyReviewCapacityId}/resubmit`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: repACookie },
@@ -623,42 +733,27 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
       };
     };
     assert.equal(resubmitRes.status, 200);
-    assert.equal(resubmitBody.data.status, 'SUBMITTED');
+    assert.equal(resubmitBody.data.status, 'APPROVED');
     assert.deepEqual(
       resubmitBody.data.histories.map((h) => h.action),
       [
         'CREATED',
-        'DRAFT_UPDATED',
-        'SUBMITTED',
         'REVISION_REQUESTED',
         'DRAFT_UPDATED',
-        'RESUBMITTED',
+        'APPROVED',
       ]
     );
     assert.ok(
-      getDispatchedCapacityNotifications().some(
-        (evt) => evt.type === 'CAPACITY_RESUBMITTED' && evt.capacityId === draftCapacityId
+      !getDispatchedCapacityNotifications().some(
+        (evt) =>
+          evt.type === 'CAPACITY_RESUBMITTED' &&
+          evt.capacityId === legacyReviewCapacityId
       )
     );
   });
 
-  it('approves resubmitted capacity and exposes it to Student module (#366, #368, #369)', async () => {
-    const approveRes = await fetch(
-      `${baseUrl}/api/companies/capacities/${draftCapacityId}/review`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
-        body: JSON.stringify({ decision: 'APPROVED' }),
-      }
-    );
-    const approveBody = (await approveRes.json()) as {
-      data: { status: string; reviewedAt: string | null };
-    };
-    assert.equal(approveRes.status, 200);
-    assert.equal(approveBody.data.status, 'APPROVED');
-    assert.ok(approveBody.data.reviewedAt);
-
-    // Representative cannot modify an APPROVED announcement directly
+  it('keeps approved capacity slots locked while exposing the opportunity to Students (#369)', async () => {
+    // Slot totals cannot be edited on an approved opportunity, but criteria can.
     const editApproved = await fetch(
       `${baseUrl}/api/companies/me/capacities/${draftCapacityId}`,
       {
@@ -671,7 +766,7 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
 
     // Student can now view the approved capacity opportunity
     const studentRes = await fetch(
-      `${baseUrl}/api/companies/approved-capacities?academicYear=2026%2F27&semester=FIRST`,
+      `${baseUrl}/api/companies/approved-capacities?academicYear=2026&semester=FIRST`,
       { headers: { Cookie: studentCookie } }
     );
     const studentBody = (await studentRes.json()) as {
@@ -687,8 +782,8 @@ describe('Company Capacity Announcements (#361 – #365)', () => {
     assert.equal(studentBody.success, true);
     const match = studentBody.data.find((item) => item.id === draftCapacityId);
     assert.ok(match, 'APPROVED capacity must be visible to students');
-    assert.equal(match.totalCapacity, 5);
-    assert.equal(match.remainingSlots, 5);
+    assert.equal(match.totalCapacity, 8);
+    assert.equal(match.remainingSlots, 8);
     assert.equal(match.company.id, compAId);
 
     // Company Rep is blocked from student-only INSIDER endpoint

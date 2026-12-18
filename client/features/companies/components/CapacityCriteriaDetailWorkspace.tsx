@@ -16,13 +16,10 @@ import {
 } from '../api/capacity.api';
 import { useCompanyCapacityDetail } from '../hooks/useCompanyCapacities';
 import { useCapacityCriteria } from '../hooks/useCapacityCriteria';
-import { optionalMeaningfulTextField } from '../schemas/validation.helpers';
 import type { CapacityStatus } from '../types/capacity.types';
 import { AcademicEligibilitySection } from './AcademicEligibilitySection';
 import { ModalityAndAllocationSection } from './ModalityAndAllocationSection';
 import { QualificationsCriteriaSection } from './QualificationsCriteriaSection';
-
-const resubmitNoteSchema = optionalMeaningfulTextField('Resubmission note', 500);
 
 interface CapacityCriteriaDetailWorkspaceProps {
   capacityId: string;
@@ -73,7 +70,6 @@ export function CapacityCriteriaDetailWorkspace({
 
   const [isEditingSlots, setIsEditingSlots] = useState(false);
   const [slotInput, setSlotInput] = useState('');
-  const [resubmitNote, setResubmitNote] = useState('');
 
   const isLoading = isCapacityLoading || isCriteriaLoading;
   const errorMessage = capacityError ?? criteriaError;
@@ -108,47 +104,34 @@ export function CapacityCriteriaDetailWorkspace({
     }
   }
 
-  async function handleSubmitAnnouncement() {
+  async function handlePublishAnnouncement() {
     setCapacityActionError(null);
     setCapacityActionSuccess(null);
     setIsUpdatingCapacity(true);
     try {
       await submitMyCapacity(capacityId);
-      setCapacityActionSuccess(
-        'Capacity announcement and selection criteria submitted for Department Head review.'
-      );
+      setCapacityActionSuccess('Capacity announcement published and approved.');
       refreshAll();
     } catch (error: unknown) {
       setCapacityActionError(
-        error instanceof Error ? error.message : 'Unable to submit announcement.'
+        error instanceof Error ? error.message : 'Unable to publish announcement.'
       );
     } finally {
       setIsUpdatingCapacity(false);
     }
   }
 
-  async function handleResubmitAnnouncement() {
-    const parsedNote = resubmitNoteSchema.safeParse(resubmitNote);
-    if (!parsedNote.success) {
-      setCapacityActionError(
-        parsedNote.error.issues[0]?.message ?? 'Invalid resubmission note.'
-      );
-      return;
-    }
-
+  async function handleRepublishAnnouncement() {
     setCapacityActionError(null);
     setCapacityActionSuccess(null);
     setIsUpdatingCapacity(true);
     try {
-      await resubmitMyCapacity(capacityId, parsedNote.data);
-      setResubmitNote('');
-      setCapacityActionSuccess(
-        'Revised capacity announcement and criteria resubmitted to Department Head.'
-      );
+      await resubmitMyCapacity(capacityId);
+      setCapacityActionSuccess('Revised capacity announcement published and approved.');
       refreshAll();
     } catch (error: unknown) {
       setCapacityActionError(
-        error instanceof Error ? error.message : 'Unable to resubmit announcement.'
+        error instanceof Error ? error.message : 'Unable to publish revised announcement.'
       );
     } finally {
       setIsUpdatingCapacity(false);
@@ -194,13 +177,20 @@ export function CapacityCriteriaDetailWorkspace({
                 <Badge variant={statusBadgeVariant(capacity.status)}>
                   {formatEnum(capacity.status)}
                 </Badge>
-                {capacity.status === 'DRAFT' && (
+                {(capacity.status === 'DRAFT' ||
+                  capacity.status === 'REVISION_REQUESTED') && (
                   <Button
                     size="sm"
                     isLoading={isUpdatingCapacity}
-                    onClick={() => void handleSubmitAnnouncement()}
+                    onClick={() =>
+                      void (capacity.status === 'DRAFT'
+                        ? handlePublishAnnouncement()
+                        : handleRepublishAnnouncement())
+                    }
                   >
-                    Submit for review
+                    {capacity.status === 'DRAFT'
+                      ? 'Publish opportunity'
+                      : 'Publish revised opportunity'}
                   </Button>
                 )}
               </div>
@@ -222,8 +212,9 @@ export function CapacityCriteriaDetailWorkspace({
           {!criteria.isEditable && (
             <Alert variant="info" title="Selection criteria locked">
               This announcement is currently <strong>{formatEnum(capacity.status)}</strong>.
-              Selection criteria cannot be modified unless the Department Head returns the
-              announcement for revision.
+              {capacity.status === 'SUBMITTED'
+                ? ' It is awaiting review and can be edited after it is returned for revision.'
+                : ' Closed announcements cannot be edited.'}
             </Alert>
           )}
 
@@ -250,18 +241,21 @@ export function CapacityCriteriaDetailWorkspace({
               >
                 Announcement overview
               </h2>
-              {criteria.isEditable && !isEditingSlots && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setSlotInput(String(capacity.totalCapacity));
-                    setIsEditingSlots(true);
-                  }}
-                >
-                  Edit total slots
-                </Button>
-              )}
+              {(capacity.status === 'DRAFT' ||
+                capacity.status === 'REVISION_REQUESTED') &&
+                criteria.isEditable &&
+                !isEditingSlots && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSlotInput(String(capacity.totalCapacity));
+                      setIsEditingSlots(true);
+                    }}
+                  >
+                    Edit total slots
+                  </Button>
+                )}
             </div>
 
             {isEditingSlots ? (
@@ -319,34 +313,13 @@ export function CapacityCriteriaDetailWorkspace({
                 </div>
                 <div>
                   <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Submitted at
+                    Created at
                   </dt>
                   <dd className="mt-1 text-sm text-foreground">
-                    {capacity.submittedAt
-                      ? formatDate(capacity.submittedAt)
-                      : 'Not submitted'}
+                    {formatDate(capacity.createdAt)}
                   </dd>
                 </div>
               </dl>
-            )}
-
-            {capacity.status === 'REVISION_REQUESTED' && (
-              <div className="flex flex-wrap items-end gap-3 border-t border-border pt-4">
-                <div className="min-w-[260px] flex-1">
-                  <Input
-                    label="Resubmission note (optional)"
-                    placeholder="Summarize the criteria adjustments made for Department Head review"
-                    value={resubmitNote}
-                    onChange={(event) => setResubmitNote(event.target.value)}
-                  />
-                </div>
-                <Button
-                  isLoading={isUpdatingCapacity}
-                  onClick={() => void handleResubmitAnnouncement()}
-                >
-                  Resubmit announcement
-                </Button>
-              </div>
             )}
           </section>
 

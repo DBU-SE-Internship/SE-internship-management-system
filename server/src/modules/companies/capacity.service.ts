@@ -196,7 +196,7 @@ async function assertNoDuplicatePeriod(
 }
 
 /**
- * #361: Create an internship capacity announcement (DRAFT or SUBMITTED).
+ * #361: Create an internship capacity announcement (DRAFT or APPROVED).
  */
 export async function createCapacityAnnouncement(
   user: AuthenticatedUser,
@@ -206,7 +206,7 @@ export async function createCapacityAnnouncement(
   await assertNoDuplicatePeriod(companyId, dto.academicYear, dto.semester);
 
   const now = new Date();
-  const isImmediateSubmit = dto.status === 'SUBMITTED';
+  const isImmediatePublish = dto.status === 'APPROVED';
 
   const created = await prisma.$transaction(async (tx: TxClient) => {
     const capacity = await tx.companyCapacity.create({
@@ -219,7 +219,9 @@ export async function createCapacityAnnouncement(
         remainingSlots: dto.totalCapacity,
         status: dto.status,
         createdById: user.id,
-        ...(isImmediateSubmit ? { submittedAt: now } : {}),
+        ...(isImmediatePublish
+          ? { publishedById: user.id, approvedAt: now }
+          : {}),
       },
     });
 
@@ -229,25 +231,13 @@ export async function createCapacityAnnouncement(
         actorId: user.id,
         action: 'CREATED',
         fromStatus: null,
-        toStatus: 'DRAFT',
+        toStatus: dto.status,
         totalCapacitySnapshot: dto.totalCapacity,
-        feedback: 'Capacity announcement created.',
+        feedback: isImmediatePublish
+          ? 'Capacity announcement published under the company pre-approval.'
+          : 'Capacity announcement created as a draft.',
       },
     });
-
-    if (isImmediateSubmit) {
-      await tx.companyCapacityHistory.create({
-        data: {
-          capacityId: capacity.id,
-          actorId: user.id,
-          action: 'SUBMITTED',
-          fromStatus: 'DRAFT',
-          toStatus: 'SUBMITTED',
-          totalCapacitySnapshot: dto.totalCapacity,
-          feedback: 'Capacity announcement submitted to Department Head for review.',
-        },
-      });
-    }
 
     return tx.companyCapacity.findUniqueOrThrow({
       where: { id: capacity.id },
@@ -255,29 +245,7 @@ export async function createCapacityAnnouncement(
     });
   });
 
-  if (isImmediateSubmit) {
-    const companyName = await getCompanyNameById(companyId);
-    await publishCapacityNotification({
-      type: 'CAPACITY_SUBMITTED',
-      capacityId: created.id,
-      companyId,
-      companyName,
-      academicYear: created.academicYear,
-      semester: (created.semester as Semester | null) ?? dto.semester,
-      totalCapacity: created.totalSlots,
-      actorId: user.id,
-    });
-  }
-
   return mapCapacityDetail(created);
-}
-
-async function getCompanyNameById(companyId: string): Promise<string> {
-  const company = await prisma.company.findUnique({
-    where: { id: companyId },
-    select: { name: true },
-  });
-  return company?.name ?? 'Partner Company';
 }
 
 /**
@@ -452,7 +420,8 @@ export async function deleteMyCapacityDraft(
 }
 
 /**
- * #364: Submit a DRAFT capacity announcement to the Department Head for review.
+ * Publish a DRAFT capacity announcement that is covered by the company's
+ * pre-approved university partnership.
  */
 export async function submitMyCapacityAnnouncement(
   user: AuthenticatedUser,
@@ -463,7 +432,7 @@ export async function submitMyCapacityAnnouncement(
 
   if (existing.status !== 'DRAFT') {
     throw new AppError(
-      `Only DRAFT announcements can be submitted (current status: ${existing.status}).`,
+      `Only DRAFT announcements can be published (current status: ${existing.status}).`,
       400,
       'BAD_REQUEST'
     );
@@ -471,20 +440,21 @@ export async function submitMyCapacityAnnouncement(
 
   if (!existing.academicYear || !existing.semester || existing.totalSlots < 1) {
     throw new AppError(
-      'Academic year, semester, and a positive total capacity are required before submission.',
+      'Academic year, semester, and a positive total capacity are required before publishing.',
       400,
       'VALIDATION_ERROR'
     );
   }
 
-  const submittedAt = new Date();
+  const publishedAt = new Date();
 
   const updated = await prisma.$transaction(async (tx: TxClient) => {
     await tx.companyCapacity.update({
       where: { id: capacityId },
       data: {
-        status: 'SUBMITTED',
-        submittedAt,
+        status: 'APPROVED',
+        publishedById: user.id,
+        approvedAt: publishedAt,
       },
     });
 
@@ -492,11 +462,11 @@ export async function submitMyCapacityAnnouncement(
       data: {
         capacityId,
         actorId: user.id,
-        action: 'SUBMITTED',
+        action: 'APPROVED',
         fromStatus: 'DRAFT',
-        toStatus: 'SUBMITTED',
+        toStatus: 'APPROVED',
         totalCapacitySnapshot: existing.totalSlots,
-        feedback: 'Capacity announcement submitted to Department Head for review.',
+        feedback: 'Capacity announcement published under the company pre-approval.',
       },
     });
 
@@ -506,24 +476,12 @@ export async function submitMyCapacityAnnouncement(
     });
   });
 
-  const companyName = await getCompanyNameById(companyId);
-  await publishCapacityNotification({
-    type: 'CAPACITY_SUBMITTED',
-    capacityId: updated.id,
-    companyId,
-    companyName,
-    academicYear: updated.academicYear,
-    semester: (updated.semester as Semester | null) ?? 'FIRST',
-    totalCapacity: updated.totalSlots,
-    actorId: user.id,
-  });
-
   return mapCapacityDetail(updated);
 }
 
 /**
- * #367 & #368: Resubmit an announcement returned for revision (REVISION_REQUESTED -> SUBMITTED).
- * Preserves previous review feedback and submission/review history.
+ * Republish an announcement returned for revision (REVISION_REQUESTED -> APPROVED).
+ * Preserves previous review feedback and criteria history.
  */
 export async function resubmitMyCapacityAnnouncement(
   user: AuthenticatedUser,
@@ -543,20 +501,21 @@ export async function resubmitMyCapacityAnnouncement(
 
   if (!existing.academicYear || !existing.semester || existing.totalSlots < 1) {
     throw new AppError(
-      'Academic year, semester, and a positive total capacity are required before resubmission.',
+      'Academic year, semester, and a positive total capacity are required before publishing.',
       400,
       'VALIDATION_ERROR'
     );
   }
 
-  const submittedAt = new Date();
+  const publishedAt = new Date();
 
   const updated = await prisma.$transaction(async (tx: TxClient) => {
     await tx.companyCapacity.update({
       where: { id: capacityId },
       data: {
-        status: 'SUBMITTED',
-        submittedAt,
+        status: 'APPROVED',
+        publishedById: user.id,
+        approvedAt: publishedAt,
       },
     });
 
@@ -564,13 +523,13 @@ export async function resubmitMyCapacityAnnouncement(
       data: {
         capacityId,
         actorId: user.id,
-        action: 'RESUBMITTED',
+        action: 'APPROVED',
         fromStatus: 'REVISION_REQUESTED',
-        toStatus: 'SUBMITTED',
+        toStatus: 'APPROVED',
         totalCapacitySnapshot: existing.totalSlots,
         feedback:
           note ??
-          'Revised capacity announcement resubmitted to Department Head for review.',
+          'Revised capacity announcement published under the company pre-approval.',
       },
     });
 
@@ -580,18 +539,6 @@ export async function resubmitMyCapacityAnnouncement(
       where: { id: capacityId },
       include: HISTORY_INCLUDE,
     });
-  });
-
-  const companyName = await getCompanyNameById(companyId);
-  await publishCapacityNotification({
-    type: 'CAPACITY_RESUBMITTED',
-    capacityId: updated.id,
-    companyId,
-    companyName,
-    academicYear: updated.academicYear,
-    semester: (updated.semester as Semester | null) ?? 'FIRST',
-    totalCapacity: updated.totalSlots,
-    actorId: user.id,
   });
 
   return mapCapacityDetail(updated);

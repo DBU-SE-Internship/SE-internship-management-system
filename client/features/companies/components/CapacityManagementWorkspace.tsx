@@ -93,7 +93,7 @@ export function CapacityManagementWorkspace() {
 
   async function handleCreateSubmit(
     values: CreateCapacityFormValues,
-    targetStatus: 'DRAFT' | 'SUBMITTED'
+    targetStatus: 'DRAFT' | 'APPROVED'
   ) {
     setMutationError(null);
     setMutationSuccess(null);
@@ -106,8 +106,8 @@ export function CapacityManagementWorkspace() {
         status: targetStatus,
       });
       setMutationSuccess(
-        targetStatus === 'SUBMITTED'
-          ? `Capacity announcement for ${created.academicYear} (${formatEnum(created.semester)}) created and submitted.`
+        targetStatus === 'APPROVED'
+          ? `Capacity announcement for ${created.academicYear} (${formatEnum(created.semester)}) published and approved.`
           : `Draft capacity announcement for ${created.academicYear} (${formatEnum(created.semester)}) created.`
       );
       createForm.reset({
@@ -128,13 +128,13 @@ export function CapacityManagementWorkspace() {
     }
   }
 
-  async function handleQuickSubmit(capacityId: string) {
+  async function handleQuickPublish(capacityId: string) {
     setMutationError(null);
     setMutationSuccess(null);
     setBusyId(capacityId);
     try {
       await submitMyCapacity(capacityId);
-      setMutationSuccess('Capacity announcement submitted to Department Head for review.');
+      setMutationSuccess('Capacity announcement published and approved.');
       refresh();
     } catch (error: unknown) {
       setMutationError(
@@ -216,7 +216,7 @@ export function CapacityManagementWorkspace() {
                 variant={showCreateForm ? 'outline' : 'secondary'}
                 onClick={() => setShowCreateForm((current) => !current)}
               >
-                {showCreateForm ? 'Close form' : 'Quick slot draft'}
+                {showCreateForm ? 'Close form' : 'Quick capacity'}
               </Button>
             </div>
           </div>
@@ -246,8 +246,8 @@ export function CapacityManagementWorkspace() {
                 New capacity announcement
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Save as draft to configure student selection criteria before submitting for
-                Department Head review.
+                Save as a draft to configure student selection criteria before publishing.
+                Published capacity is approved under your pre-approved partnership.
               </p>
             </div>
 
@@ -311,10 +311,10 @@ export function CapacityManagementWorkspace() {
                   variant="primary"
                   isLoading={isCreating}
                   onClick={createForm.handleSubmit((values) =>
-                    void handleCreateSubmit(values, 'SUBMITTED')
+                    void handleCreateSubmit(values, 'APPROVED')
                   )}
                 >
-                  Save & submit
+                  Save & publish
                 </Button>
               </div>
             </form>
@@ -400,7 +400,7 @@ export function CapacityManagementWorkspace() {
                     </th>
                     <th scope="col" className="px-4 py-3 font-medium">Slots</th>
                     <th scope="col" className="px-4 py-3 font-medium">Status</th>
-                    <th scope="col" className="px-4 py-3 font-medium">Submitted</th>
+                    <th scope="col" className="px-4 py-3 font-medium">Created</th>
                     <th scope="col" className="px-4 py-3 font-medium">Actions</th>
                   </tr>
                 </thead>
@@ -425,9 +425,7 @@ export function CapacityManagementWorkspace() {
                         </Badge>
                       </td>
                       <td className="px-4 py-4 text-muted-foreground">
-                        {capacity.submittedAt
-                          ? formatDate(capacity.submittedAt)
-                          : 'Not submitted'}
+                        {formatDate(capacity.createdAt)}
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex flex-wrap items-center gap-2">
@@ -446,9 +444,9 @@ export function CapacityManagementWorkspace() {
                                 size="sm"
                                 variant="primary"
                                 isLoading={busyId === capacity.id}
-                                onClick={() => void handleQuickSubmit(capacity.id)}
+                                onClick={() => void handleQuickPublish(capacity.id)}
                               >
-                                Submit
+                                Publish
                               </Button>
                               <Button
                                 size="sm"

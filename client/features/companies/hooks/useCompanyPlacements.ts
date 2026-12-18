@@ -16,6 +16,9 @@ import type {
   CompanyPlacementSummary,
 } from '../types/placements.types';
 
+export const COMPANY_NOTIFICATIONS_UPDATED_EVENT =
+  'company:notifications-updated';
+
 interface UseCompanyPlacementsFilters {
   page: number;
   limit: number;
@@ -198,6 +201,7 @@ export function useCompanyNotifications(
       prev.map((item) => (item.id === notificationId ? updated : item))
     );
     setUnreadCount((count) => Math.max(0, count - 1));
+    window.dispatchEvent(new Event(COMPANY_NOTIFICATIONS_UPDATED_EVENT));
     return updated;
   }, []);
 
@@ -210,6 +214,7 @@ export function useCompanyNotifications(
       )
     );
     setUnreadCount(0);
+    window.dispatchEvent(new Event(COMPANY_NOTIFICATIONS_UPDATED_EVENT));
     return res;
   }, []);
 
