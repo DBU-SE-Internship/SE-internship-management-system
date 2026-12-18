@@ -13,14 +13,17 @@ import { AppError } from '../../shared/utils/AppError';
 import { markCompanyRepActivatedIfApplicable } from '../companies';
 import {
   ROLE_DASHBOARD_PATHS,
+  type ActiveSessionSummary,
   type ChangePasswordResult,
   type PortalLoginResult,
+  type UserProfileData,
 } from './auth.types';
 import type {
   ChangePasswordDTO,
   ForgotPasswordDTO,
   PortalLoginDTO,
   ResetPasswordDTO,
+  UpdateProfileDTO,
 } from './auth.validation';
 
 export async function login(
@@ -207,4 +210,147 @@ export async function resetUserPassword(
       await markCompanyRepActivatedIfApplicable(userRecord.id);
     }
   }
+}
+
+export async function getUserProfile(userId: string): Promise<UserProfileData> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      identifier: true,
+      role: true,
+      portalType: true,
+      status: true,
+      phoneNumber: true,
+      accessExpiresAt: true,
+      createdAt: true,
+      company: {
+        select: { name: true },
+      },
+      studentProfile: {
+        select: {
+          studentId: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
+          gender: true,
+          department: true,
+          program: true,
+          batch: true,
+          enrollmentStatus: true,
+          cgpa: true,
+        },
+      },
+      mentorProfile: {
+        select: {
+          title: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
+          capacityEnabled: true,
+          maximumStudents: true,
+        },
+      },
+      companyRepProfile: {
+        select: {
+          firstName: true,
+          middleName: true,
+          lastName: true,
+          jobTitle: true,
+          department: true,
+        },
+      },
+      industrySupervisorProfile: {
+        select: {
+          fullName: true,
+          corporateEmail: true,
+          technicalPosition: true,
+          department: true,
+          serviceStatus: true,
+          company: {
+            select: { name: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!user) {
+    throw new AppError('User account not found.', 404, 'NOT_FOUND');
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    identifier: user.identifier,
+    role: user.role as Role,
+    portalType: user.portalType as PortalType,
+    status: user.status as UserStatus,
+    phoneNumber: user.phoneNumber,
+    accessExpiresAt: user.accessExpiresAt
+      ? user.accessExpiresAt.toISOString()
+      : null,
+    createdAt: user.createdAt.toISOString(),
+    studentProfile: user.studentProfile,
+    mentorProfile: user.mentorProfile,
+    companyRepProfile: user.companyRepProfile
+      ? {
+          ...user.companyRepProfile,
+          companyName: user.company?.name ?? null,
+        }
+      : null,
+    industrySupervisorProfile: user.industrySupervisorProfile
+      ? {
+          fullName: user.industrySupervisorProfile.fullName,
+          corporateEmail: user.industrySupervisorProfile.corporateEmail,
+          technicalPosition: user.industrySupervisorProfile.technicalPosition,
+          department: user.industrySupervisorProfile.department,
+          serviceStatus: user.industrySupervisorProfile.serviceStatus,
+          companyName: user.industrySupervisorProfile.company.name,
+        }
+      : null,
+  };
+}
+
+export async function updateUserProfile(
+  userId: string,
+  dto: UpdateProfileDTO
+): Promise<UserProfileData> {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      phoneNumber: dto.phoneNumber ?? null,
+    },
+  });
+
+  return getUserProfile(userId);
+}
+
+export async function listUserSessions(
+  currentSessionId: string,
+  headers: IncomingHttpHeaders
+): Promise<ActiveSessionSummary[]> {
+  const sessions = await auth.api.listSessions({
+    headers: fromNodeHeaders(headers),
+  });
+
+  return sessions.map((session) => ({
+    id: session.id,
+    ipAddress: session.ipAddress ?? null,
+    userAgent: session.userAgent ?? null,
+    createdAt: new Date(session.createdAt).toISOString(),
+    expiresAt: new Date(session.expiresAt).toISOString(),
+    isCurrent: session.id === currentSessionId,
+  }));
+}
+
+export async function revokeOtherUserSessions(
+  headers: IncomingHttpHeaders
+): Promise<void> {
+  await auth.api.revokeOtherSessions({
+    headers: fromNodeHeaders(headers),
+  });
 }
