@@ -63,7 +63,33 @@
 
 ---
 
-## 5. Verification Observed
+## 5. Input & File Upload Validations (Frontend & Backend)
+
+### A. Authentication & Settings Form Validations
+- **Backend (`server/src/modules/auth/auth.validation.ts`)**:
+  - `portalLoginSchema`, `forgotPasswordSchema`, `resetPasswordSchema`, `changePasswordSchema`, and `updateProfileSchema` (Ethiopian phone format: `+2519...`, `+2517...`, `09...`, `07...`, or empty/`null`).
+- **Frontend (`client/features/auth/schemas/auth.schema.ts`)**:
+  - `loginSchema`, `forgotPasswordSchema`, `resetPasswordSchema`, `updateProfileSchema`, and `changePasswordSchema` wired with `react-hook-form` + `zodResolver`.
+
+### B. Standardized File Input Validations (`.pdf`, `.pptx`, `.doc`, `.docx`, `.png`, `.jpg`, `.jpeg`)
+- **Shared Policies**:
+  - Backend: [server/src/shared/constants/fileTypes.ts](../../../server/src/shared/constants/fileTypes.ts) (`ALLOWED_FILE_EXTENSIONS`, `ALLOWED_FILE_EXTENSIONS_SET`, `ALLOWED_FILE_MIME_MAP`, `ALLOWED_FILE_MIME_TYPES_SET`).
+  - Frontend: [client/lib/file-validation.ts](../../../client/lib/file-validation.ts) (`ALLOWED_FILE_ACCEPT`, `ALLOWED_FILE_EXTENSIONS`, `validateSelectedFile`).
+- **Updated Backend Upload Handlers**:
+  - Mentor chat attachments: `server/src/modules/mentor/mentor-chat.service.ts` (removed `.webp`, `.gif`, `.txt`, `.zip`; added `.pptx`).
+  - Supervisor chat attachments: `server/src/modules/supervisor/services/messages.service.ts` (removed `.webp`, `.gif`, `.txt`, `.zip`; added extension + MIME validation).
+  - Student reports & appeals: `server/src/modules/student/utils/file-upload.ts` (`STUDENT_DOCUMENT_POLICY` expanded to include `.pptx`, `.doc`, `.docx`).
+  - Supervisor task attachments: `server/src/modules/supervisor/validations/tasks.validation.ts`.
+- **Updated Frontend File Inputs**:
+  - `client/features/mentor/components/MentorMessagesView.tsx`
+  - `client/features/supervisor/components/SupervisorMessagesView.tsx`
+  - `client/features/student/components/ReportFileUploadField.tsx`
+  - `client/features/supervisor/components/TaskForm.tsx`
+  - `client/features/student/components/TaskSubmissionModal.tsx`
+
+---
+
+## 6. Verification Observed
 
 - **Client**:
   - `npm run build` in `client/` succeeded (exit code 0; 85/85 static pages including `/login` and `/settings` generated).
