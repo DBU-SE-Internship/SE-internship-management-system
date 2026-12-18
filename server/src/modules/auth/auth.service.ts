@@ -171,6 +171,11 @@ export async function resetUserPassword(
   dto: ResetPasswordDTO,
   headers: IncomingHttpHeaders
 ): Promise<void> {
+  const verification = await prisma.verification.findFirst({
+    where: { identifier: `reset-password:${dto.token}` },
+    select: { value: true },
+  });
+
   const response = await auth.api.resetPassword({
     body: {
       token: dto.token,
@@ -186,5 +191,20 @@ export async function resetUserPassword(
       400,
       'VALIDATION_ERROR'
     );
+  }
+
+  if (verification?.value) {
+    const userRecord = await prisma.user.findUnique({
+      where: { id: verification.value },
+      select: { id: true, status: true },
+    });
+
+    if (userRecord?.status === USER_STATUSES.PENDING_PASSWORD_CHANGE) {
+      await prisma.user.update({
+        where: { id: userRecord.id },
+        data: { status: USER_STATUSES.ACTIVE },
+      });
+      await markCompanyRepActivatedIfApplicable(userRecord.id);
+    }
   }
 }
