@@ -329,27 +329,35 @@ export function StudentDashboardView() {
                     variant={
                       dashboard.gradesSummary.isDepartmentalResultPublished
                         ? 'success'
-                        : 'outline'
+                        : dashboard.gradesSummary.submittedComponentsCount > 0
+                          ? 'warning'
+                          : 'outline'
                     }
                   >
                     {dashboard.gradesSummary.isDepartmentalResultPublished
-                      ? 'Published'
-                      : 'Pending Result'}
+                      ? 'Finalized'
+                      : dashboard.gradesSummary.submittedComponentsCount > 0
+                        ? `In Progress (${dashboard.gradesSummary.submittedComponentsCount}/3)`
+                        : 'Pending Result'}
                   </Badge>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid gap-3 sm:grid-cols-3">
                     <CompactStat
-                      label="Finalized Grades"
-                      value={dashboard.gradesSummary.finalizedEvaluationCount}
+                      label="Evaluations Ready"
+                      value={`${dashboard.gradesSummary.submittedComponentsCount} / 3`}
                     />
                     <CompactStat
-                      label="Letter Grade"
+                      label="Final Grade"
                       value={
                         dashboard.gradesSummary.isDepartmentalResultPublished &&
                         dashboard.gradesSummary.letterGrade
                           ? dashboard.gradesSummary.letterGrade
-                          : '—'
+                          : dashboard.gradesSummary.partialScore !== null &&
+                              dashboard.gradesSummary.partialMaxScore !== null &&
+                              dashboard.gradesSummary.partialMaxScore > 0
+                            ? `${dashboard.gradesSummary.partialScore}/${dashboard.gradesSummary.partialMaxScore}`
+                            : '—'
                       }
                     />
                     <CompactStat

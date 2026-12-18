@@ -553,6 +553,9 @@ export interface StudentDashboardSummary {
   gradesSummary: {
     finalizedEvaluationCount: number;
     isDepartmentalResultPublished: boolean;
+    submittedComponentsCount: number;
+    partialScore: number | null;
+    partialMaxScore: number | null;
     totalScore: number | null;
     totalMaxScore: number | null;
     letterGrade: string | null;
@@ -666,9 +669,23 @@ export interface StudentDepartmentalGrade {
   components: DepartmentalMarkComponent[];
 }
 
+export interface StudentLiveGradeProgress {
+  placementId: string | null;
+  academicYear: string | null;
+  companyName: string | null;
+  submittedComponentsCount: number;
+  totalComponentsCount: number;
+  partialScore: number;
+  partialMaxScore: number;
+  totalMaxScore: number;
+  isComplete: boolean;
+  components: DepartmentalMarkComponent[];
+}
+
 export interface StudentGradesOverview {
   finalizedEvaluations: StudentDefenseEvaluationItem[];
   departmentalGrade: StudentDepartmentalGrade | null;
+  liveProgress: StudentLiveGradeProgress | null;
   isDepartmentalResultPublished: boolean;
   hasFinalizedEvaluations: boolean;
 }

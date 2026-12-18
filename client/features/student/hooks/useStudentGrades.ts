@@ -1,10 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  fetchStudentFinalizedEvaluations,
-  fetchStudentPublishedDepartmentalGrade,
-} from '../api/student.api';
+import { fetchStudentGradesOverview } from '../api/student.api';
 import type { StudentGradesOverview } from '../types/student.types';
 
 export function useStudentGrades() {
@@ -18,17 +15,9 @@ export function useStudentGrades() {
 
     async function loadGrades() {
       try {
-        const [finalizedEvaluations, departmentalGrade] = await Promise.all([
-          fetchStudentFinalizedEvaluations(),
-          fetchStudentPublishedDepartmentalGrade(),
-        ]);
+        const result = await fetchStudentGradesOverview();
         if (!active) return;
-        setOverview({
-          finalizedEvaluations,
-          departmentalGrade,
-          isDepartmentalResultPublished: departmentalGrade !== null,
-          hasFinalizedEvaluations: finalizedEvaluations.length > 0,
-        });
+        setOverview(result);
         setErrorMessage(null);
       } catch (error) {
         if (!active) return;
