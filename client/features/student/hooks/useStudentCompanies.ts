@@ -22,7 +22,7 @@ import type {
 
 const DEFAULT_FILTERS: CompanySearchFilters = {
   page: 1,
-  limit: 6,
+  limit: 9,
   search: '',
   industrySector: '',
   academicYear: '',
@@ -32,7 +32,7 @@ const DEFAULT_FILTERS: CompanySearchFilters = {
 
 const DEFAULT_PAGINATION: PaginationMeta = {
   page: 1,
-  limit: 6,
+  limit: 9,
   totalItems: 0,
   totalPages: 1,
   hasNextPage: false,

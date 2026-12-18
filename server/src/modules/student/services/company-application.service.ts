@@ -128,15 +128,7 @@ function mapApplicationToDTO(
     academicYear: application.capacity.academicYear,
     priority: application.priority,
     preferredPosition: application.preferredPosition,
-    preferredLocation: application.preferredLocation,
-    skills: application.skills,
     cgpaSnapshot: application.cgpaSnapshot,
-    resumeUrl: application.resumeUrl,
-    resumeFileName: application.resumeFileName,
-    previousExperience: application.previousExperience,
-    certificateUrl: application.certificateUrl,
-    certificateFileName: application.certificateFileName,
-    coverNote: application.coverNote,
     status: application.status,
     reviewNote: application.reviewNote,
     reviewedAt: application.reviewedAt ? application.reviewedAt.toISOString() : null,
@@ -505,26 +497,6 @@ export function getStudentResumeById(
   return record;
 }
 
-function resolveOwnedDocumentAttachment(
-  studentId: string,
-  fileUrl: string | undefined,
-  fallbackName: string | undefined
-): { url: string | null; name: string | null } {
-  if (!fileUrl) {
-    return { url: null, name: null };
-  }
-
-  const prefixes = ['/api/student/resumes/', '/api/student/documents/'];
-  const matchedPrefix = prefixes.find((prefix) => fileUrl.startsWith(prefix));
-  if (matchedPrefix) {
-    const docId = fileUrl.slice(matchedPrefix.length);
-    const stored = getStudentResumeById(studentId, docId);
-    return { url: stored.fileUrl, name: stored.originalName };
-  }
-
-  return { url: fileUrl, name: fallbackName ?? 'Attachment' };
-}
-
 export async function submitStudentApplication(
   user: AuthenticatedUser,
   payload: SubmitApplicationDTO
@@ -605,20 +577,10 @@ export async function submitStudentApplication(
     );
   }
 
-  const resumeAttachment = resolveOwnedDocumentAttachment(
-    user.id,
-    payload.resumeUrl,
-    payload.resumeFileName
-  );
-  const certificateAttachment = resolveOwnedDocumentAttachment(
-    user.id,
-    payload.certificateUrl,
-    payload.certificateFileName
-  );
-
-  const normalizedSkills = Array.from(
-    new Set(payload.skills.map((skill) => skill.trim()).filter(Boolean))
-  );
+  const resolvedPosition =
+    payload.preferredPosition ??
+    capacity.availablePositions[0] ??
+    capacity.title;
 
   const persisted = await prisma.$transaction(
     async (tx) => {
@@ -662,16 +624,8 @@ export async function submitStudentApplication(
 
       const applicationData = {
         priority: payload.priority,
-        preferredPosition: payload.preferredPosition ?? null,
-        preferredLocation: payload.preferredLocation,
-        skills: normalizedSkills,
+        preferredPosition: resolvedPosition,
         cgpaSnapshot: eligibility.cgpa,
-        resumeUrl: resumeAttachment.url,
-        resumeFileName: resumeAttachment.name,
-        previousExperience: payload.previousExperience ?? null,
-        certificateUrl: certificateAttachment.url,
-        certificateFileName: certificateAttachment.name,
-        coverNote: payload.coverNote ?? null,
         status: 'PENDING' as const,
         reviewedById: null,
         reviewedAt: null,

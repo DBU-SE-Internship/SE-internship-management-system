@@ -98,113 +98,141 @@ export function StudentDashboardView() {
 
         {!isLoading && !errorMessage && dashboard && (
           <>
-            <Card className="flex flex-col justify-between">
-              <div>
-                <CardHeader className="border-b border-border pb-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="text-lg">Profile Status</CardTitle>
-                      <CardDescription>
-                        {dashboard.eligibility.fullName} · {dashboard.eligibility.studentId}
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant={
-                          dashboard.eligibility.enrollmentStatus === 'ACTIVE'
-                            ? 'primary'
-                            : 'warning'
-                        }
-                      >
-                        Enrollment: {formatEnum(dashboard.eligibility.enrollmentStatus)}
-                      </Badge>
-                      <Badge
-                        variant={
-                          dashboard.eligibility.canApply ? 'success' : 'destructive'
-                        }
-                      >
-                        {dashboard.eligibility.canApply
-                          ? 'Eligible to Apply'
-                          : 'Application Restricted'}
-                      </Badge>
-                      {dashboard.eligibility.hasActivePlacement && (
-                        <Badge variant="secondary">Active Placement Assigned</Badge>
-                      )}
-                    </div>
-                  </div>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Internship Applications</CardDescription>
+                  <CardTitle className="text-2xl">
+                    {dashboard.applicationsSummary.total}
+                  </CardTitle>
                 </CardHeader>
-
-                <CardContent className="space-y-4 pt-4 text-sm">
-                  <div className="grid gap-3 rounded-md border border-border bg-background p-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
-                    <div>
-                      <p className="text-muted-foreground">Department</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.department}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Program</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {formatEnum(dashboard.eligibility.program)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Batch</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.batch}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Gender</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.gender
-                          ? formatEnum(dashboard.eligibility.gender)
-                          : 'Not recorded'}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Verified CGPA</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.cgpa !== null
-                          ? dashboard.eligibility.cgpa.toFixed(2)
-                          : 'Not recorded'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {!dashboard.eligibility.canApply &&
-                    !dashboard.eligibility.hasActivePlacement &&
-                    dashboard.eligibility.reasons.length > 0 && (
-                      <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-destructive">
-                        <ul className="list-disc space-y-0.5 pl-4">
-                          {dashboard.eligibility.reasons.map((reason) => (
-                            <li key={reason}>{reason}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    Pending: {dashboard.applicationsSummary.pending} · Approved:{' '}
+                    {dashboard.applicationsSummary.approved}
+                  </p>
+                  <Link href="/student/companies">
+                    <Button size="sm" variant="outline">
+                      Manage Applications
+                    </Button>
+                  </Link>
                 </CardContent>
-              </div>
+              </Card>
 
-              <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                <span className="text-xs text-muted-foreground">
-                  Academic Year {dashboard.eligibility.academicYear}
-                </span>
-                <Link
-                  href={
-                    dashboard.eligibility.hasActivePlacement
-                      ? '/student/placement'
-                      : '/student/companies'
-                  }
-                >
-                  <Button size="sm" variant="outline">
-                    {dashboard.eligibility.hasActivePlacement
-                      ? 'View My Placement'
-                      : 'Browse Companies'}
-                  </Button>
-                </Link>
-              </CardFooter>
-            </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Assigned Tasks</CardDescription>
+                  <CardTitle className="text-2xl">
+                    {dashboard.tasksSummary.total}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    Pending: {dashboard.tasksSummary.pending} · Submitted:{' '}
+                    {dashboard.tasksSummary.submitted} · Completed:{' '}
+                    {dashboard.tasksSummary.completed}
+                  </p>
+                  <Link href="/student/tasks">
+                    <Button size="sm" variant="outline">
+                      Open Tasks
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Internship Reports</CardDescription>
+                  <CardTitle className="text-2xl">
+                    {dashboard.reportsSummary.total}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    Submitted: {dashboard.reportsSummary.submitted} · Revisions:{' '}
+                    {dashboard.reportsSummary.revisionRequested} · Approved:{' '}
+                    {dashboard.reportsSummary.approved}
+                  </p>
+                  <Link href="/student/reports">
+                    <Button size="sm" variant="outline">
+                      Open Reports
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Submitted Appeals</CardDescription>
+                  <CardTitle className="text-2xl">
+                    {dashboard.appealsSummary.total}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    Open: {dashboard.appealsSummary.open} · Under Review:{' '}
+                    {dashboard.appealsSummary.underReview} · Resolved:{' '}
+                    {dashboard.appealsSummary.resolved}
+                  </p>
+                  <Link href="/student/appeals">
+                    <Button size="sm" variant="outline">
+                      Open Appeals
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Evaluations &amp; Grades</CardDescription>
+                  <CardTitle className="text-2xl">
+                    {dashboard.gradesSummary.isDepartmentalResultPublished &&
+                    dashboard.gradesSummary.totalScore !== null
+                      ? `${dashboard.gradesSummary.totalScore}/${dashboard.gradesSummary.totalMaxScore ?? 100}${
+                          dashboard.gradesSummary.letterGrade
+                            ? ` (${dashboard.gradesSummary.letterGrade})`
+                            : ''
+                        }`
+                      : `${dashboard.gradesSummary.finalizedEvaluationCount} Finalized`}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    {dashboard.gradesSummary.isDepartmentalResultPublished
+                      ? 'Official departmental marks available.'
+                      : 'Results not available yet.'}
+                  </p>
+                  <Link href="/student/grades">
+                    <Button size="sm" variant="outline">
+                      View Grades
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Unread Notifications</CardDescription>
+                  <CardTitle className="text-2xl text-primary">
+                    {dashboard.unreadNotificationsCount}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-muted-foreground">
+                  <p>
+                    {dashboard.unreadNotificationsCount > 0
+                      ? `${dashboard.unreadNotificationsCount} unread alert${
+                          dashboard.unreadNotificationsCount === 1 ? '' : 's'
+                        }`
+                      : 'All notifications read'}
+                  </p>
+                  <Link href="/student/notifications">
+                    <Button size="sm" variant="outline">
+                      Open Notifications
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            </div>
 
             <div className="grid gap-5 lg:grid-cols-2">
               <Card className="flex flex-col justify-between">
@@ -442,142 +470,6 @@ export function StudentDashboardView() {
                     </Button>
                   </Link>
                 </CardFooter>
-              </Card>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Internship Applications</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.applicationsSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Pending: {dashboard.applicationsSummary.pending} · Approved:{' '}
-                    {dashboard.applicationsSummary.approved}
-                  </p>
-                  <Link href="/student/companies">
-                    <Button size="sm" variant="outline">
-                      Manage Applications
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Assigned Tasks</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.tasksSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Pending: {dashboard.tasksSummary.pending} · Submitted:{' '}
-                    {dashboard.tasksSummary.submitted} · Completed:{' '}
-                    {dashboard.tasksSummary.completed}
-                  </p>
-                  <Link href="/student/tasks">
-                    <Button size="sm" variant="outline">
-                      Open Tasks
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Internship Reports</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.reportsSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Submitted: {dashboard.reportsSummary.submitted} · Revisions:{' '}
-                    {dashboard.reportsSummary.revisionRequested} · Approved:{' '}
-                    {dashboard.reportsSummary.approved}
-                  </p>
-                  <Link href="/student/reports">
-                    <Button size="sm" variant="outline">
-                      Open Reports
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Submitted Appeals</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.appealsSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Open: {dashboard.appealsSummary.open} · Under Review:{' '}
-                    {dashboard.appealsSummary.underReview} · Resolved:{' '}
-                    {dashboard.appealsSummary.resolved}
-                  </p>
-                  <Link href="/student/appeals">
-                    <Button size="sm" variant="outline">
-                      Open Appeals
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Evaluations &amp; Grades</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.gradesSummary.isDepartmentalResultPublished &&
-                    dashboard.gradesSummary.totalScore !== null
-                      ? `${dashboard.gradesSummary.totalScore}/${dashboard.gradesSummary.totalMaxScore ?? 100}${
-                          dashboard.gradesSummary.letterGrade
-                            ? ` (${dashboard.gradesSummary.letterGrade})`
-                            : ''
-                        }`
-                      : `${dashboard.gradesSummary.finalizedEvaluationCount} Finalized`}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    {dashboard.gradesSummary.isDepartmentalResultPublished
-                      ? 'Official departmental marks available.'
-                      : 'Results not available yet.'}
-                  </p>
-                  <Link href="/student/grades">
-                    <Button size="sm" variant="outline">
-                      View Grades
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Unread Notifications</CardDescription>
-                  <CardTitle className="text-2xl text-primary">
-                    {dashboard.unreadNotificationsCount}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    {dashboard.unreadNotificationsCount > 0
-                      ? `${dashboard.unreadNotificationsCount} unread alert${
-                          dashboard.unreadNotificationsCount === 1 ? '' : 's'
-                        }`
-                      : 'All notifications read'}
-                  </p>
-                  <Link href="/student/notifications">
-                    <Button size="sm" variant="outline">
-                      Open Notifications
-                    </Button>
-                  </Link>
-                </CardContent>
               </Card>
             </div>
           </>

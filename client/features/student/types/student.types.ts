@@ -91,10 +91,7 @@ export interface StudentEligibility {
 export interface SubmitApplicationPayload {
   capacityId: string;
   priority: number;
-  preferredPosition?: string;
-  preferredLocation: string;
-  skills: string[];
-  coverNote?: string;
+  preferredPosition: string;
 }
 
 export interface StudentApplicationItem {
@@ -109,15 +106,7 @@ export interface StudentApplicationItem {
   academicYear: string;
   priority: number;
   preferredPosition: string | null;
-  preferredLocation: string;
-  skills: string[];
   cgpaSnapshot: number | null;
-  resumeUrl: string | null;
-  resumeFileName: string | null;
-  previousExperience: string | null;
-  certificateUrl: string | null;
-  certificateFileName: string | null;
-  coverNote: string | null;
   status: ApplicationStatus;
   reviewNote: string | null;
   reviewedAt: string | null;

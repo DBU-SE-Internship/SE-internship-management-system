@@ -75,15 +75,7 @@ export interface PlacementApplication {
   };
   priority: number;
   preferredPosition: string | null;
-  preferredLocation: string;
-  skills: string[];
   cgpaSnapshot: number | null;
-  resumeUrl: string | null;
-  resumeFileName: string | null;
-  previousExperience: string | null;
-  certificateUrl: string | null;
-  certificateFileName: string | null;
-  coverNote: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
   reviewedById: string | null;
   reviewNote: string | null;
