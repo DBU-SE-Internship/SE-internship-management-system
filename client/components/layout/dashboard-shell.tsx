@@ -89,6 +89,9 @@ function isPathAllowedForRole(
   role: Role,
   hasDefenseAccess = false
 ): boolean {
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) {
+    return true;
+  }
   if (
     role === 'MENTOR' &&
     hasDefenseAccess &&
