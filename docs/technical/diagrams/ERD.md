@@ -1,7 +1,7 @@
 # SEIMS Entity Relationship Diagram (ERD)
 
 > **Database:** PostgreSQL (`seims_db`, schema `public`)  
-> **Source of Truth:** [`server/prisma/schema.prisma`](../../../server/prisma/schema.prisma)  
+> **Source of Truth:** `server/prisma/schema.prisma`  
 > **Scope:** All **55 implemented application tables** and **125 foreign key relationships**.
 
 ## 1. Complete System ERD (All 55 Tables)
