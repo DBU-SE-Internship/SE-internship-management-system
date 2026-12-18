@@ -73,30 +73,13 @@ export function LoginForm() {
 
   return (
     <Card className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-1 shadow-xl shadow-primary/5 sm:p-2">
-      <CardHeader className="space-y-3 pb-4">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-xs">
-            S
-          </span>
-          <div>
-            <p className="text-sm font-bold tracking-tight text-foreground">
-              SEIMS
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Software Engineering Internship System
-            </p>
-          </div>
-        </div>
-
-        <div className="pt-1">
-          <CardTitle className="text-2xl font-bold tracking-tight">
-            Welcome back
-          </CardTitle>
-          <CardDescription className="mt-1 text-sm">
-            Sign in to your SEIMS account to continue managing your internship
-            activities.
-          </CardDescription>
-        </div>
+      <CardHeader className="space-y-1.5 pb-4">
+        <CardTitle className="text-2xl font-bold tracking-tight">
+          Welcome back
+        </CardTitle>
+        <CardDescription className="text-sm">
+          Sign in to your SEIMS account
+        </CardDescription>
       </CardHeader>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -109,8 +92,8 @@ export function LoginForm() {
 
           <Input
             type="email"
-            label="Email Address"
-            placeholder="name@dbu.edu.et or name@company.com"
+            label="Email"
+            placeholder="user@example.com"
             autoComplete="email"
             className="h-11 rounded-[10px] border-border/80"
             error={errors.email?.message}
@@ -138,7 +121,7 @@ export function LoginForm() {
           </div>
         </CardContent>
 
-        <CardFooter className="flex flex-col gap-4 pt-2">
+        <CardFooter className="flex flex-col gap-3 pt-2">
           <Button
             type="submit"
             variant="primary"
@@ -148,24 +131,9 @@ export function LoginForm() {
             Sign In
           </Button>
 
-          <div className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/50 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-            >
-              <path
-                fillRule="evenodd"
-                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <p>
-              Your account is provided by your department or company
-              administrator. Contact them if you need access.
-            </p>
-          </div>
+          <p className="text-center text-xs text-muted-foreground">
+            Need access? Contact your administrator.
+          </p>
         </CardFooter>
       </form>
     </Card>
