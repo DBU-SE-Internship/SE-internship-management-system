@@ -54,9 +54,8 @@ export interface CompanyFilterOptions {
 
 export interface CompanySearchFilters extends PaginationParams {
   industrySector?: string;
-  academicYear?: string;
   minSlots?: number;
-  sortBy?: 'companyName' | 'remainingSlots' | 'academicYear' | 'createdAt';
+  sortBy?: 'companyName' | 'remainingSlots' | 'createdAt';
 }
 
 export interface StudentEligibility {
@@ -91,10 +90,7 @@ export interface StudentEligibility {
 export interface SubmitApplicationPayload {
   capacityId: string;
   priority: number;
-  preferredPosition?: string;
-  preferredLocation: string;
-  skills: string[];
-  coverNote?: string;
+  preferredPosition: string;
 }
 
 export interface StudentApplicationItem {
@@ -109,15 +105,7 @@ export interface StudentApplicationItem {
   academicYear: string;
   priority: number;
   preferredPosition: string | null;
-  preferredLocation: string;
-  skills: string[];
   cgpaSnapshot: number | null;
-  resumeUrl: string | null;
-  resumeFileName: string | null;
-  previousExperience: string | null;
-  certificateUrl: string | null;
-  certificateFileName: string | null;
-  coverNote: string | null;
   status: ApplicationStatus;
   reviewNote: string | null;
   reviewedAt: string | null;
@@ -496,33 +484,6 @@ export interface StudentDefenseScheduleItem {
   };
   createdAt: string;
   updatedAt: string;
-}
-
-export interface StudentAcademicMilestoneItem {
-  key:
-    | 'INTERNSHIP_START'
-    | 'INTERIM_REPORT_DEADLINE'
-    | 'FINAL_REPORT_DEADLINE'
-    | 'INTERNSHIP_END'
-    | 'DEFENSE_SESSION';
-  title: string;
-  description: string;
-  date: string;
-  status: 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE' | 'RESCHEDULED';
-}
-
-export interface StudentAcademicMilestones {
-  hasPlacement: boolean;
-  placementId: string | null;
-  companyName: string | null;
-  academicYear: string | null;
-  internshipStartDate: string | null;
-  internshipEndDate: string | null;
-  interimReportDeadline: string | null;
-  finalReportDeadline: string | null;
-  interimReportStatus: ReportStatus | null;
-  finalReportStatus: ReportStatus | null;
-  milestones: StudentAcademicMilestoneItem[];
 }
 
 export type PlacementRunStatusType =

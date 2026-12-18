@@ -12,7 +12,6 @@ import type {
   ReportStatus,
   ReportType,
   ResubmitReportPayload,
-  StudentAcademicMilestones,
   StudentAppealItem,
   StudentApplicationItem,
   StudentAssignedMentorDetails,
@@ -59,7 +58,6 @@ function buildQueryString(filters: CompanySearchFilters): string {
   if (filters.limit) params.set('limit', String(filters.limit));
   if (filters.search?.trim()) params.set('search', filters.search.trim());
   if (filters.industrySector) params.set('industrySector', filters.industrySector);
-  if (filters.academicYear) params.set('academicYear', filters.academicYear);
   if (filters.minSlots !== undefined && filters.minSlots > 0) {
     params.set('minSlots', String(filters.minSlots));
   }
@@ -319,13 +317,6 @@ export async function fetchStudentDefenseSchedules(): Promise<
 > {
   const response = await apiClient<StudentDefenseScheduleItem[]>(
     '/student/schedule'
-  );
-  return response.data;
-}
-
-export async function fetchStudentAcademicMilestones(): Promise<StudentAcademicMilestones> {
-  const response = await apiClient<StudentAcademicMilestones>(
-    '/student/schedule/milestones'
   );
   return response.data;
 }

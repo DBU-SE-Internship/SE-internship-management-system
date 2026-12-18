@@ -38,7 +38,6 @@ export interface StudentProfileRecord {
   academicYear: string;
   cgpa: number | null;
   skills: string[];
-  resumeUrl: string | null;
   isEligible: boolean;
   createdAt: string;
   updatedAt: string;
@@ -75,39 +74,13 @@ export interface CompanyCapacityRecord {
   updatedAt: string;
 }
 
-export interface UploadedResumeRecord {
-  id: string;
-  studentId: string;
-  fileUrl: string;
-  originalName: string;
-  mimeType: string;
-  sizeBytes: number;
-  content: Buffer;
-  uploadedAt: string;
-}
-
-export interface UploadedResumeDTO {
-  fileUrl: string;
-  originalName: string;
-  mimeType: string;
-  sizeBytes: number;
-}
-
 export interface PlacementApplicationRecord {
   id: string;
   studentId: string;
   capacityId: string;
   priority: number;
   preferredPosition: string | null;
-  preferredLocation: string;
-  skills: string[];
   cgpaSnapshot: number | null;
-  resumeUrl: string | null;
-  resumeFileName: string | null;
-  previousExperience: string | null;
-  certificateUrl: string | null;
-  certificateFileName: string | null;
-  coverNote: string | null;
   status: ApplicationStatus;
   reviewedById: string | null;
   reviewedAt: string | null;
@@ -268,15 +241,7 @@ export interface StudentApplicationDTO {
   academicYear: string;
   priority: number;
   preferredPosition: string | null;
-  preferredLocation: string;
-  skills: string[];
   cgpaSnapshot: number | null;
-  resumeUrl: string | null;
-  resumeFileName: string | null;
-  previousExperience: string | null;
-  certificateUrl: string | null;
-  certificateFileName: string | null;
-  coverNote: string | null;
   status: ApplicationStatus;
   reviewNote: string | null;
   reviewedAt: string | null;
@@ -480,33 +445,6 @@ export interface StudentDefenseScheduleDTO {
   };
   createdAt: string;
   updatedAt: string;
-}
-
-export interface StudentAcademicMilestoneItemDTO {
-  key:
-    | 'INTERNSHIP_START'
-    | 'INTERIM_REPORT_DEADLINE'
-    | 'FINAL_REPORT_DEADLINE'
-    | 'INTERNSHIP_END'
-    | 'DEFENSE_SESSION';
-  title: string;
-  description: string;
-  date: string;
-  status: 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE' | 'RESCHEDULED';
-}
-
-export interface StudentAcademicMilestonesDTO {
-  hasPlacement: boolean;
-  placementId: string | null;
-  companyName: string | null;
-  academicYear: string | null;
-  internshipStartDate: string | null;
-  internshipEndDate: string | null;
-  interimReportDeadline: string | null;
-  finalReportDeadline: string | null;
-  interimReportStatus: ReportStatus | null;
-  finalReportStatus: ReportStatus | null;
-  milestones: StudentAcademicMilestoneItemDTO[];
 }
 
 export type PlacementRunStatusType =

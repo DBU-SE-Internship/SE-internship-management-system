@@ -6,10 +6,7 @@ import app from '../../../app';
 import { prisma } from '../../../config/prisma';
 import { auth } from '../../../lib/auth';
 import { PORTAL_TYPES, ROLES, USER_STATUSES } from '../../../shared/constants/roles';
-import type {
-  StudentAcademicMilestonesDTO,
-  StudentDefenseScheduleDTO,
-} from '../types';
+import type { StudentDefenseScheduleDTO } from '../types';
 
 let server: Server;
 let baseUrl = '';
@@ -191,26 +188,14 @@ describe('Student Academic Milestones & Defense Schedule (#254-#260)', () => {
     await prisma.$disconnect();
   });
 
-  it('enforces auth & STUDENT RBAC and returns empty states before placement/schedule (#255-#260)', async () => {
+  it('enforces auth & STUDENT RBAC and returns empty state before schedule assignment (#255-#260)', async () => {
     const unauthSchedule = await fetch(`${baseUrl}/api/student/schedule`);
     assert.equal(unauthSchedule.status, 401);
 
-    const mentorMilestones = await fetch(
-      `${baseUrl}/api/student/schedule/milestones`,
-      { headers: { Cookie: COOKIES.mentor } }
-    );
-    assert.equal(mentorMilestones.status, 403);
-
-    const milestonesRes = await fetch(
-      `${baseUrl}/api/student/schedule/milestones`,
-      { headers: { Cookie: COOKIES.studentA } }
-    );
-    assert.equal(milestonesRes.status, 200);
-    const milestonesBody = (await milestonesRes.json()) as {
-      data: StudentAcademicMilestonesDTO;
-    };
-    assert.equal(milestonesBody.data.hasPlacement, false);
-    assert.deepEqual(milestonesBody.data.milestones, []);
+    const mentorSchedule = await fetch(`${baseUrl}/api/student/schedule`, {
+      headers: { Cookie: COOKIES.mentor },
+    });
+    assert.equal(mentorSchedule.status, 403);
 
     const scheduleRes = await fetch(`${baseUrl}/api/student/schedule`, {
       headers: { Cookie: COOKIES.studentA },
@@ -233,7 +218,7 @@ describe('Student Academic Milestones & Defense Schedule (#254-#260)', () => {
     assert.equal(createAttempt.status, 404);
   });
 
-  it('retrieves academic milestones, defense schedule, rescheduling updates, and enforces isolation (#255-#260)', async () => {
+  it('retrieves defense schedule, panel members, rescheduling updates, and enforces isolation (#255-#260)', async () => {
     const placement = await prisma.placement.create({
       data: {
         studentId: IDS.studentA,
@@ -301,32 +286,7 @@ describe('Student Academic Milestones & Defense Schedule (#254-#260)', () => {
       },
     });
 
-    // 1. Academic milestones reflect start/end dates, interim/final deadlines & report completion
-    const milestonesRes = await fetch(
-      `${baseUrl}/api/student/schedule/milestones`,
-      { headers: { Cookie: COOKIES.studentA } }
-    );
-    assert.equal(milestonesRes.status, 200);
-    const milestonesBody = (await milestonesRes.json()) as {
-      data: StudentAcademicMilestonesDTO;
-    };
-    assert.equal(milestonesBody.data.hasPlacement, true);
-    assert.equal(milestonesBody.data.companyName, TEST_COMPANY_NAME);
-    assert.equal(
-      milestonesBody.data.internshipStartDate,
-      '2026-10-01T00:00:00.000Z'
-    );
-    assert.equal(
-      milestonesBody.data.internshipEndDate,
-      '2027-01-31T00:00:00.000Z'
-    );
-    assert.ok(milestonesBody.data.interimReportDeadline);
-    assert.ok(milestonesBody.data.finalReportDeadline);
-    assert.equal(milestonesBody.data.interimReportStatus, null);
-    assert.equal(milestonesBody.data.finalReportStatus, 'APPROVED');
-    assert.equal(milestonesBody.data.milestones.length, 5);
-
-    // 2. Defense schedule retrieval returns room, physical location, time, status, and panel
+    // 1. Defense schedule retrieval returns room, physical location, time, status, and panel
     const listRes = await fetch(`${baseUrl}/api/student/schedule`, {
       headers: { Cookie: COOKIES.studentA },
     });

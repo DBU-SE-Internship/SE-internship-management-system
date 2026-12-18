@@ -707,63 +707,7 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     });
     assert.equal(expiredSubmit.status, 400);
 
-    // 2. Upload optional PDF resume & certificate (and verify invalid file / cross-student isolation)
-    const badTypeRes = await fetch(`${baseUrl}/api/student/resumes`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'X-File-Name': 'malware.exe',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.from('MZ-fake-exe'),
-    });
-    assert.equal(badTypeRes.status, 400);
-
-    const oversizedRes = await fetch(`${baseUrl}/api/student/resumes`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-File-Name': 'large.pdf',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.alloc(5 * 1024 * 1024 + 10, 0x25),
-    });
-    assert.equal(oversizedRes.status, 413);
-
-    const uploadRes = await fetch(`${baseUrl}/api/student/resumes`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-File-Name': 'shambel_cv.pdf',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.from('%PDF-1.4 sample resume'),
-    });
-    assert.equal(uploadRes.status, 201);
-    const uploadBody = (await uploadRes.json()) as {
-      data: { fileUrl: string; originalName: string };
-    };
-
-    const otherDownloadRes = await fetch(`${baseUrl}${uploadBody.data.fileUrl}`, {
-      headers: { Cookie: COOKIES.studentB },
-    });
-    assert.equal(otherDownloadRes.status, 403);
-
-    const certUploadRes = await fetch(`${baseUrl}/api/student/documents`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/pdf',
-        'X-File-Name': 'internship_certificate.pdf',
-        Cookie: COOKIES.studentA,
-      },
-      body: Buffer.from('%PDF-1.4 internship certificate'),
-    });
-    assert.equal(certUploadRes.status, 201);
-    const certUploadBody = (await certUploadRes.json()) as {
-      data: { fileUrl: string; originalName: string };
-    };
-
-    // 3. Successful application submission persisted in PostgreSQL
+    // 2. Successful application submission persisted in PostgreSQL
     const submitRes = await fetch(`${baseUrl}/api/student/applications`, {
       method: 'POST',
       headers: {
@@ -774,14 +718,6 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
         capacityId: IDS.capEthio,
         priority: 1,
         preferredPosition: 'Full-Stack Software Intern',
-        preferredLocation: 'Addis Ababa',
-        skills: ['TypeScript', 'React', 'PostgreSQL'],
-        resumeUrl: uploadBody.data.fileUrl,
-        resumeFileName: uploadBody.data.originalName,
-        previousExperience: '3-month summer web development internship at DBU IT Center.',
-        certificateUrl: certUploadBody.data.fileUrl,
-        certificateFileName: certUploadBody.data.originalName,
-        coverNote: 'Full-stack TypeScript and React experience.',
       }),
     });
     assert.equal(submitRes.status, 201);
@@ -795,13 +731,8 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
         opportunityTitle: string;
         companyName: string;
         priority: number;
-        preferredLocation: string;
-        skills: string[];
+        preferredPosition: string | null;
         cgpaSnapshot: number | null;
-        resumeUrl: string | null;
-        previousExperience: string | null;
-        certificateUrl: string | null;
-        certificateFileName: string | null;
       };
     };
     assert.equal(submitBody.data.status, 'PENDING');
@@ -810,8 +741,8 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
     assert.equal(submitBody.data.opportunityTitle, 'Cloud & Full-Stack Internship');
     assert.equal(submitBody.data.companyName, TEST_COMPANY_NAMES[0]);
     assert.equal(submitBody.data.priority, 1);
+    assert.equal(submitBody.data.preferredPosition, 'Full-Stack Software Intern');
     assert.equal(submitBody.data.cgpaSnapshot, 3.45);
-    assert.deepEqual(submitBody.data.skills, ['TypeScript', 'React', 'PostgreSQL']);
     const applicationId = submitBody.data.id;
 
     // 4. Verify persistence in DB and reload via GET endpoints
@@ -867,8 +798,7 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       body: JSON.stringify({
         capacityId: IDS.capCbe,
         priority: 1,
-        preferredLocation: 'Addis Ababa',
-        skills: ['TypeScript'],
+        preferredPosition: 'Backend Intern',
       }),
     });
     assert.equal(dupPriorityRes.status, 409);
@@ -957,9 +887,6 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
         capacityId: IDS.capEthio,
         priority: 2,
         preferredPosition: 'Cloud Infrastructure Intern',
-        preferredLocation: 'Debre Birhan',
-        skills: ['TypeScript', 'Docker'],
-        coverNote: 'Resubmitted with updated focus.',
       }),
     });
     assert.equal(resubmitRes.status, 201);
@@ -969,14 +896,12 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
         status: string;
         priority: number;
         preferredPosition: string | null;
-        preferredLocation: string;
       };
     };
     assert.equal(resubmitBody.data.id, applicationId);
     assert.equal(resubmitBody.data.status, 'PENDING');
     assert.equal(resubmitBody.data.priority, 2);
     assert.equal(resubmitBody.data.preferredPosition, 'Cloud Infrastructure Intern');
-    assert.equal(resubmitBody.data.preferredLocation, 'Debre Birhan');
 
     // 12. Withdrawal is rejected when status is non-PENDING (e.g. APPROVED)
     await prisma.internshipApplication.update({
@@ -1017,8 +942,8 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
       assert.equal(loadedApp.capacityId, IDS.capEthio);
       assert.equal(loadedApp.preferenceRank, 2);
       assert.equal(loadedApp.status, 'PENDING');
-      assert.equal(loadedApp.preferredLocation, 'Debre Birhan');
-      assert.deepEqual(loadedApp.skills, ['TypeScript', 'Docker']);
+      assert.equal(loadedApp.preferredPosition, 'Cloud Infrastructure Intern');
+      assert.equal(loadedApp.student.cgpa, 3.45);
     } finally {
       if (previousPersistenceFlag === undefined) {
         delete process.env.PLACEMENT_APPLICATIONS_PERSISTED;
@@ -1130,7 +1055,7 @@ describe('Student Company Browsing, Applications & Authorization (#26-#33)', () 
           studentId: IDS.studentA,
           capacityId: IDS.capFull,
           priority: 5,
-          preferredLocation: 'Addis Ababa',
+          preferredPosition: 'Backend Intern',
         },
         select: { id: true },
       }));

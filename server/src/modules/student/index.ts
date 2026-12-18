@@ -4,11 +4,8 @@ export {
   getAvailableCompanyCapacityById,
   getAvailableCompanyFilters,
   getStudentApplicationById,
-  getStudentResumeById,
   listAvailableCompanyCapacities,
   listStudentApplications,
-  saveStudentDocument,
-  saveStudentResume,
   submitStudentApplication,
   withdrawStudentApplication,
 } from './services/company-application.service';
@@ -21,7 +18,6 @@ export {
   getStudentPlacementRunStatus,
 } from './services/placement.service';
 export {
-  getStudentAcademicMilestones,
   getStudentDashboardSummary,
   getStudentDefenseScheduleById,
   getStudentDefenseSchedules,
@@ -91,8 +87,6 @@ export type {
   ReportStatus,
   ReportType,
   ReportVersionDTO,
-  StudentAcademicMilestoneItemDTO,
-  StudentAcademicMilestonesDTO,
   StudentAppealDTO,
   StudentApplicationDTO,
   StudentAssignedMentorDetailsDTO,
@@ -119,5 +113,4 @@ export type {
   StudentTaskType,
   UploadedAppealEvidenceDTO,
   UploadedReportFileDTO,
-  UploadedResumeDTO,
 } from './types';

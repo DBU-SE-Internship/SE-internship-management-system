@@ -262,7 +262,7 @@ describe('Student System Notifications (#278-#287)', () => {
         studentId: IDS.studentA,
         capacityId: IDS.capacity,
         priority: 1,
-        preferredLocation: 'Addis Ababa',
+        preferredPosition: 'Backend Engineering Track',
         status: 'APPROVED',
         reviewedById: IDS.deptHead,
         reviewedAt: new Date('2026-06-25T10:00:00.000Z'),
