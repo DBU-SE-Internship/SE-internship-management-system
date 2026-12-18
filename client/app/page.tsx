@@ -96,46 +96,121 @@ const STAKEHOLDERS: readonly StakeholderInfo[] = [
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {/* Top Institutional Navigation */}
-      <header className="sticky top-0 z-20 border-b-2 border-b-secondary bg-primary text-primary-foreground">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <Link href="/" className="group flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-xs transition-transform group-hover:scale-105">
-              <Image
-                src="/images/dbu-logo.png"
-                alt="Debre Birhan University logo"
-                width={36}
-                height={36}
-                className="h-full w-full object-contain"
-                priority
-              />
+      {/* Tier 1: Top Institutional Utility Strip */}
+      <div className="bg-primary text-primary-foreground">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-6 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-3.5 w-3.5 text-secondary"
+              >
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+              </svg>
+              <span>Debre Berhan, Amhara, Ethiopia</span>
             </span>
+            <span className="hidden items-center gap-1.5 sm:inline-flex">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-3.5 w-3.5 text-secondary"
+              >
+                <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z" />
+              </svg>
+              <span>seims@dbu.edu.et</span>
+            </span>
+            <span className="hidden items-center gap-1.5 md:inline-flex">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-3.5 w-3.5 text-secondary"
+              >
+                <path d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z" />
+              </svg>
+              <span>College of Computing · Software Engineering</span>
+            </span>
+          </div>
+
+          <span className="hidden font-medium text-primary-foreground/90 lg:inline">
+            Official Internship Portal
+          </span>
+        </div>
+      </div>
+
+      {/* Tier 2: White Institutional Brand Banner */}
+      <div className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-4">
+          <Link href="/" className="group flex items-center gap-3.5">
+            <Image
+              src="/images/dbu-logo.png"
+              alt="Debre Birhan University logo"
+              width={64}
+              height={64}
+              className="h-14 w-auto shrink-0 object-contain transition-transform group-hover:scale-105 sm:h-16"
+              priority
+            />
             <div className="flex flex-col">
-              <span className="text-sm font-semibold leading-tight">
+              <span className="text-lg font-bold tracking-tight text-primary sm:text-xl">
                 Debre Birhan University
               </span>
-              <span className="text-xs text-primary-foreground/85">
-                Department of Software Engineering
+              <span className="text-xs font-medium text-muted-foreground sm:text-sm">
+                Software Engineering Internship Management System
               </span>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-6 text-sm font-medium md:flex">
+          {/* DBU-inspired Angled Motto Ribbon */}
+          <div className="hidden flex-col items-end gap-1.5 md:flex" aria-hidden="true">
+            <div className="relative flex items-center">
+              <div className="-skew-x-12 bg-primary px-7 py-2.5 shadow-xs">
+                <p className="skew-x-12 text-sm font-bold tracking-wide text-primary-foreground lg:text-base">
+                  Practical Education for a Better Success!
+                </p>
+              </div>
+              <div className="-ml-2 h-11 w-4 -skew-x-12 bg-secondary shadow-xs" />
+            </div>
+            <div className="flex items-center gap-1.5 pr-3">
+              <span className="h-2.5 w-2.5 -skew-x-12 bg-secondary" />
+              <span className="h-2.5 w-2.5 -skew-x-12 bg-secondary" />
+              <span className="-skew-x-12 bg-primary px-4 py-0.5 text-[11px] font-medium text-primary-foreground">
+                <span className="inline-block skew-x-12">
+                  Bridging Academic Excellence &amp; Industry Practice
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tier 3: Sticky Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-13 max-w-6xl items-center justify-between px-6">
+          <nav className="flex items-center gap-6 text-sm font-medium">
+            <Link
+              href="/"
+              className="text-foreground transition-colors hover:text-primary"
+            >
+              Home
+            </Link>
             <a
               href="#about"
-              className="text-primary-foreground/90 transition-colors hover:text-primary-foreground"
+              className="text-muted-foreground transition-colors hover:text-primary"
             >
               About
             </a>
             <a
               href="#how-it-works"
-              className="text-primary-foreground/90 transition-colors hover:text-primary-foreground"
+              className="text-muted-foreground transition-colors hover:text-primary"
             >
               How It Works
             </a>
             <a
               href="#stakeholders"
-              className="text-primary-foreground/90 transition-colors hover:text-primary-foreground"
+              className="hidden text-muted-foreground transition-colors hover:text-primary sm:inline"
             >
               Stakeholders
             </a>
@@ -143,7 +218,7 @@ export default function Home() {
 
           <Link
             href="/login"
-            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+            className={buttonVariants({ variant: 'primary', size: 'sm' })}
           >
             Sign In
           </Link>

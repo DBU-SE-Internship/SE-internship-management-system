@@ -86,15 +86,15 @@ export function LoginForm() {
         </svg>
 
         {/* Top Institutional Header */}
-        <div className="relative z-20 flex items-center justify-between gap-4">
+        <div className="relative z-20 flex items-center justify-between gap-8 lg:-mr-8 xl:-mr-10">
           <Link href="/" className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary p-0.5 shadow-xs">
+            <span className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white px-1 py-0 leading-none shadow-xs">
               <Image
                 src="/images/dbu-logo.png"
                 alt="Debre Birhan University logo"
-                width={36}
-                height={36}
-                className="h-full w-full object-contain"
+                width={48}
+                height={48}
+                className="h-12 w-auto object-contain"
                 priority
               />
             </span>
@@ -110,9 +110,22 @@ export function LoginForm() {
 
           <Link
             href="/"
-            className="rounded-md px-2.5 py-1 text-xs font-medium text-primary-foreground/90 transition-colors hover:bg-white/10"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-white/20"
           >
-            ← Home
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.85}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-3.5 w-3.5"
+            >
+              <path d="M3 10.5L12 3l9 7.5" />
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+            </svg>
+            <span>Home</span>
           </Link>
         </div>
 
