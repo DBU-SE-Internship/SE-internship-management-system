@@ -96,7 +96,7 @@ async function main() {
   // 5. Students
   const studentSpecs = [
     { email: 'abebe@dbu.edu.et', name: 'Abebe Bikila', identifier: 'UGR/1401/14' },
-    { email: 'sara@dbu.edu.et', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+    { email: 'hanna@dbu.edu.et', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
     { email: 'yonas@dbu.edu.et', name: 'Yonas Alemu', identifier: 'UGR/1455/14' },
   ];
 
