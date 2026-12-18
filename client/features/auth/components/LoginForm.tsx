@@ -66,7 +66,7 @@ export function LoginForm() {
   return (
     <div className="relative flex min-h-screen w-full flex-col overflow-hidden bg-background lg:flex-row">
       {/* Left Brand & Illustration Panel */}
-      <section className="relative z-10 flex flex-col justify-between bg-primary px-7 py-8 text-primary-foreground lg:w-1/2 lg:px-16 lg:py-12 lg:pr-24">
+      <section className="relative z-10 flex flex-col justify-between bg-primary px-8 py-8 text-primary-foreground lg:w-[45%] lg:py-10 lg:pl-20 lg:pr-12 xl:pl-24 xl:pr-14">
         {/* S-Curve Wave Divider */}
         <svg
           className="pointer-events-none absolute top-0 -right-[108px] z-10 hidden h-full w-[110px] lg:block"
@@ -88,7 +88,7 @@ export function LoginForm() {
         {/* Top Institutional Header */}
         <div className="relative z-20 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-xs">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-secondary p-0.5 shadow-xs">
               <Image
                 src="/images/dbu-logo.png"
                 alt="Debre Birhan University logo"
@@ -117,8 +117,8 @@ export function LoginForm() {
         </div>
 
         {/* Illustration & Welcome Copy */}
-        <div className="relative z-20 mx-auto my-8 max-w-[420px] text-center lg:mx-0 lg:my-auto lg:text-left">
-          <div className="mx-auto mb-7 max-w-[260px] lg:mx-0 lg:max-w-[350px]">
+        <div className="relative z-20 mx-auto my-8 max-w-[520px] text-center lg:mx-0 lg:my-auto lg:text-left">
+          <div className="mx-auto mb-8 max-w-[320px] lg:mx-0 lg:max-w-[440px]">
             <svg
               viewBox="0 0 360 250"
               fill="none"
@@ -159,19 +159,21 @@ export function LoginForm() {
             </svg>
           </div>
 
-          <h1 className="text-3xl font-bold tracking-tight">Hi! Welcome Back</h1>
-          <p className="mt-2 text-sm text-primary-foreground/85">
+          <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.65rem]">
+            Hi! Welcome Back
+          </h1>
+          <p className="mt-3 text-base text-primary-foreground/90 lg:text-lg">
             Manage your internship activities anywhere
           </p>
         </div>
 
         <p className="relative z-20 text-center text-xs text-primary-foreground/75 lg:pr-10">
-          &copy; {new Date().getFullYear()} Debre Birhan University · SEIMS
+          &copy; 2026 Debre Birhan University · SEIMS
         </p>
       </section>
 
       {/* Right Login Card Panel */}
-      <section className="relative flex flex-1 items-center justify-center overflow-hidden bg-background px-5 py-10 lg:pl-24 lg:pr-8">
+      <section className="relative flex flex-1 items-center justify-center overflow-hidden bg-background px-5 py-10 lg:w-[55%] lg:pl-28 lg:pr-12">
         {/* Soft bokeh accents */}
         <div
           aria-hidden="true"
@@ -190,12 +192,12 @@ export function LoginForm() {
           className="pointer-events-none absolute top-48 left-36 h-10 w-10 rounded-full bg-primary/10 blur-[2px]"
         />
 
-        <div className="relative z-10 w-full max-w-[390px] rounded-md border border-border bg-card px-9 py-10 shadow-[0_10px_30px_rgba(15,23,42,0.06)]">
-          <h2 className="mb-8 text-center text-2xl font-bold tracking-[3px] text-primary">
+        <div className="relative z-10 w-full max-w-[460px] rounded-xl border border-border bg-card px-8 py-11 shadow-[0_12px_36px_rgba(15,23,42,0.08)] sm:px-12 sm:py-14">
+          <h2 className="mb-9 text-center text-3xl font-bold tracking-[3px] text-primary">
             SIGN IN
           </h2>
 
-          <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
             {serverError && (
               <Alert variant="error" title="Sign in failed">
                 {serverError}
@@ -212,7 +214,7 @@ export function LoginForm() {
                   strokeWidth={1.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-muted-foreground"
                 >
                   <circle cx="12" cy="12" r="10" />
                   <circle cx="12" cy="9.5" r="3" />
@@ -224,7 +226,7 @@ export function LoginForm() {
                   placeholder="user@example.com"
                   autoComplete="email"
                   aria-invalid={Boolean(errors.email)}
-                  className={`w-full rounded-[5px] border bg-background py-3 pr-3.5 pl-11 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring ${
+                  className={`h-[52px] w-full rounded-lg border bg-background pr-4 pl-12 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring ${
                     errors.email
                       ? 'border-destructive focus:ring-destructive'
                       : 'border-border'
@@ -233,7 +235,7 @@ export function LoginForm() {
                 />
               </div>
               {errors.email?.message && (
-                <p className="mt-1 text-xs text-destructive">
+                <p className="mt-1.5 text-xs text-destructive">
                   {errors.email.message}
                 </p>
               )}
@@ -249,7 +251,7 @@ export function LoginForm() {
                   strokeWidth={1.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-muted-foreground"
                 >
                   <circle cx="8" cy="12" r="3.5" />
                   <path d="M11.5 12H21" />
@@ -262,7 +264,7 @@ export function LoginForm() {
                   placeholder="Password"
                   autoComplete="current-password"
                   aria-invalid={Boolean(errors.password)}
-                  className={`w-full rounded-[5px] border bg-background py-3 pr-10 pl-11 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring ${
+                  className={`h-[52px] w-full rounded-lg border bg-background pr-12 pl-12 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring ${
                     errors.password
                       ? 'border-destructive focus:ring-destructive'
                       : 'border-border'
@@ -274,7 +276,7 @@ export function LoginForm() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-1.5 my-auto flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none"
+                  className="absolute inset-y-0 right-2 my-auto flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none"
                 >
                   {showPassword ? (
                     <svg
@@ -285,7 +287,7 @@ export function LoginForm() {
                       strokeWidth={1.75}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="h-4 w-4"
+                      className="h-5 w-5"
                     >
                       <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
                       <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
@@ -301,7 +303,7 @@ export function LoginForm() {
                       strokeWidth={1.75}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="h-4 w-4"
+                      className="h-5 w-5"
                     >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
@@ -310,7 +312,7 @@ export function LoginForm() {
                 </button>
               </div>
               {errors.password?.message && (
-                <p className="mt-1 text-xs text-destructive">
+                <p className="mt-1.5 text-xs text-destructive">
                   {errors.password.message}
                 </p>
               )}
@@ -319,16 +321,16 @@ export function LoginForm() {
             <Button
               type="submit"
               variant="primary"
-              className="mt-2 h-11 w-full rounded-[5px] text-sm font-semibold"
+              className="mt-3 h-[52px] w-full rounded-lg text-base font-semibold"
               isLoading={isSubmitting}
             >
               Log in
             </Button>
 
-            <div className="pt-1 text-center">
+            <div className="pt-2 text-center">
               <Link
                 href="/forgot-password"
-                className="text-xs font-medium text-primary hover:underline"
+                className="text-sm font-medium text-primary hover:underline"
               >
                 Forgot Password?
               </Link>
