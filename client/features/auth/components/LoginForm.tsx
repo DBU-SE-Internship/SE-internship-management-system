@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/feedback/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -73,31 +72,31 @@ export function LoginForm() {
   };
 
   return (
-    <Card className="w-full max-w-md rounded-2xl border border-border border-t-4 border-t-primary bg-card shadow-lg">
-      <CardHeader className="space-y-2 pb-4">
-        <div className="flex items-center justify-between">
-          <Badge variant="primary">SEIMS Unified Portal</Badge>
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-light text-primary">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-4 w-4"
-            >
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
+    <Card className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-1 shadow-xl shadow-primary/5 sm:p-2">
+      <CardHeader className="space-y-3 pb-4">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-xs">
+            S
           </span>
+          <div>
+            <p className="text-sm font-bold tracking-tight text-foreground">
+              SEIMS
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Software Engineering Internship System
+            </p>
+          </div>
         </div>
-        <CardTitle className="text-xl">Sign In to SEIMS</CardTitle>
-        <CardDescription>
-          Enter your institutional or partner credentials to access your
-          dashboard.
-        </CardDescription>
+
+        <div className="pt-1">
+          <CardTitle className="text-2xl font-bold tracking-tight">
+            Welcome back
+          </CardTitle>
+          <CardDescription className="mt-1 text-sm">
+            Sign in to your SEIMS account to continue managing your internship
+            activities.
+          </CardDescription>
+        </div>
       </CardHeader>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -113,6 +112,7 @@ export function LoginForm() {
             label="Email Address"
             placeholder="name@dbu.edu.et or name@company.com"
             autoComplete="email"
+            className="h-11 rounded-[10px] border-border/80"
             error={errors.email?.message}
             required
             {...register('email')}
@@ -122,6 +122,7 @@ export function LoginForm() {
             label="Password"
             placeholder="Enter your password"
             autoComplete="current-password"
+            className="h-11 rounded-[10px] border-border/80"
             error={errors.password?.message}
             required
             {...register('password')}
@@ -137,20 +138,34 @@ export function LoginForm() {
           </div>
         </CardContent>
 
-        <CardFooter className="flex flex-col gap-3 border-t border-border/70 pt-5">
+        <CardFooter className="flex flex-col gap-4 pt-2">
           <Button
             type="submit"
             variant="primary"
-            className="h-10 w-full"
+            className="h-11 w-full rounded-[10px] font-semibold shadow-xs"
             isLoading={isSubmitting}
           >
             Sign In
           </Button>
 
-          <p className="text-center text-xs leading-relaxed text-muted-foreground">
-            Accounts are provisioned by the Department Head or Company
-            Representative.
-          </p>
+          <div className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/50 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+            >
+              <path
+                fillRule="evenodd"
+                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z"
+                clipRule="evenodd"
+              />
+            </svg>
+            <p>
+              Your account is provided by your department or company
+              administrator. Contact them if you need access.
+            </p>
+          </div>
         </CardFooter>
       </form>
     </Card>

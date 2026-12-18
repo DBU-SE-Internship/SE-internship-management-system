@@ -7,7 +7,7 @@ export default function AuthLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-muted/40 text-foreground">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-primary-light/25 text-foreground">
       <header className="relative z-10 border-b-2 border-b-secondary bg-primary text-primary-foreground shadow-xs">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-3">
