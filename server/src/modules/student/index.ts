@@ -103,6 +103,7 @@ export type {
   StudentFeedbackItemDTO,
   StudentFeedbackSummaryDTO,
   StudentGradesOverviewDTO,
+  StudentLiveGradeProgressDTO,
   StudentNotificationDTO,
   StudentNotificationsFeedDTO,
   StudentPlacementDTO,

@@ -451,6 +451,9 @@ describe('Student Evaluation and Final Grade Viewing (#261-#268)', () => {
     assert.equal(prePublishOverview.isDepartmentalResultPublished, false);
     assert.equal(prePublishOverview.departmentalGrade, null);
     assert.equal(prePublishOverview.hasFinalizedEvaluations, true);
+    assert.ok(prePublishOverview.liveProgress);
+    assert.equal(prePublishOverview.liveProgress.submittedComponentsCount, 1);
+    assert.equal(prePublishOverview.liveProgress.isComplete, false);
 
     const preDashRes = await fetch(`${baseUrl}/api/student/dashboard`, {
       headers: { Cookie: COOKIES.studentA },

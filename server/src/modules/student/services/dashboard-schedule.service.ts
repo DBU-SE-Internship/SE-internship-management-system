@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { evaluateStudentEligibility } from './company-application.service';
 import {
+  getStudentLiveGradeProgress,
   getStudentPublishedDepartmentalGrade,
   listStudentFinalizedDefenseEvaluations,
 } from './grades.service';
@@ -183,6 +184,7 @@ export async function getStudentDashboardSummary(
     appeals,
     finalizedEvaluations,
     publishedDepartmentalGrade,
+    liveGradeProgress,
     unreadNotificationsCount,
     defenseSchedules,
   ] = await Promise.all([
@@ -215,6 +217,7 @@ export async function getStudentDashboardSummary(
     }),
     listStudentFinalizedDefenseEvaluations(user.id),
     getStudentPublishedDepartmentalGrade(user.id),
+    getStudentLiveGradeProgress(user.id),
     getUnreadNotificationCount(user.id),
     getStudentDefenseSchedules(user.id),
   ]);
@@ -274,6 +277,16 @@ export async function getStudentDashboardSummary(
   const gradesSummary = {
     finalizedEvaluationCount: finalizedEvaluations.length,
     isDepartmentalResultPublished: publishedDepartmentalGrade !== null,
+    submittedComponentsCount: publishedDepartmentalGrade
+      ? publishedDepartmentalGrade.components.filter((c) => c.score !== null)
+          .length
+      : (liveGradeProgress?.submittedComponentsCount ?? 0),
+    partialScore: publishedDepartmentalGrade
+      ? publishedDepartmentalGrade.totalScore
+      : (liveGradeProgress?.partialScore ?? null),
+    partialMaxScore: publishedDepartmentalGrade
+      ? publishedDepartmentalGrade.totalMaxScore
+      : (liveGradeProgress?.partialMaxScore ?? null),
     totalScore: publishedDepartmentalGrade?.totalScore ?? null,
     totalMaxScore: publishedDepartmentalGrade?.totalMaxScore ?? null,
     letterGrade: publishedDepartmentalGrade?.letterGrade ?? null,

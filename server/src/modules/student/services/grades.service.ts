@@ -6,6 +6,7 @@ import type {
   StudentDefenseEvaluationDTO,
   StudentDepartmentalGradeDTO,
   StudentGradesOverviewDTO,
+  StudentLiveGradeProgressDTO,
 } from '../types';
 
 const defenseEvaluationInclude = {
@@ -189,7 +190,144 @@ function mapDepartmentalGradeToDTO(
     remarks: grade.remarks,
     isPublished: grade.isPublished,
     publishedAt: grade.publishedAt ? grade.publishedAt.toISOString() : null,
-    publisherName: grade.publishedBy?.name ?? null,
+    publisherName: grade.publishedBy?.name ?? 'Automatic Consolidation',
+    components,
+  };
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+async function resolveStudentWeights(academicYear?: string | null): Promise<{
+  supervisorWeight: number;
+  mentorWeight: number;
+  defenseWeight: number;
+}> {
+  if (academicYear) {
+    const yearConfig = await prisma.gradingWeightConfig.findFirst({
+      where: { academicYear, isActive: true },
+      select: { supervisorWeight: true, mentorWeight: true, defenseWeight: true },
+    });
+    if (yearConfig) {
+      return yearConfig;
+    }
+  }
+
+  const globalConfig = await prisma.gradingWeightConfig.findFirst({
+    where: { academicYear: null, isActive: true },
+    orderBy: { updatedAt: 'desc' },
+    select: { supervisorWeight: true, mentorWeight: true, defenseWeight: true },
+  });
+  if (globalConfig) {
+    return globalConfig;
+  }
+
+  return { supervisorWeight: 50, mentorWeight: 25, defenseWeight: 25 };
+}
+
+export async function getStudentLiveGradeProgress(
+  studentId: string,
+  preloadedDefenseEvaluations?: StudentDefenseEvaluationDTO[]
+): Promise<StudentLiveGradeProgressDTO | null> {
+  const placement = await prisma.placement.findFirst({
+    where: { studentId },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      academicYear: true,
+      company: { select: { name: true } },
+      supervisorEvaluations: {
+        where: { status: 'SUBMITTED' },
+        orderBy: { submittedAt: 'desc' },
+        take: 1,
+        select: { totalAwardedScore: true, totalMaxScore: true },
+      },
+      mentorEvaluation: {
+        select: { status: true, awardedScore: true, maxScore: true },
+      },
+    },
+  });
+
+  const [weights, defenseEvaluations] = await Promise.all([
+    resolveStudentWeights(placement?.academicYear),
+    preloadedDefenseEvaluations
+      ? Promise.resolve(preloadedDefenseEvaluations)
+      : listStudentFinalizedDefenseEvaluations(studentId),
+  ]);
+
+  const supEval = placement?.supervisorEvaluations[0] ?? null;
+  const supervisorScore =
+    supEval && supEval.totalMaxScore > 0
+      ? round2(
+          (supEval.totalAwardedScore / supEval.totalMaxScore) *
+            weights.supervisorWeight
+        )
+      : null;
+
+  const mentorEval =
+    placement?.mentorEvaluation?.status === 'SUBMITTED'
+      ? placement.mentorEvaluation
+      : null;
+  const mentorScore =
+    mentorEval && mentorEval.maxScore > 0
+      ? round2((mentorEval.awardedScore / mentorEval.maxScore) * weights.mentorWeight)
+      : null;
+
+  const validDefenseRatios = defenseEvaluations
+    .map((ev) => (ev.totalMaxScore > 0 ? ev.totalScore / ev.totalMaxScore : null))
+    .filter((ratio): ratio is number => ratio !== null);
+  const defenseScore =
+    validDefenseRatios.length > 0
+      ? round2(
+          (validDefenseRatios.reduce((sum, r) => sum + r, 0) /
+            validDefenseRatios.length) *
+            weights.defenseWeight
+        )
+      : null;
+
+  const components: DepartmentalMarkComponentDTO[] = [
+    {
+      key: 'SUPERVISOR',
+      label: 'Industry Supervisor Evaluation',
+      score: supervisorScore,
+      maxScore: weights.supervisorWeight,
+    },
+    {
+      key: 'MENTOR',
+      label: 'Academic Mentor Evaluation',
+      score: mentorScore,
+      maxScore: weights.mentorWeight,
+    },
+    {
+      key: 'DEFENSE',
+      label: 'Defense Committee Evaluation',
+      score: defenseScore,
+      maxScore: weights.defenseWeight,
+    },
+  ];
+
+  const submitted = components.filter((c) => c.score !== null);
+  const partialScore = round2(
+    submitted.reduce((sum, c) => sum + (c.score ?? 0), 0)
+  );
+  const partialMaxScore = round2(
+    submitted.reduce((sum, c) => sum + (c.maxScore ?? 0), 0)
+  );
+  const totalMaxScore = round2(
+    weights.supervisorWeight + weights.mentorWeight + weights.defenseWeight
+  );
+
+  return {
+    placementId: placement?.id ?? null,
+    academicYear: placement?.academicYear ?? null,
+    companyName: placement?.company.name ?? null,
+    submittedComponentsCount: submitted.length,
+    totalComponentsCount: 3,
+    partialScore,
+    partialMaxScore,
+    totalMaxScore,
+    isComplete: submitted.length === 3,
     components,
   };
 }
@@ -300,9 +438,15 @@ export async function getStudentGradesOverview(
     getStudentPublishedDepartmentalGrade(studentId),
   ]);
 
+  const liveProgress = await getStudentLiveGradeProgress(
+    studentId,
+    finalizedEvaluations
+  );
+
   return {
     finalizedEvaluations,
     departmentalGrade,
+    liveProgress,
     isDepartmentalResultPublished: departmentalGrade !== null,
     hasFinalizedEvaluations: finalizedEvaluations.length > 0,
   };
