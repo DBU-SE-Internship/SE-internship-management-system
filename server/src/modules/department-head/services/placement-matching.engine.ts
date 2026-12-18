@@ -50,27 +50,12 @@ const EMPTY_COST: LexicographicCost = {
   scorePenalty: 0,
 };
 
-function normalizeText(value: string): string {
-  return value.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-function normalizeSkills(skills: string[]): string[] {
-  return [...new Set(skills.map(normalizeText).filter((skill) => skill.length > 0))];
-}
-
 function validateConfiguration(
   configuration: PlacementMatchingConfiguration
 ): void {
-  const weights = [
-    configuration.weights.gpa,
-    configuration.weights.skills,
-    configuration.weights.location,
-  ];
   if (
     !Number.isFinite(configuration.gpaScaleMaximum) ||
-    configuration.gpaScaleMaximum <= 0 ||
-    weights.some((weight) => !Number.isFinite(weight) || weight < 0) ||
-    Math.abs(weights.reduce((total, weight) => total + weight, 0) - 1) > 1e-9
+    configuration.gpaScaleMaximum <= 0
   ) {
     throw new Error('Placement matching scoring configuration is invalid.');
   }
@@ -78,13 +63,10 @@ function validateConfiguration(
 
 function calculateScore(
   application: PlacementMatchingApplicationInput,
-  opportunity: PlacementMatchingOpportunityInput | undefined,
   configuration: PlacementMatchingConfiguration
 ): PlacementMatchingScore {
   const unavailableCriteria: string[] = [];
   let gpaScore: number | null = null;
-  let skillMatchScore: number | null = null;
-  let locationMatchScore: number | null = null;
 
   const cgpa = application.student.cgpa;
   if (
@@ -100,78 +82,14 @@ function calculateScore(
     );
   }
 
-  if (opportunity) {
-    const requiredSkills = normalizeSkills(opportunity.requiredSkills);
-    if (requiredSkills.length === 0) {
-      unavailableCriteria.push('OPPORTUNITY_REQUIRED_SKILLS_NOT_RECORDED');
-      skillMatchScore = 0;
-    } else {
-      const studentSkills = new Set(normalizeSkills(application.skills));
-      const matchingSkills = requiredSkills.filter((skill) =>
-        studentSkills.has(skill)
-      );
-      skillMatchScore = (matchingSkills.length / requiredSkills.length) * 100;
-      if (studentSkills.size === 0) {
-        unavailableCriteria.push('STUDENT_SKILLS_NOT_RECORDED');
-      }
-    }
-
-    const studentLocation = normalizeText(application.preferredLocation);
-    const opportunityLocation = normalizeText(opportunity.location);
-    if (!studentLocation || !opportunityLocation) {
-      unavailableCriteria.push('LOCATION_NOT_RECORDED');
-      locationMatchScore = 0;
-    } else {
-      locationMatchScore =
-        studentLocation === opportunityLocation ? 100 : 0;
-    }
-  } else {
-    unavailableCriteria.push('OPPORTUNITY_NOT_AVAILABLE');
-    if (application.status === 'NOT_SUBMITTED') {
-      skillMatchScore = 0;
-      locationMatchScore = 0;
-    }
-  }
-
-  if (gpaScore === null) {
-    return {
-      gpaScore,
-      skillMatchScore,
-      locationMatchScore,
-      finalScore: null,
-      unavailableCriteria,
-    };
-  }
-
-  if (application.status === 'NOT_SUBMITTED') {
-    return {
-      gpaScore,
-      skillMatchScore: 0,
-      locationMatchScore: 0,
-      finalScore: 0,
-      unavailableCriteria,
-    };
-  }
-
-  if (skillMatchScore === null || locationMatchScore === null) {
-    return {
-      gpaScore,
-      skillMatchScore,
-      locationMatchScore,
-      finalScore: null,
-      unavailableCriteria,
-    };
-  }
-
-  const finalScore =
-    gpaScore * configuration.weights.gpa +
-    skillMatchScore * configuration.weights.skills +
-    locationMatchScore * configuration.weights.location;
   return {
     gpaScore,
-    skillMatchScore,
-    locationMatchScore,
-    finalScore: Math.round(finalScore * 1_000_000) / 1_000_000,
+    skillMatchScore: null,
+    locationMatchScore: null,
+    finalScore:
+      gpaScore === null
+        ? null
+        : Math.round(gpaScore * 1_000_000) / 1_000_000,
     unavailableCriteria,
   };
 }
@@ -876,7 +794,7 @@ export function generatePlacementMatching(
         input.generatedAt,
         input.existingPlacementStudentIds
       );
-      const score = calculateScore(application, opportunity, configuration);
+      const score = calculateScore(application, configuration);
       const allocationReasons =
         eligibility.status === 'ELIGIBLE' ? [] : [...eligibility.reasons];
       let allocationStatus: PlacementMatchingApplicationResult['allocation']['status'];
@@ -1013,11 +931,9 @@ export function generatePlacementMatching(
     academicYear: input.academicYear,
     generatedAt: input.generatedAt,
     scoring: {
-      formula: 'GPA * 0.50 + SkillMatch * 0.25 + LocationMatch * 0.25',
+      formula: 'GPA * 1.00',
       gpaScaleMaximum: configuration.gpaScaleMaximum,
-      weights: configuration.weights,
-      locationPolicy: configuration.locationPolicy,
-      missingSkillsPolicy: configuration.missingSkillsPolicy,
+      weights: { gpa: 1, skills: 0, location: 0 },
       excludedCriteria: ['STAFF_RELATED'],
     },
     allocationObjective: [

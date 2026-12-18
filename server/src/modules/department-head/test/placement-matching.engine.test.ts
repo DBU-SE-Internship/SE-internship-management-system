@@ -116,10 +116,15 @@ function resultFor(
 }
 
 describe('placement matching engine', () => {
-  it('scores and allocates an eligible application using normalized skills and location', () => {
+  it('scores and allocates an eligible application using GPA only', () => {
     const result = generatePlacementMatching(
       matchingInput(
-        [application('application-1', student('student-1'), 'capacity-1')],
+        [
+          application('application-1', student('student-1'), 'capacity-1', 1, {
+            preferredLocation: 'Different location',
+            skills: [],
+          }),
+        ],
         [opportunity('capacity-1')]
       )
     );
@@ -127,9 +132,12 @@ describe('placement matching engine', () => {
 
     assert.equal(matched.eligibility.status, 'ELIGIBLE');
     assert.equal(matched.score.gpaScore, 100);
-    assert.equal(matched.score.skillMatchScore, 100);
-    assert.equal(matched.score.locationMatchScore, 100);
+    assert.equal(matched.score.skillMatchScore, null);
+    assert.equal(matched.score.locationMatchScore, null);
     assert.equal(matched.score.finalScore, 100);
+    assert.deepEqual(matched.score.unavailableCriteria, []);
+    assert.equal(result.scoring.formula, 'GPA * 1.00');
+    assert.deepEqual(result.scoring.weights, { gpa: 1, skills: 0, location: 0 });
     assert.equal(matched.allocation.status, 'ALLOCATED');
   });
 
@@ -241,12 +249,22 @@ describe('placement matching engine', () => {
           application(
             'application-low-score',
             student('student-low-score', 'FEMALE', 2),
-            'capacity-one'
+            'capacity-one',
+            1,
+            {
+              skills: ['TypeScript'],
+              preferredLocation: 'Addis Ababa',
+            }
           ),
           application(
             'application-high-score',
             student('student-high-score', 'FEMALE', 4),
-            'capacity-one'
+            'capacity-one',
+            1,
+            {
+              skills: [],
+              preferredLocation: 'Different location',
+            }
           ),
         ],
         [opportunity('capacity-one')]
@@ -263,8 +281,8 @@ describe('placement matching engine', () => {
     );
   });
 
-  it('scores missing skills and location as zero while requiring review for missing GPA and quota evidence', () => {
-    const missingSkills = generatePlacementMatching(
+  it('ignores skills and location while requiring review for missing GPA and quota evidence', () => {
+    const differentSkillsAndLocation = generatePlacementMatching(
       matchingInput(
         [
           application(
@@ -272,24 +290,10 @@ describe('placement matching engine', () => {
             student('student-skills'),
             'capacity-skills',
             1,
-            { skills: [] }
+            { skills: [], preferredLocation: '' }
           ),
         ],
         [opportunity('capacity-skills')]
-      )
-    );
-    const missingLocation = generatePlacementMatching(
-      matchingInput(
-        [
-          application(
-            'application-location',
-            student('student-location'),
-            'capacity-location',
-            1,
-            { preferredLocation: '' }
-          ),
-        ],
-        [opportunity('capacity-location')]
       )
     );
     const missingGender = generatePlacementMatching(
@@ -345,17 +349,22 @@ describe('placement matching engine', () => {
       )
     );
 
-    assert.equal(resultFor(missingSkills, 'application-skills').score.skillMatchScore, 0);
-    assert.equal(resultFor(missingSkills, 'application-skills').allocation.status, 'ALLOCATED');
-    assert.equal(resultFor(missingLocation, 'application-location').score.locationMatchScore, 0);
-    assert.equal(resultFor(missingLocation, 'application-location').allocation.status, 'ALLOCATED');
+    const ignoredCriteriaResult = resultFor(
+      differentSkillsAndLocation,
+      'application-skills'
+    );
+    assert.equal(ignoredCriteriaResult.score.skillMatchScore, null);
+    assert.equal(ignoredCriteriaResult.score.locationMatchScore, null);
+    assert.equal(ignoredCriteriaResult.score.finalScore, 100);
+    assert.deepEqual(ignoredCriteriaResult.score.unavailableCriteria, []);
+    assert.equal(ignoredCriteriaResult.allocation.status, 'ALLOCATED');
     assert.equal(resultFor(missingGender, 'application-gender').allocation.status, 'MANUAL_REVIEW');
     assert.equal(resultFor(unknownQuotaUsage, 'application-quota').allocation.status, 'MANUAL_REVIEW');
     assert.equal(resultFor(missingGpa, 'application-gpa').score.finalScore, null);
     assert.equal(resultFor(missingGpa, 'application-gpa').allocation.status, 'MANUAL_REVIEW');
   });
 
-  it('includes a non-applicant once and allocates through any available opportunity at zero score', () => {
+  it('includes a non-applicant once and allocates through any available opportunity', () => {
     const result = generatePlacementMatching(
       matchingInput(
         [
@@ -392,11 +401,60 @@ describe('placement matching engine', () => {
 
     assert.equal(result.applications.length, 1);
     assert.equal(result.applications[0].applicationId, null);
-    assert.equal(result.applications[0].score.finalScore, 0);
+    assert.equal(result.applications[0].score.finalScore, 100);
     assert.equal(result.applications[0].allocation.status, 'ALLOCATED');
     assert.equal(result.summary.applicationCount, 0);
     assert.equal(result.summary.studentsWithoutApplications, 1);
     assert.equal(result.summary.totalStudentsProcessed, 1);
+  });
+
+  it('uses GPA to rank non-applicants for limited opportunity capacity', () => {
+    const result = generatePlacementMatching(
+      matchingInput(
+        [
+          application(
+            'non-applicant-low-gpa',
+            student('non-applicant-low-gpa', 'FEMALE', 2),
+            'capacity-limited',
+            5,
+            {
+              candidateId: 'non-applicant:low-gpa',
+              applicationId: null,
+              preferredLocation: '',
+              skills: [],
+              status: 'NOT_SUBMITTED',
+            }
+          ),
+          application(
+            'non-applicant-high-gpa',
+            student('non-applicant-high-gpa', 'FEMALE', 4),
+            'capacity-limited',
+            5,
+            {
+              candidateId: 'non-applicant:high-gpa',
+              applicationId: null,
+              preferredLocation: '',
+              skills: [],
+              status: 'NOT_SUBMITTED',
+            }
+          ),
+        ],
+        [opportunity('capacity-limited')]
+      )
+    );
+
+    const highGpaStudent = result.applications.find(
+      (item) => item.student.userId === 'non-applicant-high-gpa'
+    );
+    const lowGpaStudent = result.applications.find(
+      (item) => item.student.userId === 'non-applicant-low-gpa'
+    );
+    assert.ok(highGpaStudent);
+    assert.ok(lowGpaStudent);
+    assert.equal(highGpaStudent.score.finalScore, 100);
+    assert.equal(highGpaStudent.allocation.status, 'ALLOCATED');
+    assert.equal(lowGpaStudent.score.finalScore, 50);
+    assert.equal(lowGpaStudent.allocation.status, 'NOT_ALLOCATED');
   });
 
   it('sends a non-applicant with missing GPA to manual review', () => {

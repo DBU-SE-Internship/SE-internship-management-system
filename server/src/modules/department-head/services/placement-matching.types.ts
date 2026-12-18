@@ -75,25 +75,11 @@ export interface PlacementMatchingInput {
 
 export interface PlacementMatchingConfiguration {
   gpaScaleMaximum: number;
-  weights: {
-    gpa: number;
-    skills: number;
-    location: number;
-  };
-  locationPolicy: 'NORMALIZED_EXACT_MATCH';
-  missingSkillsPolicy: 'ZERO_SCORE';
 }
 
 export const DEFAULT_PLACEMENT_MATCHING_CONFIGURATION: PlacementMatchingConfiguration =
   {
     gpaScaleMaximum: 4,
-    weights: {
-      gpa: 0.5,
-      skills: 0.25,
-      location: 0.25,
-    },
-    locationPolicy: 'NORMALIZED_EXACT_MATCH',
-    missingSkillsPolicy: 'ZERO_SCORE',
   };
 
 export type PlacementEligibilityStatus =
@@ -185,11 +171,13 @@ export interface PlacementMatchingRunResult {
   academicYear: string;
   generatedAt: string;
   scoring: {
-    formula: 'GPA * 0.50 + SkillMatch * 0.25 + LocationMatch * 0.25';
+    formula: 'GPA * 1.00';
     gpaScaleMaximum: number;
-    weights: PlacementMatchingConfiguration['weights'];
-    locationPolicy: PlacementMatchingConfiguration['locationPolicy'];
-    missingSkillsPolicy: PlacementMatchingConfiguration['missingSkillsPolicy'];
+    weights: {
+      gpa: 1;
+      skills: 0;
+      location: 0;
+    };
     excludedCriteria: ['STAFF_RELATED'];
   };
   allocationObjective: [

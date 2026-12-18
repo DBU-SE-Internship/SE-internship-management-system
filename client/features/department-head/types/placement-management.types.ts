@@ -138,8 +138,6 @@ export interface PlacementMatchingResult {
     formula: string;
     gpaScaleMaximum: number;
     weights: { gpa: number; skills: number; location: number };
-    locationPolicy: string;
-    missingSkillsPolicy: string;
     excludedCriteria: string[];
   };
   summary: {
