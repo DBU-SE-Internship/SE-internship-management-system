@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -98,9 +99,16 @@ export default function Home() {
       {/* Top Institutional Navigation */}
       <header className="sticky top-0 z-20 border-b-2 border-b-secondary bg-primary text-primary-foreground">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-secondary text-sm font-bold text-secondary-foreground">
-              DBU
+          <Link href="/" className="group flex items-center gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-xs transition-transform group-hover:scale-105">
+              <Image
+                src="/images/dbu-logo.png"
+                alt="Debre Birhan University logo"
+                width={36}
+                height={36}
+                className="h-full w-full object-contain"
+                priority
+              />
             </span>
             <div className="flex flex-col">
               <span className="text-sm font-semibold leading-tight">

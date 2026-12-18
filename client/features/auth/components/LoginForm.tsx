@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -73,13 +74,27 @@ export function LoginForm() {
 
   return (
     <Card className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-1 shadow-xl shadow-primary/5 sm:p-2">
-      <CardHeader className="space-y-1.5 pb-4">
-        <CardTitle className="text-2xl font-bold tracking-tight">
-          Welcome back
-        </CardTitle>
-        <CardDescription className="text-sm">
-          Sign in to your SEIMS account
-        </CardDescription>
+      <CardHeader className="space-y-2 pb-4">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/70 bg-white p-1 shadow-xs">
+            <Image
+              src="/images/dbu-logo.png"
+              alt="Debre Birhan University logo"
+              width={38}
+              height={38}
+              className="h-full w-full object-contain"
+              priority
+            />
+          </span>
+          <div>
+            <CardTitle className="text-2xl font-bold tracking-tight">
+              Welcome back
+            </CardTitle>
+            <CardDescription className="text-sm">
+              Sign in to your SEIMS account
+            </CardDescription>
+          </div>
+        </div>
       </CardHeader>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>

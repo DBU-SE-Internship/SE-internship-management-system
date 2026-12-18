@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 export default function AuthLayout({
@@ -11,8 +12,15 @@ export default function AuthLayout({
       <header className="relative z-10 border-b-2 border-b-secondary bg-primary text-primary-foreground shadow-xs">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-secondary text-sm font-bold text-secondary-foreground shadow-xs">
-              DBU
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-xs">
+              <Image
+                src="/images/dbu-logo.png"
+                alt="Debre Birhan University logo"
+                width={36}
+                height={36}
+                className="h-full w-full object-contain"
+                priority
+              />
             </span>
             <div className="flex flex-col">
               <span className="text-sm font-semibold leading-tight">
