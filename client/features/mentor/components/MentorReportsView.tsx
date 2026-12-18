@@ -138,11 +138,14 @@ export function MentorReportsView() {
       selectedReport.mentorEvaluation?.status !== 'SUBMITTED' &&
       (evalScoreInput.trim() === '' || Number.isNaN(score) || score < 0 || score > 25)
     ) {
+      setError('Please enter a valid evaluation score between 0 and 25.');
       return;
     }
     if (!selectedReport.digitalSignature && signatureInput.trim().length < 3) {
+      setError('Please type your full name (at least 3 characters) to digitally sign.');
       return;
     }
+    setError(null);
     setIsSavingEval(true);
     try {
       if (selectedReport.mentorEvaluation?.status !== 'SUBMITTED') {

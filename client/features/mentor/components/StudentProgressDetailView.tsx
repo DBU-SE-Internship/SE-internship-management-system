@@ -433,35 +433,6 @@ export function StudentProgressDetailView({
                                     {act.category} &middot;{' '}
                                     {new Date(act.completedAt).toLocaleDateString()}
                                   </p>
-                                  {act.submissionText && (
-                                    <p className="mt-1.5 text-xs text-foreground/80">
-                                      {act.submissionText}
-                                    </p>
-                                  )}
-                                  {(act.repositoryUrl || act.liveDemoUrl) && (
-                                    <div className="mt-1.5 flex flex-wrap gap-3 text-xs">
-                                      {act.repositoryUrl && (
-                                        <a
-                                          href={act.repositoryUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="font-medium text-primary hover:underline"
-                                        >
-                                          GitHub Repository &rarr;
-                                        </a>
-                                      )}
-                                      {act.liveDemoUrl && (
-                                        <a
-                                          href={act.liveDemoUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="font-medium text-primary hover:underline"
-                                        >
-                                          Live Demo &rarr;
-                                        </a>
-                                      )}
-                                    </div>
-                                  )}
                                 </div>
 
                                 <div className="flex shrink-0 flex-col items-end gap-2">

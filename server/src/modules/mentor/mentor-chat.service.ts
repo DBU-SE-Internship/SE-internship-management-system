@@ -623,14 +623,24 @@ export async function notifyTypingIndicator(
   });
 }
 
+const ALLOWED_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.pdf',
+  '.doc',
+  '.docx',
+]);
+
 export function saveChatAttachment(
   originalName: string,
   mimeType: string,
   buffer: Buffer
 ): ChatUploadedAttachmentDTO {
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+  const ext = path.extname(originalName || '').toLowerCase();
+  if (!ALLOWED_MIME_TYPES.has(mimeType) || !ALLOWED_EXTENSIONS.has(ext)) {
     throw new AppError(
-      'Unsupported file type. Allowed: images, PDF, DOC/DOCX, TXT, ZIP.',
+      'Unsupported file type. Allowed: PDF, Word (DOC/DOCX), PNG, JPG/JPEG.',
       400,
       'VALIDATION_ERROR'
     );
