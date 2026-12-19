@@ -1144,6 +1144,8 @@ model SupervisionVisit {
   respondedAt          DateTime?
   observations         String?                @db.Text
   recommendations      String?                @db.Text
+  externalVisitorName  String?
+  externalVisitorEmail String?
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
