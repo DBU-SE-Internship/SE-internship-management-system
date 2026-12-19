@@ -53,7 +53,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/company-rep/assignments':    'Student–Supervisor Assignments',
   '/company-rep/reports':        'Reports',
   '/company-rep/notifications':  'Notifications',
-  '/company-rep/settings':       'Settings',
   // Supervisor
   '/supervisor':                 'Overview',
   '/supervisor/students':        'My Students',

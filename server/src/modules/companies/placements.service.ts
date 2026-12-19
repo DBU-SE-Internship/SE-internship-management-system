@@ -398,6 +398,22 @@ async function tryReadStoredUploadPdf(
   }
 }
 
+export async function getMyCompanyPlacementFilterOptions(
+  user: AuthenticatedUser
+): Promise<{ academicYears: string[] }> {
+  const companyId = requireRepCompanyId(user);
+  const rows = await prisma.placement.findMany({
+    where: { companyId },
+    distinct: ['academicYear'],
+    orderBy: [{ academicYear: 'desc' }],
+    select: { academicYear: true },
+  });
+
+  return {
+    academicYears: rows.map((row) => row.academicYear),
+  };
+}
+
 /**
  * FR-04.1: List finalized student placements officially assigned to the rep's company.
  */
@@ -412,6 +428,11 @@ export async function listMyCompanyPlacements(
     companyId,
     ...(query.academicYear ? { academicYear: query.academicYear } : {}),
     ...(query.status ? { status: query.status } : {}),
+    ...(query.supervisorAssignment === 'ASSIGNED'
+      ? { supervisorId: { not: null } }
+      : query.supervisorAssignment === 'UNASSIGNED'
+        ? { supervisorId: null }
+        : {}),
     ...(searchTerm
       ? {
           OR: [

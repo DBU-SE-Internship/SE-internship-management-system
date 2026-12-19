@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  optionalPhoneNullable,
+  optionalEthiopianPhoneNullable,
   requiredNoDigitTextSchema,
   requiredPersonNameSchema,
 } from './companies.validation.helpers';
@@ -20,7 +20,7 @@ export const registerSupervisorSchema = z
       .transform((val) => val.toLowerCase()),
     technicalPosition: requiredNoDigitTextSchema('Technical position', 2, 100),
     department: requiredNoDigitTextSchema('Department or team', 2, 100),
-    phoneNumber: optionalPhoneNullable('Phone number'),
+    phoneNumber: optionalEthiopianPhoneNullable('Phone number'),
   })
   .strict();
 
@@ -36,7 +36,7 @@ export const updateSupervisorSchema = z
       .optional(),
     technicalPosition: requiredNoDigitTextSchema('Technical position', 2, 100).optional(),
     department: requiredNoDigitTextSchema('Department or team', 2, 100).optional(),
-    phoneNumber: optionalPhoneNullable('Phone number'),
+    phoneNumber: optionalEthiopianPhoneNullable('Phone number'),
   })
   .strict()
   .refine((data) => Object.values(data).some((val) => val !== undefined), {

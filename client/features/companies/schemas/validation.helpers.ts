@@ -6,6 +6,8 @@ const TWO_LETTERS_REGEX = /\p{L}.*\p{L}/u;
 const PERSON_NAME_ALLOWED_REGEX = /^[\p{L}][\p{L}\s'.-]*$/u;
 const LABEL_TEXT_ALLOWED_REGEX = /^[\p{L}.][\p{L}\s'.&#+/():,-]*$/u;
 const PHONE_ALLOWED_REGEX = /^\+?[0-9\s()-]{7,20}$/;
+const ETHIOPIAN_MOBILE_REGEX = /^(?:\+251[79]\d{8}|0[79]\d{8})$/;
+const ETHIOPIAN_PHONE_CHARS_REGEX = /^[+0-9\s()-]+$/;
 const TIN_ALLOWED_REGEX = /^[A-Za-z0-9-]{3,50}$/;
 const COURSE_CODE_ALLOWED_REGEX = /^[A-Za-z][A-Za-z0-9\s-]{1,23}$/;
 
@@ -35,6 +37,14 @@ export function isValidPhoneNumber(value: string): boolean {
   }
   const digitCount = value.replace(/\D/g, '').length;
   return digitCount >= 7 && digitCount <= 15;
+}
+
+export function isValidEthiopianMobilePhone(value: string): boolean {
+  if (!ETHIOPIAN_PHONE_CHARS_REGEX.test(value)) {
+    return false;
+  }
+  const normalized = value.replace(/[\s()-]/g, '');
+  return ETHIOPIAN_MOBILE_REGEX.test(normalized);
 }
 
 export function isValidHttpUrl(value: string): boolean {
@@ -168,6 +178,16 @@ export function optionalPhoneField(label = 'Phone number') {
     .refine(
       (value) => value === '' || isValidPhoneNumber(value),
       `Enter a valid ${label.toLowerCase()} (7–15 digits).`
+    );
+}
+
+export function optionalEthiopianPhoneField(label = 'Phone number') {
+  return z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || isValidEthiopianMobilePhone(value),
+      `Enter a valid Ethiopian ${label.toLowerCase()} (09..., 07..., +2519..., or +2517...).`
     );
 }
 

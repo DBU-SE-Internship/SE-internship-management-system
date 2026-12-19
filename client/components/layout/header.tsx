@@ -508,14 +508,16 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               </div>
 
               <div className="space-y-0.5">
-                <Link
-                  href="/settings?tab=profile"
-                  onClick={() => setProfileOpen(false)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
-                  My Profile
-                </Link>
+                {user.role !== 'COMPANY_REP' && (
+                  <Link
+                    href="/settings?tab=profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+                    My Profile
+                  </Link>
+                )}
 
                 {user.role === 'COMPANY_REP' && (
                   <Link

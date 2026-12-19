@@ -5,6 +5,7 @@ import { AppError } from '../../shared/utils/AppError';
 import {
   downloadMyCompanyPlacementLetter,
   getMyCompanyPlacementById,
+  getMyCompanyPlacementFilterOptions,
   getMyCompanyPlacementHistory,
   getMyCompanyPlacementLetterMeta,
   listMyCompanyPlacementNotifications,
@@ -37,6 +38,19 @@ export async function listMyCompanyPlacementsHandler(
     const query = listCompanyPlacementsQuerySchema.parse(req.query);
     const result = await listMyCompanyPlacements(requireUser(req), query);
     ApiResponse.paginated(res, result.items, result.pagination);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMyCompanyPlacementFilterOptionsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const options = await getMyCompanyPlacementFilterOptions(requireUser(req));
+    ApiResponse.success(res, options);
   } catch (error) {
     next(error);
   }

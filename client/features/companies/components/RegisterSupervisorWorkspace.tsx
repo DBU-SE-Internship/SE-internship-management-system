@@ -29,6 +29,7 @@ export function RegisterSupervisorWorkspace() {
     formState: { errors, isSubmitting },
   } = useForm<SupervisorFormValues>({
     resolver: zodResolver(supervisorFormSchema),
+    mode: 'onTouched',
     defaultValues: {
       fullName: '',
       corporateEmail: '',
@@ -219,7 +220,8 @@ export function RegisterSupervisorWorkspace() {
                 <Input
                   label="Phone Number"
                   type="tel"
-                  placeholder="+251 9XX XXX XXX (optional)"
+                  placeholder="0911223344, 0711223344, or +251911223344 (optional)"
+                  hint="Ethiopian format: 09XXXXXXXX, 07XXXXXXXX, +2519XXXXXXXX, or +2517XXXXXXXX."
                   error={errors.phoneNumber?.message}
                   {...register('phoneNumber')}
                 />

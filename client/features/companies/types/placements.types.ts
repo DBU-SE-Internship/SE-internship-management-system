@@ -4,6 +4,12 @@ export type CompanyPlacementStatus =
   | 'COMPLETED'
   | 'TERMINATED';
 
+export type SupervisorAssignmentFilter = 'ASSIGNED' | 'UNASSIGNED';
+
+export interface CompanyPlacementFilterOptions {
+  academicYears: string[];
+}
+
 interface CompanyPlacementPersonnelSummary {
   id: string;
   fullName: string;

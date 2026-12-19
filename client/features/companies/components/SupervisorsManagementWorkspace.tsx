@@ -26,6 +26,7 @@ import {
   accountStatusVariant,
   serviceStatusVariant,
 } from './supervisor-ui.utils';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 const PAGE_SIZE = 10;
 
@@ -53,6 +54,12 @@ export function SupervisorsManagementWorkspace() {
   >('ALL');
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingToggle, setPendingToggle] = useState<{
+    supervisorId: string;
+    fullName: string;
+    corporateEmail: string;
+    currentlyActive: boolean;
+  } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -87,17 +94,9 @@ export function SupervisorsManagementWorkspace() {
     setActionSuccess(null);
   }
 
-  async function handleToggleStatus(
-    supervisorId: string,
-    fullName: string,
-    currentlyActive: boolean
-  ) {
-    const prompt = currentlyActive
-      ? `Deactivate ${fullName}? They will no longer receive new student assignments or access protected supervisor features, while all historical supervision records remain preserved.`
-      : `Reactivate ${fullName} for active internship supervision?`;
-    if (!window.confirm(prompt)) {
-      return;
-    }
+  async function confirmToggleStatus() {
+    if (!pendingToggle) return;
+    const { supervisorId, fullName, currentlyActive } = pendingToggle;
 
     setActionError(null);
     setActionSuccess(null);
@@ -105,15 +104,18 @@ export function SupervisorsManagementWorkspace() {
     try {
       if (currentlyActive) {
         await deactivateCompanySupervisor(supervisorId);
+        setPendingToggle(null);
         setActionSuccess(
           `${fullName} has been deactivated. Historical assignments remain intact.`
         );
       } else {
         await reactivateCompanySupervisor(supervisorId);
+        setPendingToggle(null);
         setActionSuccess(`${fullName} has been reactivated for service.`);
       }
       refresh();
     } catch (err: unknown) {
+      setPendingToggle(null);
       setActionError(
         err instanceof Error
           ? err.message
@@ -361,11 +363,12 @@ export function SupervisorsManagementWorkspace() {
                               variant={isActive ? 'destructive' : 'secondary'}
                               isLoading={busyId === sup.id}
                               onClick={() =>
-                                void handleToggleStatus(
-                                  sup.id,
-                                  sup.fullName,
-                                  isActive
-                                )
+                                setPendingToggle({
+                                  supervisorId: sup.id,
+                                  fullName: sup.fullName,
+                                  corporateEmail: sup.corporateEmail,
+                                  currentlyActive: isActive,
+                                })
                               }
                             >
                               {isActive ? 'Deactivate' : 'Reactivate'}
@@ -410,6 +413,40 @@ export function SupervisorsManagementWorkspace() {
             </div>
           </>
         )}
+
+        <ConfirmActionModal
+          open={Boolean(pendingToggle)}
+          title={
+            pendingToggle?.currentlyActive
+              ? 'Deactivate Supervisor'
+              : 'Reactivate Supervisor'
+          }
+          subtitle={
+            pendingToggle
+              ? `${pendingToggle.fullName} · ${pendingToggle.corporateEmail}`
+              : undefined
+          }
+          question={
+            pendingToggle?.currentlyActive
+              ? `Deactivate ${pendingToggle.fullName}?`
+              : `Reactivate ${pendingToggle?.fullName ?? 'this supervisor'}?`
+          }
+          description={
+            pendingToggle?.currentlyActive
+              ? 'They will no longer receive new student assignments or access protected supervisor features, while all historical supervision records remain preserved.'
+              : 'They will regain supervisor portal access and eligibility for active internship supervision.'
+          }
+          confirmLabel={
+            pendingToggle?.currentlyActive
+              ? 'Confirm deactivation'
+              : 'Confirm reactivation'
+          }
+          tone={pendingToggle?.currentlyActive ? 'destructive' : 'primary'}
+          icon="power"
+          isLoading={Boolean(pendingToggle && busyId === pendingToggle.supervisorId)}
+          onCancel={() => setPendingToggle(null)}
+          onConfirm={confirmToggleStatus}
+        />
       </div>
     </RoleGuard>
   );

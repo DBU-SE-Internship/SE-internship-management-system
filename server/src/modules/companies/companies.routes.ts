@@ -87,6 +87,7 @@ import {
 import {
   downloadMyCompanyPlacementLetterHandler,
   getMyCompanyPlacementByIdHandler,
+  getMyCompanyPlacementFilterOptionsHandler,
   getMyCompanyPlacementHistoryHandler,
   getMyCompanyPlacementLetterMetaHandler,
   listMyCompanyPlacementNotificationsHandler,
@@ -106,6 +107,7 @@ import {
   listMyCompanySupervisorsHandler,
   reactivateMyCompanySupervisorHandler,
   registerMyCompanySupervisorHandler,
+  resetMyCompanySupervisorPasswordHandler,
   updateMyCompanySupervisorHandler,
 } from './supervisors.controller';
 import {
@@ -114,15 +116,8 @@ import {
   supervisorIdParamsSchema,
   updateSupervisorSchema,
 } from './supervisors.validation';
-import {
-  getMyCompanyRepSettingsHandler,
-  getMyCompanyReportsHandler,
-  updateMyCompanyRepSettingsHandler,
-} from './reports-settings.controller';
-import {
-  getCompanyReportsQuerySchema,
-  updateCompanyRepSettingsSchema,
-} from './reports-settings.validation';
+import { getMyCompanyReportsHandler } from './reports-settings.controller';
+import { getCompanyReportsQuerySchema } from './reports-settings.validation';
 import {
   assignStudentToSupervisorHandler,
   assignStudentsGroupHandler,
@@ -214,7 +209,7 @@ router.get(
 );
 
 // ---------------------------------------------------------------------------
-// Company Representative Reports & Settings
+// Company Representative Reports
 // ---------------------------------------------------------------------------
 
 router.get(
@@ -225,23 +220,6 @@ router.get(
   requireVerifiedCompanyAccess,
   validate({ query: getCompanyReportsQuerySchema }),
   getMyCompanyReportsHandler
-);
-
-router.get(
-  '/me/settings',
-  authenticateSession,
-  requirePortal(PORTAL_TYPES.OUTSIDER),
-  requireRole([ROLES.COMPANY_REP]),
-  getMyCompanyRepSettingsHandler
-);
-
-router.patch(
-  '/me/settings',
-  authenticateSession,
-  requirePortal(PORTAL_TYPES.OUTSIDER),
-  requireRole([ROLES.COMPANY_REP]),
-  validate({ body: updateCompanyRepSettingsSchema }),
-  updateMyCompanyRepSettingsHandler
 );
 
 // ---------------------------------------------------------------------------
@@ -510,6 +488,15 @@ router.get(
 );
 
 router.get(
+  '/me/placements/filter-options',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  getMyCompanyPlacementFilterOptionsHandler
+);
+
+router.get(
   '/me/placements/:placementId',
   authenticateSession,
   requirePortal(PORTAL_TYPES.OUTSIDER),
@@ -643,6 +630,16 @@ router.patch(
   requireVerifiedCompanyAccess,
   validate({ params: supervisorIdParamsSchema }),
   reactivateMyCompanySupervisorHandler
+);
+
+router.post(
+  '/me/supervisors/:supervisorId/reset-password',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: supervisorIdParamsSchema }),
+  resetMyCompanySupervisorPasswordHandler
 );
 
 // ---------------------------------------------------------------------------

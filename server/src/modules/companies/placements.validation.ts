@@ -15,6 +15,7 @@ export const listCompanyPlacementsQuerySchema = z.object({
   status: z
     .enum(['ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED'])
     .optional(),
+  supervisorAssignment: z.enum(['ASSIGNED', 'UNASSIGNED']).optional(),
   search: z.string().trim().max(120).optional(),
 });
 

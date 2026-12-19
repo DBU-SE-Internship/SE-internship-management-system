@@ -8,13 +8,6 @@ export type CapacityStatus =
 export type Semester = 'FIRST' | 'SECOND' | 'SUMMER';
 export type EvaluationStatus = 'DRAFT' | 'SUBMITTED';
 export type FinalReportStatus = 'DRAFT' | 'SUBMITTED';
-export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'PENDING_PASSWORD_CHANGE';
-export type PartnershipStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED';
-export type CompanyVerificationStatus =
-  | 'UNVERIFIED'
-  | 'PENDING_VERIFICATION'
-  | 'VERIFIED'
-  | 'REJECTED';
 
 export interface CompanyReportOverviewSummary {
   totalPlacements: number;
@@ -124,49 +117,4 @@ export interface CompanyReportsResult {
   studentReports: CompanyStudentReportItem[];
   capacityReports: CompanyCapacityReportItem[];
   auditTrail: CompanyAuditTrailItem[];
-}
-
-export interface CompanyRepTeamMember {
-  userId: string;
-  name: string;
-  email: string;
-  status: UserStatus;
-  phoneNumber: string | null;
-  jobTitle: string | null;
-  department: string | null;
-  activatedAt: string | null;
-}
-
-export interface CompanyRepSettingsResult {
-  account: {
-    userId: string;
-    name: string;
-    email: string;
-    identifier: string;
-    role: string;
-    portalType: string;
-    status: UserStatus;
-    phoneNumber: string | null;
-    jobTitle: string | null;
-    department: string | null;
-    invitedAt: string | null;
-    activatedAt: string | null;
-    accessExpiresAt: string | null;
-  };
-  company: {
-    id: string;
-    name: string;
-    industrySector: string;
-    partnershipStatus: PartnershipStatus;
-    verificationStatus: CompanyVerificationStatus;
-    isProfileCompleted: boolean;
-    verifiedAt: string | null;
-    mouReferenceNumber: string | null;
-    mouStartDate: string | null;
-    mouEndDate: string | null;
-  };
-  teamRepresentatives: CompanyRepTeamMember[];
-  security: {
-    requiresPasswordChange: boolean;
-  };
 }

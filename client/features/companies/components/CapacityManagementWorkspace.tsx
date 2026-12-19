@@ -26,6 +26,7 @@ import {
   type CreateCapacityFormValues,
 } from '../schemas/criteria.schema';
 import type { CapacityStatus, Semester } from '../types/capacity.types';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 const PAGE_SIZE = 10;
 const CURRENT_YEAR = String(new Date().getFullYear());
@@ -71,6 +72,11 @@ export function CapacityManagementWorkspace() {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationSuccess, setMutationSuccess] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDeleteDraft, setPendingDeleteDraft] = useState<{
+    id: string;
+    academicYear: string;
+    semester: string;
+  } | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
   const { capacities, pagination, isLoading, errorMessage, refresh } =
@@ -147,18 +153,19 @@ export function CapacityManagementWorkspace() {
     }
   }
 
-  async function handleDeleteDraft(capacityId: string) {
-    if (!window.confirm('Are you sure you want to delete this draft announcement?')) {
-      return;
-    }
+  async function confirmDeleteDraft() {
+    if (!pendingDeleteDraft) return;
+    const capacityId = pendingDeleteDraft.id;
     setMutationError(null);
     setMutationSuccess(null);
     setBusyId(capacityId);
     try {
       await deleteMyCapacityDraft(capacityId);
+      setPendingDeleteDraft(null);
       setMutationSuccess('Draft capacity announcement deleted.');
       refresh();
     } catch (error: unknown) {
+      setPendingDeleteDraft(null);
       setMutationError(
         error instanceof Error
           ? error.message
@@ -452,7 +459,13 @@ export function CapacityManagementWorkspace() {
                                 size="sm"
                                 variant="destructive"
                                 isLoading={busyId === capacity.id}
-                                onClick={() => void handleDeleteDraft(capacity.id)}
+                                onClick={() =>
+                                  setPendingDeleteDraft({
+                                    id: capacity.id,
+                                    academicYear: capacity.academicYear,
+                                    semester: formatEnum(capacity.semester),
+                                  })
+                                }
                               >
                                 Delete
                               </Button>
@@ -497,6 +510,24 @@ export function CapacityManagementWorkspace() {
             </div>
           </>
         )}
+
+        <ConfirmActionModal
+          open={Boolean(pendingDeleteDraft)}
+          title="Delete Draft Announcement"
+          subtitle={
+            pendingDeleteDraft
+              ? `${pendingDeleteDraft.academicYear} · ${pendingDeleteDraft.semester} Semester`
+              : undefined
+          }
+          question="Are you sure you want to delete this draft announcement?"
+          description="This permanently removes the draft capacity announcement and any unsaved draft settings associated with it."
+          confirmLabel="Delete draft"
+          tone="destructive"
+          icon="trash"
+          isLoading={Boolean(pendingDeleteDraft && busyId === pendingDeleteDraft.id)}
+          onCancel={() => setPendingDeleteDraft(null)}
+          onConfirm={confirmDeleteDraft}
+        />
       </div>
     </RoleGuard>
   );

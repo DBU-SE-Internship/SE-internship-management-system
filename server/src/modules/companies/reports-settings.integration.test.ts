@@ -63,7 +63,7 @@ async function cleanup(): Promise<void> {
   });
 }
 
-describe('Company Rep Reports & Settings (/api/companies/me/reports, /api/companies/me/settings)', () => {
+describe('Company Rep Reports (/api/companies/me/reports)', () => {
   before(async () => {
     await new Promise<void>((resolve) => {
       server = app.listen(0, () => {
@@ -343,14 +343,14 @@ describe('Company Rep Reports & Settings (/api/companies/me/reports, /api/compan
     });
   });
 
-  it('enforces authentication and RBAC on /me/reports and /me/settings', async () => {
+  it('enforces authentication and RBAC on /me/reports', async () => {
     const unauthReport = await fetch(`${baseUrl}/api/companies/me/reports`);
     assert.equal(unauthReport.status, 401);
 
-    const studSettings = await fetch(`${baseUrl}/api/companies/me/settings`, {
+    const studReport = await fetch(`${baseUrl}/api/companies/me/reports`, {
       headers: { Cookie: studentCookie },
     });
-    assert.equal(studSettings.status, 403);
+    assert.equal(studReport.status, 403);
   });
 
   it('aggregates read-only supervision, attendance risk, capacity, and audit reports (#FR-07)', async () => {
@@ -419,56 +419,5 @@ describe('Company Rep Reports & Settings (/api/companies/me/reports, /api/compan
       data: { studentReports: unknown[] };
     };
     assert.equal(filteredBody.data.studentReports.length, 0);
-  });
-
-  it('retrieves and updates company rep settings with strict no-digit validation and audit trail', async () => {
-    const getRes = await fetch(`${baseUrl}/api/companies/me/settings`, {
-      headers: { Cookie: repACookie },
-    });
-    assert.equal(getRes.status, 200);
-    const getBody = (await getRes.json()) as {
-      data: {
-        account: { email: string };
-        company: { mouReferenceNumber: string };
-        teamRepresentatives: Array<{ email: string }>;
-      };
-    };
-    assert.equal(getBody.data.account.email, REP_A_EMAIL);
-    assert.equal(getBody.data.company.mouReferenceNumber, 'DBU-MOU-420');
-    assert.equal(getBody.data.teamRepresentatives.length, 1);
-
-    const invalidPatch = await fetch(`${baseUrl}/api/companies/me/settings`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: repACookie },
-      body: JSON.stringify({
-        jobTitle: 'Manager 123',
-        department: 'HR 2',
-        phoneNumber: 'not-a-phone',
-      }),
-    });
-    assert.equal(invalidPatch.status, 422);
-
-    const validPatch = await fetch(`${baseUrl}/api/companies/me/settings`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: repACookie },
-      body: JSON.stringify({
-        jobTitle: 'Director of Engineering',
-        department: 'Engineering Operations',
-        phoneNumber: '+251911445566',
-      }),
-    });
-    assert.equal(validPatch.status, 200);
-    const patchBody = (await validPatch.json()) as {
-      data: {
-        account: {
-          jobTitle: string;
-          department: string;
-          phoneNumber: string;
-        };
-      };
-    };
-    assert.equal(patchBody.data.account.jobTitle, 'Director of Engineering');
-    assert.equal(patchBody.data.account.department, 'Engineering Operations');
-    assert.equal(patchBody.data.account.phoneNumber, '+251911445566');
   });
 });

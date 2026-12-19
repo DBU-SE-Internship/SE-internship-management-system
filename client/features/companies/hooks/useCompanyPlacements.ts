@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PaginationMeta } from '@/types/api.types';
 import {
   getMyCompanyPlacementById,
+  getMyCompanyPlacementFilterOptions,
   listMyCompanyNotifications,
   listMyCompanyPlacements,
   markAllCompanyNotificationsRead,
@@ -14,6 +15,7 @@ import type {
   CompanyPlacementNotificationItem,
   CompanyPlacementStatus,
   CompanyPlacementSummary,
+  SupervisorAssignmentFilter,
 } from '../types/placements.types';
 
 export const COMPANY_NOTIFICATIONS_UPDATED_EVENT =
@@ -24,6 +26,7 @@ interface UseCompanyPlacementsFilters {
   limit: number;
   academicYear?: string;
   status?: CompanyPlacementStatus;
+  supervisorAssignment?: SupervisorAssignmentFilter;
   search?: string;
 }
 
@@ -33,7 +36,7 @@ export function useCompanyPlacements(filters: UseCompanyPlacementsFilters) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const requestKey = `${filters.page}|${filters.limit}|${filters.academicYear ?? ''}|${filters.status ?? ''}|${filters.search ?? ''}|${reloadNonce}`;
+  const requestKey = `${filters.page}|${filters.limit}|${filters.academicYear ?? ''}|${filters.status ?? ''}|${filters.supervisorAssignment ?? ''}|${filters.search ?? ''}|${reloadNonce}`;
   const [settledKey, setSettledKey] = useState('');
 
   const refresh = useCallback(() => {
@@ -48,6 +51,7 @@ export function useCompanyPlacements(filters: UseCompanyPlacementsFilters) {
       limit: filters.limit,
       academicYear: filters.academicYear,
       status: filters.status,
+      supervisorAssignment: filters.supervisorAssignment,
       search: filters.search,
     })
       .then((res) => {
@@ -80,6 +84,7 @@ export function useCompanyPlacements(filters: UseCompanyPlacementsFilters) {
     filters.limit,
     filters.academicYear,
     filters.status,
+    filters.supervisorAssignment,
     filters.search,
     requestKey,
   ]);
@@ -91,6 +96,32 @@ export function useCompanyPlacements(filters: UseCompanyPlacementsFilters) {
     errorMessage,
     refresh,
   };
+}
+
+export function useCompanyPlacementFilterOptions() {
+  const [academicYears, setAcademicYears] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+
+    getMyCompanyPlacementFilterOptions()
+      .then((res) => {
+        if (active) {
+          setAcademicYears(res.academicYears);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAcademicYears([]);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return { academicYears };
 }
 
 export function useCompanyPlacementDetail(placementId: string) {
