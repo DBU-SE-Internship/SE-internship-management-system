@@ -298,9 +298,86 @@ function formatDateShort(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+function formatReadableUtcDate(date: Date): string {
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+function resolveRecommendationPlaceholders(
+  text: string,
+  context: {
+    studentName: string;
+    studentIdentifier: string | null;
+    department: string | null;
+    companyName: string;
+    startDate: Date;
+    endDate: Date;
+    academicYear: string;
+    assignedTechnicalArea: string;
+    supervisorName: string | null;
+    evaluationPercentage: number | null;
+    issueDateText: string;
+    signerName: string | null;
+    signerTitle: string | null;
+  }
+): string {
+  if (!text || !text.includes('{{')) {
+    return text;
+  }
+
+  const startDateText = formatReadableUtcDate(context.startDate);
+  const endDateText = formatReadableUtcDate(context.endDate);
+  const scoreText =
+    context.evaluationPercentage !== null
+      ? `${context.evaluationPercentage.toFixed(1)}%`
+      : 'Completed';
+
+  const lookup: Record<string, string> = {
+    'student.full_name': context.studentName,
+    'student.fullname': context.studentName,
+    'student.name': context.studentName,
+    'student.id': context.studentIdentifier?.trim() || 'ID pending',
+    'student.identifier': context.studentIdentifier?.trim() || 'ID pending',
+    'student.student_id': context.studentIdentifier?.trim() || 'ID pending',
+    'student.department': context.department?.trim() || 'Software Engineering',
+    'company.name': context.companyName,
+    'internship.start_date': startDateText,
+    'internship.startdate': startDateText,
+    'internship.end_date': endDateText,
+    'internship.enddate': endDateText,
+    'internship.technical_area': context.assignedTechnicalArea,
+    'internship.area': context.assignedTechnicalArea,
+    'internship.role': context.assignedTechnicalArea,
+    'internship.academic_year': context.academicYear,
+    'internship.academicyear': context.academicYear,
+    'supervisor.name': context.supervisorName?.trim() || 'Industry Supervisor',
+    'evaluation.score': scoreText,
+    'evaluation.percentage': scoreText,
+    'issue.date': context.issueDateText,
+    'issue.date_text': context.issueDateText,
+    'signer.name': context.signerName?.trim() || '',
+    'signer.title': context.signerTitle?.trim() || '',
+  };
+
+  return text.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, rawKey) => {
+    const key = String(rawKey).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(lookup, key)
+      ? lookup[key]
+      : match;
+  });
+}
+
 function buildDefaultAutoPopulatedData(params: {
   studentName: string;
   studentIdentifier: string | null;
+  department: string | null;
   companyName: string;
   academicYear: string;
   assignedTechnicalArea: string;
@@ -314,6 +391,23 @@ function buildDefaultAutoPopulatedData(params: {
   finalReportRecommendation: string | null;
   template: CompanyRecommendationTemplateDTO;
 }): RecommendationAutoPopulatedData {
+  const issueDateText = formatDateShort(new Date());
+  const placeholderContext = {
+    studentName: params.studentName,
+    studentIdentifier: params.studentIdentifier,
+    department: params.department,
+    companyName: params.companyName,
+    startDate: params.startDate,
+    endDate: params.endDate,
+    academicYear: params.academicYear,
+    assignedTechnicalArea: params.assignedTechnicalArea,
+    supervisorName: params.supervisorName,
+    evaluationPercentage: params.evaluationPercentage,
+    issueDateText,
+    signerName: params.template.signerName,
+    signerTitle: params.template.signerTitle,
+  };
+
   const internshipDetails = [
     `Internship Role / Area: ${params.assignedTechnicalArea}`,
     `Duration: ${formatDateShort(params.startDate)} to ${formatDateShort(params.endDate)} (${params.academicYear})`,
@@ -342,21 +436,29 @@ function buildDefaultAutoPopulatedData(params: {
     );
   }
 
-  const defaultStatement =
+  const rawDefaultStatement =
     params.template.defaultRecommendation.trim() ||
     params.finalReportRecommendation?.trim() ||
-    `We are pleased to recommend ${params.studentName} following the successful completion of their software engineering internship at ${params.companyName}. Throughout the internship period (${formatDateShort(params.startDate)} to ${formatDateShort(params.endDate)}) in ${params.assignedTechnicalArea}, they demonstrated strong technical competence, professionalism, and dedication to team deliverables.`;
+    `We are pleased to recommend ${params.studentName}, who successfully completed an internship program at ${params.companyName} from ${formatReadableUtcDate(params.startDate)} to ${formatReadableUtcDate(params.endDate)}.`;
 
   return {
     studentName: params.studentName,
     studentIdentifier: params.studentIdentifier,
+    department: params.department,
     companyName: params.companyName,
+    academicYear: params.academicYear,
+    assignedTechnicalArea: params.assignedTechnicalArea,
     internshipDetails,
     performanceSummary: perfParts.join('\n'),
-    recommendationStatement: defaultStatement,
-    issueDateText: formatDateShort(new Date()),
+    recommendationStatement: resolveRecommendationPlaceholders(
+      rawDefaultStatement,
+      placeholderContext
+    ),
+    issueDateText,
     signerName: params.template.signerName ?? '',
     signerTitle: params.template.signerTitle ?? '',
+    supervisorName: params.supervisorName,
+    evaluationPercentage: params.evaluationPercentage,
   };
 }
 
@@ -368,6 +470,89 @@ export async function getMyCompanyRecommendationTemplate(
     where: { companyId },
   });
   return mapTemplateDto(companyId, existing);
+}
+
+async function removeAssetFileIfUnreferenced(
+  assetKind: RecommendationAssetKind,
+  filePath: string
+): Promise<void> {
+  const where =
+    assetKind === 'template'
+      ? { templateFilePath: filePath }
+      : assetKind === 'logo'
+        ? { logoFilePath: filePath }
+        : { signatureFilePath: filePath };
+
+  const refCount = await prisma.issuedRecommendationLetter.count({ where });
+  if (refCount === 0) {
+    await removeFileQuietly(filePath);
+  }
+}
+
+export async function removeMyCompanyRecommendationAsset(
+  user: AuthenticatedUser,
+  assetKind: RecommendationAssetKind
+): Promise<CompanyRecommendationTemplateDTO> {
+  const companyId = requireRepCompanyId(user);
+  const existing = await prisma.companyRecommendationTemplate.findUnique({
+    where: { companyId },
+  });
+
+  const oldPath =
+    assetKind === 'template'
+      ? existing?.templateFilePath
+      : assetKind === 'logo'
+        ? existing?.logoFilePath
+        : existing?.signatureFilePath;
+
+  if (!existing || !oldPath) {
+    return mapTemplateDto(companyId, existing);
+  }
+
+  const clearFields =
+    assetKind === 'template'
+      ? {
+          templateFilePath: null,
+          templateFileName: null,
+          templateMimeType: null,
+        }
+      : assetKind === 'logo'
+        ? {
+            logoFilePath: null,
+            logoFileName: null,
+            logoMimeType: null,
+          }
+        : {
+            signatureFilePath: null,
+            signatureFileName: null,
+            signatureMimeType: null,
+          };
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const template = await tx.companyRecommendationTemplate.update({
+      where: { companyId },
+      data: {
+        updatedById: user.id,
+        ...clearFields,
+      },
+    });
+
+    await tx.companyAuditLog.create({
+      data: {
+        companyId,
+        actorId: user.id,
+        action: 'PROFILE_UPDATED',
+        changedFields: [`recommendation_${assetKind}`],
+        note: `Removed company recommendation ${assetKind}.`,
+      },
+    });
+
+    return template;
+  });
+
+  await removeAssetFileIfUnreferenced(assetKind, oldPath);
+
+  return mapTemplateDto(companyId, saved);
 }
 
 export async function uploadMyCompanyRecommendationAsset(
@@ -454,7 +639,7 @@ export async function uploadMyCompanyRecommendationAsset(
   });
 
   if (oldPath && oldPath !== relativePath) {
-    await removeFileQuietly(oldPath);
+    await removeAssetFileIfUnreferenced(assetKind, oldPath);
   }
 
   return mapTemplateDto(companyId, saved);
@@ -655,6 +840,7 @@ async function loadOwnedPlacementForRecommendation(
           studentProfile: {
             select: {
               studentId: true,
+              department: true,
               firstName: true,
               middleName: true,
               lastName: true,
@@ -732,6 +918,7 @@ export async function getMyCompanyRecommendationWorkspace(
       placement.student.studentProfile
     ),
     studentIdentifier: placement.student.studentProfile?.studentId ?? null,
+    department: placement.student.studentProfile?.department ?? null,
     companyName: placement.company.name,
     academicYear: placement.academicYear,
     assignedTechnicalArea: technicalArea,
@@ -859,6 +1046,7 @@ export async function issueMyCompanyRecommendationLetter(
       placement.student.studentProfile
     ),
     studentIdentifier: placement.student.studentProfile?.studentId ?? null,
+    department: placement.student.studentProfile?.department ?? null,
     companyName: placement.company.name,
     academicYear: placement.academicYear,
     assignedTechnicalArea: technicalArea,
@@ -880,10 +1068,6 @@ export async function issueMyCompanyRecommendationLetter(
   });
 
   const fieldLayout = dto.fieldLayout ?? templateDto.fieldLayout;
-  const internshipDetails =
-    dto.internshipDetails?.trim() || autoPopulated.internshipDetails;
-  const performanceSummary =
-    dto.performanceSummary?.trim() || autoPopulated.performanceSummary;
   const issueDateText =
     dto.issueDateText?.trim() || autoPopulated.issueDateText;
   const signerName =
@@ -893,6 +1077,35 @@ export async function issueMyCompanyRecommendationLetter(
       ? dto.signerTitle
       : templateRecord?.signerTitle ?? null;
 
+  const placeholderContext = {
+    studentName: autoPopulated.studentName,
+    studentIdentifier: autoPopulated.studentIdentifier,
+    department: autoPopulated.department,
+    companyName: autoPopulated.companyName,
+    startDate: placement.startDate,
+    endDate: placement.endDate,
+    academicYear: placement.academicYear,
+    assignedTechnicalArea: technicalArea,
+    supervisorName: autoPopulated.supervisorName,
+    evaluationPercentage: autoPopulated.evaluationPercentage,
+    issueDateText,
+    signerName,
+    signerTitle,
+  };
+
+  const internshipDetails = resolveRecommendationPlaceholders(
+    dto.internshipDetails?.trim() || autoPopulated.internshipDetails,
+    placeholderContext
+  );
+  const performanceSummary = resolveRecommendationPlaceholders(
+    dto.performanceSummary?.trim() || autoPopulated.performanceSummary,
+    placeholderContext
+  );
+  const recommendationStatement = resolveRecommendationPlaceholders(
+    dto.recommendationStatement.trim(),
+    placeholderContext
+  );
+
   const { relativePath: renderedPdfFilePath } = await generateAndStoreIssuedPdf({
     companyId,
     placementId,
@@ -901,7 +1114,7 @@ export async function issueMyCompanyRecommendationLetter(
     studentIdentifier: autoPopulated.studentIdentifier,
     internshipDetails,
     performanceSummary,
-    recommendationStatement: dto.recommendationStatement.trim(),
+    recommendationStatement,
     issueDateText,
     signerName,
     signerTitle,
@@ -927,7 +1140,7 @@ export async function issueMyCompanyRecommendationLetter(
         companyName: autoPopulated.companyName,
         internshipDetails,
         performanceSummary,
-        recommendationStatement: dto.recommendationStatement.trim(),
+        recommendationStatement,
         issueDateText,
         signerName,
         signerTitle,
@@ -948,7 +1161,7 @@ export async function issueMyCompanyRecommendationLetter(
         companyName: autoPopulated.companyName,
         internshipDetails,
         performanceSummary,
-        recommendationStatement: dto.recommendationStatement.trim(),
+        recommendationStatement,
         issueDateText,
         signerName,
         signerTitle,

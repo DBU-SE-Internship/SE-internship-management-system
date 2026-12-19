@@ -73,6 +73,18 @@ export async function uploadMyCompanyRecommendationAsset(
   return (json as ApiResponse<CompanyRecommendationTemplateDTO>).data;
 }
 
+export async function removeMyCompanyRecommendationAsset(
+  assetKind: RecommendationAssetKind
+): Promise<CompanyRecommendationTemplateDTO> {
+  const response = await apiClient<CompanyRecommendationTemplateDTO>(
+    `/companies/me/recommendations/assets/${encodeURIComponent(assetKind)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+  return response.data;
+}
+
 export async function listEligibleRecommendationStudents(): Promise<
   EligibleRecommendationStudentDTO[]
 > {

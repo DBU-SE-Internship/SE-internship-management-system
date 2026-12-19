@@ -692,4 +692,146 @@ describe('Company Rep & Student Recommendation Letter Workflow', () => {
     );
     assert.equal(crossDownloadRes.status, 404);
   });
+
+  it('allows removing uploaded template background, logo, and signature assets safely', async () => {
+    for (const assetKind of ['template', 'logo', 'signature'] as const) {
+      const delRes = await fetch(
+        `${baseUrl}/api/companies/me/recommendations/assets/${assetKind}`,
+        {
+          method: 'DELETE',
+          headers: { Cookie: repACookie },
+        }
+      );
+      assert.equal(delRes.status, 200);
+    }
+
+    const tmplRes = await fetch(
+      `${baseUrl}/api/companies/me/recommendations/template`,
+      { headers: { Cookie: repACookie } }
+    );
+    assert.equal(tmplRes.status, 200);
+    const tmplBody = (await tmplRes.json()) as {
+      data: {
+        hasTemplateFile: boolean;
+        templateAssetUrl: string | null;
+        hasLogoFile: boolean;
+        logoAssetUrl: string | null;
+        hasSignatureFile: boolean;
+        signatureAssetUrl: string | null;
+      };
+    };
+    assert.equal(tmplBody.data.hasTemplateFile, false);
+    assert.equal(tmplBody.data.templateAssetUrl, null);
+    assert.equal(tmplBody.data.hasLogoFile, false);
+    assert.equal(tmplBody.data.logoAssetUrl, null);
+    assert.equal(tmplBody.data.hasSignatureFile, false);
+    assert.equal(tmplBody.data.signatureAssetUrl, null);
+
+    // Re-issuing after removing assets produces a clean PDF without them
+    const reissueWithoutAssetsRes = await fetch(
+      `${baseUrl}/api/companies/me/recommendations/${placementACompletedId}/issue`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          internshipDetails: 'Internship completed cleanly.',
+          performanceSummary: 'Strong engineering performance.',
+          recommendationStatement:
+            'Recommended without custom background, logo, or signature.',
+        }),
+      }
+    );
+    assert.equal(reissueWithoutAssetsRes.status, 201);
+    const reissueBody = (await reissueWithoutAssetsRes.json()) as {
+      data: {
+        hasTemplateFile: boolean;
+        hasLogoFile: boolean;
+        hasSignatureFile: boolean;
+      };
+    };
+    assert.equal(reissueBody.data.hasTemplateFile, false);
+    assert.equal(reissueBody.data.hasLogoFile, false);
+    assert.equal(reissueBody.data.hasSignatureFile, false);
+  });
+
+  it('automatically resolves {{...}} placeholders from student, company, and internship records', async () => {
+    const placeholderTemplate =
+      'We are pleased to recommend {{student.full_name}}, who successfully completed an internship program at {{company.name}} from {{internship.start_date}} to {{internship.end_date}}.';
+
+    const saveTmplRes = await fetch(
+      `${baseUrl}/api/companies/me/recommendations/template`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          defaultRecommendation: placeholderTemplate,
+        }),
+      }
+    );
+    assert.equal(saveTmplRes.status, 200);
+
+    // 1) Workspace autoPopulated fills placeholders automatically
+    const wsRes = await fetch(
+      `${baseUrl}/api/companies/me/recommendations/${placementACompletedId}`,
+      { headers: { Cookie: repACookie } }
+    );
+    assert.equal(wsRes.status, 200);
+    const wsBody = (await wsRes.json()) as {
+      data: {
+        autoPopulated: { recommendationStatement: string; studentName: string };
+      };
+    };
+    assert.ok(
+      wsBody.data.autoPopulated.recommendationStatement.includes(
+        wsBody.data.autoPopulated.studentName
+      )
+    );
+    assert.ok(
+      wsBody.data.autoPopulated.recommendationStatement.includes(COMP_A_NAME)
+    );
+    assert.ok(
+      wsBody.data.autoPopulated.recommendationStatement.includes(
+        'February 1, 2026'
+      )
+    );
+    assert.ok(
+      wsBody.data.autoPopulated.recommendationStatement.includes('June 30, 2026')
+    );
+    assert.equal(
+      wsBody.data.autoPopulated.recommendationStatement.includes('{{'),
+      false
+    );
+
+    // 2) Submitting placeholders directly in /issue also resolves them into stored letter
+    const issueWithPlaceholdersRes = await fetch(
+      `${baseUrl}/api/companies/me/recommendations/${placementACompletedId}/issue`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          recommendationStatement: placeholderTemplate,
+        }),
+      }
+    );
+    assert.equal(issueWithPlaceholdersRes.status, 201);
+    const issuedBody = (await issueWithPlaceholdersRes.json()) as {
+      data: { recommendationStatement: string };
+    };
+    assert.ok(
+      issuedBody.data.recommendationStatement.includes('Mekonnen')
+    );
+    assert.ok(
+      issuedBody.data.recommendationStatement.includes(COMP_A_NAME)
+    );
+    assert.ok(
+      issuedBody.data.recommendationStatement.includes('February 1, 2026')
+    );
+    assert.ok(
+      issuedBody.data.recommendationStatement.includes('June 30, 2026')
+    );
+    assert.equal(
+      issuedBody.data.recommendationStatement.includes('{{'),
+      false
+    );
+  });
 });

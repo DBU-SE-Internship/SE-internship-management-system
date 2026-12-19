@@ -11,6 +11,7 @@ import {
   getMyCompanyRecommendationWorkspace,
   issueMyCompanyRecommendationLetter,
   listEligibleCompletedPlacementsForRecommendation,
+  removeMyCompanyRecommendationAsset,
   updateMyCompanyRecommendationTemplate,
   uploadMyCompanyRecommendationAsset,
 } from './recommendations.service';
@@ -66,6 +67,27 @@ export async function uploadMyCompanyRecommendationAssetHandler(
       res,
       template,
       `Recommendation ${assetKind} uploaded successfully.`
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function removeMyCompanyRecommendationAssetHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { assetKind } = req.params as unknown as AssetKindParamsDTO;
+    const template = await removeMyCompanyRecommendationAsset(
+      requireUser(req),
+      assetKind
+    );
+    ApiResponse.success(
+      res,
+      template,
+      `Recommendation ${assetKind} removed successfully.`
     );
   } catch (error) {
     next(error);

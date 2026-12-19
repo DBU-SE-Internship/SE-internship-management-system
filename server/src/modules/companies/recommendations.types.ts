@@ -56,13 +56,18 @@ export interface CompanyRecommendationTemplateDTO {
 export interface RecommendationAutoPopulatedData {
   studentName: string;
   studentIdentifier: string | null;
+  department: string | null;
   companyName: string;
+  academicYear: string;
+  assignedTechnicalArea: string;
   internshipDetails: string;
   performanceSummary: string;
   recommendationStatement: string;
   issueDateText: string;
   signerName: string;
   signerTitle: string;
+  supervisorName: string | null;
+  evaluationPercentage: number | null;
 }
 
 export interface IssuedRecommendationLetterDTO {

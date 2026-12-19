@@ -5,7 +5,10 @@ import { Alert } from '@/components/feedback/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { uploadMyCompanyRecommendationAsset } from '../api/recommendations.api';
+import {
+  removeMyCompanyRecommendationAsset,
+  uploadMyCompanyRecommendationAsset,
+} from '../api/recommendations.api';
 import type {
   CompanyRecommendationTemplateDTO,
   RecommendationAssetKind,
@@ -62,8 +65,11 @@ export function RecommendationAssetsUploadPanel({
 }: RecommendationAssetsUploadPanelProps) {
   const [uploadingKind, setUploadingKind] =
     useState<RecommendationAssetKind | null>(null);
+  const [removingKind, setRemovingKind] =
+    useState<RecommendationAssetKind | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const isBusy = uploadingKind !== null || removingKind !== null;
 
   const inputRefs = useRef<
     Partial<Record<RecommendationAssetKind, HTMLInputElement | null>>
@@ -135,6 +141,25 @@ export function RecommendationAssetsUploadPanel({
     }
   }
 
+  async function handleRemoveAsset(config: AssetConfig) {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setRemovingKind(config.kind);
+    try {
+      const updated = await removeMyCompanyRecommendationAsset(config.kind);
+      onTemplateUpdated(updated);
+      setSuccessMessage(`${config.title} removed successfully.`);
+    } catch (error: unknown) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : `Unable to remove ${config.title.toLowerCase()}.`
+      );
+    } finally {
+      setRemovingKind(null);
+    }
+  }
+
   return (
     <Card>
       <CardHeader className="border-b border-border pb-4">
@@ -144,12 +169,12 @@ export function RecommendationAssetsUploadPanel({
       </CardHeader>
       <CardContent className="space-y-4 pt-5">
         {errorMessage ? (
-          <Alert variant="error" title="Upload failed">
+          <Alert variant="error" title="Action failed">
             {errorMessage}
           </Alert>
         ) : null}
         {successMessage ? (
-          <Alert variant="success" title="Uploaded">
+          <Alert variant="success" title="Updated">
             {successMessage}
           </Alert>
         ) : null}
@@ -158,6 +183,7 @@ export function RecommendationAssetsUploadPanel({
           {ASSET_CONFIGS.map((config) => {
             const meta = getFileMeta(config.kind);
             const isUploading = uploadingKind === config.kind;
+            const isRemoving = removingKind === config.kind;
 
             return (
               <div
@@ -183,7 +209,7 @@ export function RecommendationAssetsUploadPanel({
                   ) : null}
                 </div>
 
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={(el) => {
                       inputRefs.current[config.kind] = el;
@@ -198,11 +224,23 @@ export function RecommendationAssetsUploadPanel({
                     size="sm"
                     variant="outline"
                     isLoading={isUploading}
-                    disabled={uploadingKind !== null && !isUploading}
+                    disabled={isBusy}
                     onClick={() => inputRefs.current[config.kind]?.click()}
                   >
                     {meta.uploaded ? 'Replace' : 'Upload'}
                   </Button>
+                  {meta.uploaded ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      isLoading={isRemoving}
+                      disabled={isBusy}
+                      onClick={() => void handleRemoveAsset(config)}
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             );
