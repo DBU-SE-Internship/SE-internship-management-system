@@ -153,6 +153,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Mentors',              href: '/department-head/mentors',    icon: Icons.users },
     { label: 'Companies',            href: '/department-head/companies',  icon: Icons.building },
     { label: 'Placements', href: '/department-head/placements', icon: Icons.clipboard },
+    { label: 'Supervision Visits', href: '/department-head/visits', icon: Icons.map },
     { label: 'Application Cycle',    href: '/department-head/application-cycle', icon: Icons.chart },
     { label: 'Defense',              href: '/department-head/defense',    icon: Icons.shield },
     { label: 'Attendance',           href: '/department-head/attendance', icon: Icons.calendar },
