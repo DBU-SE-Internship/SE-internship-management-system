@@ -41,6 +41,8 @@ import {
   DEFAULT_RECOMMENDATION_FIELD_LAYOUT,
   RecommendationFieldLayoutControls,
 } from './RecommendationFieldLayoutControls';
+import { RecommendationPlaceholderChips } from './RecommendationPlaceholderChips';
+import { resolveRecommendationPlaceholders } from '../utils/recommendation-placeholders';
 
 export function RecommendationTemplateWorkspace() {
   const [template, setTemplate] =
@@ -65,6 +67,8 @@ export function RecommendationTemplateWorkspace() {
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<UpdateRecommendationTemplateFormValues>({
     resolver: zodResolver(updateRecommendationTemplateSchema),
@@ -277,6 +281,18 @@ export function RecommendationTemplateWorkspace() {
                             {errors.defaultRecommendation.message}
                           </p>
                         ) : null}
+                        <RecommendationPlaceholderChips
+                          onInsert={(token) => {
+                            const current = getValues('defaultRecommendation');
+                            const next = current
+                              ? `${current}${current.endsWith(' ') || current.endsWith('\n') ? '' : ' '}${token}`
+                              : token;
+                            setValue('defaultRecommendation', next, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                          }}
+                        />
                       </div>
 
                       <div className="flex justify-end">
@@ -342,9 +358,25 @@ export function RecommendationTemplateWorkspace() {
                           'Completed a Software Engineering internship in Full-Stack Web Development during the 2025/2026 academic year under the supervision of Samuel Abera.',
                         performanceSummary:
                           'Achieved a final industry supervisor evaluation score of 92% and submitted a completed final internship report.',
-                        recommendationStatement:
+                        recommendationStatement: resolveRecommendationPlaceholders(
                           watchedValues.defaultRecommendation.trim() ||
-                          `We strongly recommend Abebe Bikila for software engineering roles and future academic or professional opportunities based on their technical contributions at ${companyName}.`,
+                            `We are pleased to recommend {{student.full_name}}, who successfully completed an internship program at {{company.name}} from {{internship.start_date}} to {{internship.end_date}}.`,
+                          {
+                            companyName,
+                            studentName: 'Abebe Bikila',
+                            studentIdentifier: 'DBU/SE/140021',
+                            department: 'SE',
+                            startDate: '2026-02-01T00:00:00.000Z',
+                            endDate: '2026-06-30T00:00:00.000Z',
+                            academicYear: '2025/2026',
+                            assignedTechnicalArea: 'Full-Stack Web Development',
+                            supervisorName: 'Samuel Abera',
+                            evaluationPercentage: 92,
+                            issueDateText: todayFormatted,
+                            signerName: watchedValues.signerName.trim() || null,
+                            signerTitle: watchedValues.signerTitle.trim() || null,
+                          }
+                        ),
                         issueDateText: todayFormatted,
                         signerName: watchedValues.signerName.trim() || null,
                         signerTitle: watchedValues.signerTitle.trim() || null,

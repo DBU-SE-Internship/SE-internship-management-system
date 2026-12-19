@@ -144,6 +144,7 @@ import {
   getMyCompanyRecommendationWorkspaceHandler,
   issueMyCompanyRecommendationLetterHandler,
   listEligibleCompletedPlacementsHandler,
+  removeMyCompanyRecommendationAssetHandler,
   updateMyCompanyRecommendationTemplateHandler,
   uploadMyCompanyRecommendationAssetHandler,
 } from './recommendations.controller';
@@ -547,6 +548,16 @@ router.post(
     limit: '10mb',
   }),
   uploadMyCompanyRecommendationAssetHandler
+);
+
+router.delete(
+  '/me/recommendations/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assetKindParamsSchema }),
+  removeMyCompanyRecommendationAssetHandler
 );
 
 router.get(

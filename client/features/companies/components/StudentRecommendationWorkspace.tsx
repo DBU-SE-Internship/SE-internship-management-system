@@ -39,6 +39,8 @@ import {
   DEFAULT_RECOMMENDATION_FIELD_LAYOUT,
   RecommendationFieldLayoutControls,
 } from './RecommendationFieldLayoutControls';
+import { RecommendationPlaceholderChips } from './RecommendationPlaceholderChips';
+import { resolveRecommendationPlaceholders } from '../utils/recommendation-placeholders';
 
 interface StudentRecommendationWorkspaceProps {
   placementId: string;
@@ -58,6 +60,8 @@ export function StudentRecommendationWorkspace({
   const [selectedField, setSelectedField] =
     useState<RecommendationFieldKey>('recommendationStatement');
   const [showLayoutEditor, setShowLayoutEditor] = useState(false);
+  const [useCurrentTemplateAssets, setUseCurrentTemplateAssets] =
+    useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isIssuing, setIsIssuing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -69,6 +73,8 @@ export function StudentRecommendationWorkspace({
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<IssueRecommendationLetterFormValues>({
     resolver: zodResolver(issueRecommendationLetterSchema),
@@ -91,6 +97,7 @@ export function StudentRecommendationWorkspace({
       const data = await getCompanyRecommendationWorkspace(placementId);
       setWorkspace(data);
       setTemplate(data.template);
+      setUseCurrentTemplateAssets(false);
       const activeLayout =
         data.issuedLetter?.fieldLayout ?? data.template.fieldLayout;
       setFieldLayout(activeLayout);
@@ -138,6 +145,7 @@ export function StudentRecommendationWorkspace({
         fieldLayout,
       });
       setWorkspace((prev) => (prev ? { ...prev, issuedLetter: issued } : prev));
+      setUseCurrentTemplateAssets(false);
       setSuccessMessage(
         'Recommendation letter issued and published to the student dashboard.'
       );
@@ -182,6 +190,24 @@ export function StudentRecommendationWorkspace({
       },
     }));
   }
+
+  const placeholderContext = workspace
+    ? {
+        studentName: workspace.autoPopulated.studentName,
+        studentIdentifier: workspace.autoPopulated.studentIdentifier,
+        department: workspace.autoPopulated.department,
+        companyName: workspace.autoPopulated.companyName,
+        startDate: workspace.placement.startDate,
+        endDate: workspace.placement.endDate,
+        academicYear: workspace.placement.academicYear,
+        assignedTechnicalArea: workspace.placement.assignedTechnicalArea,
+        supervisorName: workspace.autoPopulated.supervisorName,
+        evaluationPercentage: workspace.autoPopulated.evaluationPercentage,
+        issueDateText: watched.issueDateText,
+        signerName: watched.signerName.trim() || null,
+        signerTitle: watched.signerTitle.trim() || null,
+      }
+    : null;
 
   return (
     <RoleGuard
@@ -384,6 +410,18 @@ export function StudentRecommendationWorkspace({
                             {errors.recommendationStatement.message}
                           </p>
                         ) : null}
+                        <RecommendationPlaceholderChips
+                          onInsert={(token) => {
+                            const current = getValues('recommendationStatement');
+                            const next = current
+                              ? `${current}${current.endsWith(' ') || current.endsWith('\n') ? '' : ' '}${token}`
+                              : token;
+                            setValue('recommendationStatement', next, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                          }}
+                        />
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -419,6 +457,7 @@ export function StudentRecommendationWorkspace({
                       template={template}
                       onTemplateUpdated={(updated) => {
                         setTemplate(updated);
+                        setUseCurrentTemplateAssets(true);
                       }}
                     />
                     <RecommendationFieldLayoutControls
@@ -465,30 +504,52 @@ export function StudentRecommendationWorkspace({
                       onMoveField={handleMoveField}
                       fieldLayout={fieldLayout}
                       templateAssetUrl={resolveBackendAssetUrl(
-                        workspace.issuedLetter?.templateAssetUrl ??
-                          template.templateAssetUrl
+                        useCurrentTemplateAssets
+                          ? template.templateAssetUrl
+                          : (workspace.issuedLetter?.templateAssetUrl ??
+                            template.templateAssetUrl)
                       )}
                       templateMimeType={
-                        workspace.issuedLetter?.templateMimeType ??
-                        template.templateMimeType
+                        useCurrentTemplateAssets
+                          ? template.templateMimeType
+                          : (workspace.issuedLetter?.templateMimeType ??
+                            template.templateMimeType)
                       }
                       logoAssetUrl={resolveBackendAssetUrl(
-                        workspace.issuedLetter?.logoAssetUrl ??
-                          template.logoAssetUrl
+                        useCurrentTemplateAssets
+                          ? template.logoAssetUrl
+                          : (workspace.issuedLetter?.logoAssetUrl ??
+                            template.logoAssetUrl)
                       )}
                       signatureAssetUrl={resolveBackendAssetUrl(
-                        workspace.issuedLetter?.signatureAssetUrl ??
-                          template.signatureAssetUrl
+                        useCurrentTemplateAssets
+                          ? template.signatureAssetUrl
+                          : (workspace.issuedLetter?.signatureAssetUrl ??
+                            template.signatureAssetUrl)
                       )}
                       values={{
                         companyName: workspace.autoPopulated.companyName,
                         studentName: workspace.autoPopulated.studentName,
                         studentIdentifier:
                           workspace.autoPopulated.studentIdentifier,
-                        internshipDetails: watched.internshipDetails,
-                        performanceSummary: watched.performanceSummary,
-                        recommendationStatement:
-                          watched.recommendationStatement,
+                        internshipDetails: placeholderContext
+                          ? resolveRecommendationPlaceholders(
+                              watched.internshipDetails,
+                              placeholderContext
+                            )
+                          : watched.internshipDetails,
+                        performanceSummary: placeholderContext
+                          ? resolveRecommendationPlaceholders(
+                              watched.performanceSummary,
+                              placeholderContext
+                            )
+                          : watched.performanceSummary,
+                        recommendationStatement: placeholderContext
+                          ? resolveRecommendationPlaceholders(
+                              watched.recommendationStatement,
+                              placeholderContext
+                            )
+                          : watched.recommendationStatement,
                         issueDateText: watched.issueDateText,
                         signerName: watched.signerName.trim() || null,
                         signerTitle: watched.signerTitle.trim() || null,

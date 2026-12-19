@@ -179,10 +179,7 @@ export function CompanyReportsWorkspace() {
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Internship Monitoring &amp; Reports
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Read-only overview of intern attendance, task evaluation progress,
-              final supervisor reports, capacity utilization, and audit history.
-            </p>
+            
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <Button
@@ -208,66 +205,7 @@ export function CompanyReportsWorkspace() {
           </div>
         </div>
 
-        <section
-          aria-label="Internship report KPIs"
-          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          <SummaryCard
-            title="Active / total interns"
-            value={
-              summary
-                ? `${summary.activePlacements} / ${summary.totalPlacements}`
-                : undefined
-            }
-            description={
-              summary
-                ? `${summary.approvedTotalSlots} approved seats (${summary.remainingTotalSlots} open)`
-                : undefined
-            }
-            isLoading={isLoading}
-          />
-          <SummaryCard
-            title="Attendance rate"
-            value={
-              summary
-                ? summary.attendanceRatePercent !== null
-                  ? `${summary.attendanceRatePercent}%`
-                  : 'No logs'
-                : undefined
-            }
-            description={
-              summary
-                ? `${summary.highAbsenceRiskCount} student(s) with 5+ absences`
-                : undefined
-            }
-            isLoading={isLoading}
-          />
-          <SummaryCard
-            title="Supervisor coverage"
-            value={
-              summary
-                ? `${summary.assignedSupervisorCount} / ${summary.totalPlacements}`
-                : undefined
-            }
-            description={
-              summary
-                ? `${summary.unassignedSupervisorCount} pending supervisor assignment`
-                : undefined
-            }
-            isLoading={isLoading}
-          />
-          <SummaryCard
-            title="Evaluations & final reports"
-            value={
-              summary
-                ? `${summary.submittedEvaluationsCount} / ${summary.submittedFinalReportsCount}`
-                : undefined
-            }
-            description="Submitted evaluations / final reports"
-            isLoading={isLoading}
-          />
-        </section>
-
+        
         <form
           onSubmit={applySearch}
           className="grid items-end gap-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_180px_190px_220px_auto_auto] print:hidden"
@@ -298,9 +236,7 @@ export function CompanyReportsWorkspace() {
             value={supervisorFilter}
             onChange={(e) => setSupervisorFilter(e.target.value)}
           />
-          <Button type="submit" variant="outline">
-            Search
-          </Button>
+          
           {hasFilters && (
             <Button type="button" variant="ghost" onClick={clearFilters}>
               Clear
