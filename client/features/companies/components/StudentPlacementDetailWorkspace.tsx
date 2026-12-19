@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { Alert } from '@/components/feedback/alert';
@@ -11,12 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDate, formatEnum } from '@/lib/utils';
-import { fetchCompanyPlacementLetterBlob } from '../api/placements.api';
 import { useCompanyPlacementDetail } from '../hooks/useCompanyPlacements';
-import {
-  downloadPlacementLetterPdf,
-  placementStatusVariant,
-} from './placement-ui.utils';
+import { placementStatusVariant } from './placement-ui.utils';
 
 function ProfileField({
   label,
@@ -46,60 +42,6 @@ export function StudentPlacementDetailWorkspace({
 }: StudentPlacementDetailWorkspaceProps) {
   const { placement, isLoading, errorMessage, refresh } =
     useCompanyPlacementDetail(placementId);
-  const [letterError, setLetterError] = useState<string | null>(null);
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
-    };
-  }, [previewUrl]);
-
-  async function handleDownload() {
-    setLetterError(null);
-    setIsDownloading(true);
-    try {
-      await downloadPlacementLetterPdf(placementId);
-    } catch (error: unknown) {
-      setLetterError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to download official placement letter.'
-      );
-    } finally {
-      setIsDownloading(false);
-    }
-  }
-
-  async function handleTogglePreview() {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-      return;
-    }
-
-    setLetterError(null);
-    setIsLoadingPreview(true);
-    try {
-      const { blob } = await fetchCompanyPlacementLetterBlob(
-        placementId,
-        'inline'
-      );
-      setPreviewUrl(URL.createObjectURL(blob));
-    } catch (error: unknown) {
-      setLetterError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to preview official placement letter.'
-      );
-    } finally {
-      setIsLoadingPreview(false);
-    }
-  }
 
   return (
     <RoleGuard
@@ -267,58 +209,6 @@ export function StudentPlacementDetailWorkspace({
                   </p>
                 )}
               </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <CardTitle className="text-base">
-                      Official Placement Letter
-                    </CardTitle>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {placement.letter.fileName} · Issued{' '}
-                      {formatDate(placement.letter.issuedAt)}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      isLoading={isLoadingPreview}
-                      onClick={() => void handleTogglePreview()}
-                    >
-                      {previewUrl ? 'Close preview' : 'Preview letter'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      isLoading={isDownloading}
-                      onClick={() => void handleDownload()}
-                    >
-                      Download PDF
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              {(letterError || previewUrl) && (
-                <CardContent className="space-y-4">
-                  {letterError && (
-                    <Alert variant="error" title="Placement letter error">
-                      {letterError}
-                    </Alert>
-                  )}
-                  {previewUrl && (
-                    <div className="overflow-hidden rounded-lg border border-border bg-muted/20">
-                      <iframe
-                        title={`Official placement letter for ${placement.student.fullName}`}
-                        src={previewUrl}
-                        className="h-[520px] w-full"
-                      />
-                    </div>
-                  )}
-                </CardContent>
-              )}
             </Card>
 
             <Card>

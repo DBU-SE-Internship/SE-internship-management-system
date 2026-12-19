@@ -87,6 +87,9 @@ const COMPANY_PLACEMENT_INCLUDE = {
       actor: { select: { id: true, name: true } },
     },
   },
+  recommendationLetter: {
+    select: { id: true },
+  },
 } satisfies Prisma.PlacementInclude;
 
 type CompanyPlacementRecord = Prisma.PlacementGetPayload<{
@@ -250,6 +253,7 @@ function mapPlacementSummary(
     supervisor: mapPersonnel(record.supervisor),
     mentor: mapPersonnel(record.mentor),
     hasOfficialLetter: true,
+    hasRecommendationLetter: Boolean(record.recommendationLetter),
     letterDownloadUrl: `/api/companies/me/placements/${record.id}/letter/download`,
     assignedAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),

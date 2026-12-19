@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import { PORTAL_TYPES, ROLES } from '../../shared/constants/roles';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
@@ -136,6 +136,22 @@ import {
   listAssignmentsQuerySchema,
   reassignStudentSupervisorSchema,
 } from './assignments.validation';
+import {
+  downloadMyCompanyIssuedRecommendationPdfHandler,
+  getIssuedRecommendationAssetHandler,
+  getMyCompanyRecommendationTemplateAssetFileHandler,
+  getMyCompanyRecommendationTemplateHandler,
+  getMyCompanyRecommendationWorkspaceHandler,
+  issueMyCompanyRecommendationLetterHandler,
+  listEligibleCompletedPlacementsHandler,
+  updateMyCompanyRecommendationTemplateHandler,
+  uploadMyCompanyRecommendationAssetHandler,
+} from './recommendations.controller';
+import {
+  assetKindParamsSchema,
+  issueRecommendationLetterSchema,
+  updateRecommendationTemplateSchema,
+} from './recommendations.validation';
 
 const router = Router();
 
@@ -494,6 +510,107 @@ router.get(
   requireRole([ROLES.COMPANY_REP]),
   requireVerifiedCompanyAccess,
   getMyCompanyPlacementFilterOptionsHandler
+);
+
+// ---------------------------------------------------------------------------
+// Company Representative Recommendation Letter Management
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/me/recommendations/template',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  getMyCompanyRecommendationTemplateHandler
+);
+
+router.patch(
+  '/me/recommendations/template',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ body: updateRecommendationTemplateSchema }),
+  updateMyCompanyRecommendationTemplateHandler
+);
+
+router.post(
+  '/me/recommendations/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assetKindParamsSchema }),
+  express.raw({
+    type: () => true,
+    limit: '10mb',
+  }),
+  uploadMyCompanyRecommendationAssetHandler
+);
+
+router.get(
+  '/me/recommendations/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assetKindParamsSchema }),
+  getMyCompanyRecommendationTemplateAssetFileHandler
+);
+
+router.get(
+  '/me/recommendations/eligible-students',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  listEligibleCompletedPlacementsHandler
+);
+
+router.get(
+  '/me/recommendations/:placementId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  getMyCompanyRecommendationWorkspaceHandler
+);
+
+router.post(
+  '/me/recommendations/:placementId/issue',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: placementIdParamsSchema,
+    body: issueRecommendationLetterSchema,
+  }),
+  issueMyCompanyRecommendationLetterHandler
+);
+
+router.get(
+  '/me/recommendations/:placementId/download',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  downloadMyCompanyIssuedRecommendationPdfHandler
+);
+
+router.get(
+  '/me/recommendations/:placementId/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: placementIdParamsSchema.merge(assetKindParamsSchema),
+  }),
+  getIssuedRecommendationAssetHandler
 );
 
 router.get(

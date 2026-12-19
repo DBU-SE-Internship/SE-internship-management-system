@@ -19,7 +19,6 @@ import {
   useCompanyPlacements,
 } from '../hooks/useCompanyPlacements';
 import type { SupervisorAssignmentFilter } from '../types/placements.types';
-import { downloadPlacementLetterPdf } from './placement-ui.utils';
 
 const PAGE_SIZE = 10;
 
@@ -37,8 +36,6 @@ export function AssignedStudentsWorkspace() {
     SupervisorAssignmentFilter | 'ALL'
   >('ALL');
   const [page, setPage] = useState(1);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const { academicYears } = useCompanyPlacementFilterOptions();
   const { placements, pagination, isLoading, errorMessage, refresh } =
@@ -74,22 +71,6 @@ export function AssignedStudentsWorkspace() {
     setPage(1);
   }
 
-  async function handleDownloadLetter(placementId: string) {
-    setDownloadError(null);
-    setDownloadingId(placementId);
-    try {
-      await downloadPlacementLetterPdf(placementId);
-    } catch (error: unknown) {
-      setDownloadError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to download official placement letter.'
-      );
-    } finally {
-      setDownloadingId(null);
-    }
-  }
-
   const hasFilters =
     Boolean(searchFilter) ||
     Boolean(academicYearFilter) ||
@@ -118,7 +99,12 @@ export function AssignedStudentsWorkspace() {
             </h1>
             
           </div>
-         
+          <Link
+            href="/company-rep/students/recommendation-template"
+            className={buttonVariants({ size: 'sm', variant: 'outline' })}
+          >
+            Recommendation Template
+          </Link>
         </div>
 
         <section
@@ -144,12 +130,6 @@ export function AssignedStudentsWorkspace() {
             isLoading={isLoading}
           />
         </section>
-
-        {downloadError && (
-          <Alert variant="error" title="Could not download letter">
-            {downloadError}
-          </Alert>
-        )}
 
         <form
           onSubmit={applyFilters}
@@ -289,14 +269,32 @@ export function AssignedStudentsWorkspace() {
                             >
                               View
                             </Link>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              isLoading={downloadingId === item.id}
-                              onClick={() => void handleDownloadLetter(item.id)}
-                            >
-                              Letter
-                            </Button>
+                            {item.status === 'COMPLETED' ? (
+                              <Link
+                                className={cn(
+                                  buttonVariants({
+                                    variant: item.hasRecommendationLetter
+                                      ? 'primary'
+                                      : 'secondary',
+                                    size: 'sm',
+                                  })
+                                )}
+                                href={`/company-rep/students/${encodeURIComponent(item.id)}/recommendation`}
+                              >
+                                {item.hasRecommendationLetter
+                                  ? 'View Letter'
+                                  : 'Recommendation'}
+                              </Link>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled
+                                title="Recommendation letters can only be issued after placement completion"
+                              >
+                                Recommendation
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

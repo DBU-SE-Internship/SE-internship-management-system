@@ -61,6 +61,7 @@ export interface CompanyPlacementSummary {
   supervisor: CompanyPlacementPersonnelSummary | null;
   mentor: CompanyPlacementPersonnelSummary | null;
   hasOfficialLetter: boolean;
+  hasRecommendationLetter?: boolean;
   letterDownloadUrl: string;
   assignedAt: string;
   updatedAt: string;
