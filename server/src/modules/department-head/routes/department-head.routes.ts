@@ -97,6 +97,7 @@ import {
   updateRubricCriterionSchema,
 } from '../validations/defense-management.validation';
 import placementManagementRoutes from './placement-management.routes';
+import visitsRoutes from './visits.routes';
 import {
   attendanceMonthlyRosterQuerySchema,
   attendanceIdParamsSchema,
@@ -423,5 +424,7 @@ departmentHeadRoutes.get(
   validate({ query: attendanceManagementListQuerySchema }),
   listDepartmentHeadAttendanceHandler
 );
+
+departmentHeadRoutes.use(visitsRoutes);
 
 export default departmentHeadRoutes;
