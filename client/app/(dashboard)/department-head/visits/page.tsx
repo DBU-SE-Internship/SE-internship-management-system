@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -58,6 +58,12 @@ export default function DepartmentHeadVisitsPage() {
   const [location, setLocation] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [rescheduleId, setRescheduleId] = useState<string | null>(null);
+  const [rescheduleAt, setRescheduleAt] = useState('');
+  const [rescheduleLoc, setRescheduleLoc] = useState('');
 
   const loadAll = useCallback(async () => {
     try {
@@ -120,6 +126,29 @@ export default function DepartmentHeadVisitsPage() {
   };
 
   const companies = Array.from(new Set(placements.map((p) => p.companyName)));
+  const PAGE_SIZE = 6;
+
+  const filteredVisits = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return visits.filter((v) => {
+      const matchesStatus = statusFilter === 'ALL' || v.status === statusFilter;
+      const matchesSearch =
+        !q ||
+        v.studentName.toLowerCase().includes(q) ||
+        v.studentIdentifier.toLowerCase().includes(q) ||
+        v.companyName.toLowerCase().includes(q) ||
+        (v.externalVisitorName ?? v.mentorName).toLowerCase().includes(q) ||
+        v.location.toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [visits, search, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredVisits.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedVisits = filteredVisits.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
 
   return (
     <div className="space-y-5">
@@ -313,6 +342,33 @@ export default function DepartmentHeadVisitsPage() {
         </Card>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Search student, company, visitor, or location..."
+          className="h-9 w-full rounded-md border border-border bg-card px-3 text-xs text-foreground sm:w-80"
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-9 rounded-md border border-border bg-card px-3 text-xs text-foreground"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="SCHEDULED">Scheduled</option>
+          <option value="CONFIRMED">Confirmed</option>
+          <option value="COMPLETED">Completed</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -327,62 +383,167 @@ export default function DepartmentHeadVisitsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {visits.length === 0 ? (
+              {pagedVisits.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
                     className="px-4 py-8 text-center text-muted-foreground"
                   >
-                    No supervision visits scheduled.
+                    No supervision visits found.
                   </td>
                 </tr>
               ) : (
-                visits.map((v) => (
-                  <tr key={v.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3 font-medium text-foreground">
-                      {v.studentName}
-                      <span className="block text-[11px] font-normal text-muted-foreground">
-                        {v.studentIdentifier}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {v.companyName}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {v.externalVisitorName
-                        ? `${v.externalVisitorName} (External)`
-                        : v.mentorName}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {new Date(v.scheduledAt).toLocaleString()}
-                      <span className="block text-[11px]">{v.location}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant="outline">{v.status}</Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {v.status === 'SCHEDULED' && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={async () => {
-                            await apiClient(`/department-head/visits/${v.id}/cancel`, {
-                              method: 'PATCH',
-                            });
-                            await loadAll();
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
+                pagedVisits.map((v) => (
+                  <React.Fragment key={v.id}>
+                    <tr className="transition-colors duration-150 hover:bg-primary/[0.04]">
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        {v.studentName}
+                        <span className="block text-[11px] font-normal text-muted-foreground">
+                          {v.studentIdentifier}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {v.companyName}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {v.externalVisitorName
+                          ? `${v.externalVisitorName} (External)`
+                          : v.mentorName}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {new Date(v.scheduledAt).toLocaleString()}
+                        <span className="block text-[11px]">{v.location}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant="outline">{v.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {(v.status === 'SCHEDULED' ||
+                          v.status === 'RESCHEDULE_REQUESTED') && (
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setRescheduleId(rescheduleId === v.id ? null : v.id);
+                                setRescheduleAt(v.scheduledAt.slice(0, 16));
+                                setRescheduleLoc(v.location);
+                              }}
+                            >
+                              Reschedule
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                await apiClient(
+                                  `/department-head/visits/${v.id}/cancel`,
+                                  { method: 'PATCH' }
+                                );
+                                await loadAll();
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    {rescheduleId === v.id && (
+                      <tr className="bg-muted/20">
+                        <td colSpan={6} className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="datetime-local"
+                              value={rescheduleAt}
+                              onChange={(e) => setRescheduleAt(e.target.value)}
+                              className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={rescheduleLoc}
+                              onChange={(e) => setRescheduleLoc(e.target.value)}
+                              placeholder="Location"
+                              className="h-8 flex-1 rounded-md border border-border bg-background px-2 text-xs"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  await apiClient(
+                                    `/department-head/visits/${v.id}/reschedule`,
+                                    {
+                                      method: 'PATCH',
+                                      body: JSON.stringify({
+                                        scheduledAt: rescheduleAt,
+                                        location: rescheduleLoc,
+                                      }),
+                                    }
+                                  );
+                                  setRescheduleId(null);
+                                  await loadAll();
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Failed to reschedule.'
+                                  );
+                                }
+                              }}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setRescheduleId(null)}
+                            >
+                              Close
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 ))
               )}
             </tbody>
           </table>
         </div>
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-border bg-muted/20 px-4 py-2.5 text-xs">
+            <span className="text-muted-foreground">
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–
+              {Math.min(safePage * PAGE_SIZE, filteredVisits.length)} of{' '}
+              {filteredVisits.length}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

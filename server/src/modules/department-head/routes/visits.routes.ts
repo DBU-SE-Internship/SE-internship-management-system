@@ -201,6 +201,34 @@ visitsRoutes.post('/visits', async (req, res, next) => {
   }
 });
 
+visitsRoutes.patch('/visits/:visitId/reschedule', async (req, res, next) => {
+  try {
+    const { visitId } = req.params;
+    const { scheduledAt, location } = req.body as {
+      scheduledAt?: string;
+      location?: string;
+    };
+    if (!scheduledAt) {
+      throw new AppError('scheduledAt is required.', 400, 'VALIDATION_ERROR');
+    }
+    const parsedDate = new Date(scheduledAt);
+    if (Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() <= Date.now()) {
+      throw new AppError('New date/time must be in the future.', 400, 'VALIDATION_ERROR');
+    }
+    const updated = await prisma.supervisionVisit.update({
+      where: { id: visitId },
+      data: {
+        scheduledAt: parsedDate,
+        ...(location?.trim() ? { location: location.trim() } : {}),
+        status: 'SCHEDULED',
+      },
+    });
+    res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
 visitsRoutes.patch('/visits/:visitId/cancel', async (req, res, next) => {
   try {
     const { visitId } = req.params;
