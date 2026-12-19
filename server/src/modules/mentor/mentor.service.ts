@@ -441,6 +441,7 @@ export async function submitProgressFeedback(
   await prisma.notification.create({
     data: {
       recipientId: studentId,
+      type: 'SYSTEM',
       title: `Mentor Progress Feedback (${dto.rating})`,
       message: `${mentorName}: ${dto.comment}`,
     },
@@ -492,6 +493,7 @@ export async function requestAdditionalProgressInfo(
     await prisma.notification.create({
       data: {
         recipientId,
+        type: 'SYSTEM',
         title: 'Information Request from Academic Mentor',
         message: `${mentorName}: ${dto.message}`,
       },

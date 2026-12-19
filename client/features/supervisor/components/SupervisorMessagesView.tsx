@@ -16,6 +16,10 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/lib/auth-client';
 import {
+  ALLOWED_FILE_ACCEPT,
+  validateSelectedFile,
+} from '@/lib/file-validation';
+import {
   getSupervisorChatAttachmentDownloadUrl,
   getSupervisorErrorMessage,
 } from '../api/supervisor.api';
@@ -164,6 +168,12 @@ export function SupervisorMessagesView() {
   };
 
   const handleFileUpload = async (file: File) => {
+    const validationError = validateSelectedFile(file, 5 * 1024 * 1024);
+    if (validationError) {
+      setActionError(validationError);
+      return;
+    }
+
     setIsUploading(true);
     setActionError(null);
     try {
@@ -702,7 +712,7 @@ export function SupervisorMessagesView() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.txt,.zip"
+                    accept={ALLOWED_FILE_ACCEPT}
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];

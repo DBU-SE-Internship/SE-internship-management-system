@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { requestPasswordReset } from '@/features/auth';
 import {
   updateManagedCompanyProfile,
   updateManagedCompanyStatus,
@@ -90,6 +91,9 @@ export function CompanyDetailsPage({ companyId }: CompanyDetailsPageProps) {
   const [isUpdatingCompany, setIsUpdatingCompany] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [statusSuccess, setStatusSuccess] = useState<string | null>(null);
+  const [passwordResetError, setPasswordResetError] = useState<string | null>(null);
+  const [passwordResetSuccess, setPasswordResetSuccess] = useState<string | null>(null);
+  const [isRequestingPasswordReset, setIsRequestingPasswordReset] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState<UpdateCompanyProfilePayload | null>(null);
   const [profileErrors, setProfileErrors] = useState<CompanyProfileErrors>({});
@@ -132,6 +136,35 @@ export function CompanyDetailsPage({ companyId }: CompanyDetailsPageProps) {
       );
     } finally {
       setIsUpdatingCompany(false);
+    }
+  }
+
+  async function requestRepresentativePasswordReset() {
+    if (!company?.representativeEmail) return;
+    if (
+      !window.confirm(
+        `Send password reset instructions to ${company.representativeEmail}?`
+      )
+    ) {
+      return;
+    }
+
+    setPasswordResetError(null);
+    setPasswordResetSuccess(null);
+    setIsRequestingPasswordReset(true);
+    try {
+      await requestPasswordReset(company.representativeEmail);
+      setPasswordResetSuccess(
+        `If an account exists for ${company.representativeEmail}, password reset instructions will be sent.`
+      );
+    } catch (error: unknown) {
+      setPasswordResetError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to request password reset instructions.'
+      );
+    } finally {
+      setIsRequestingPasswordReset(false);
     }
   }
 
@@ -239,8 +272,12 @@ export function CompanyDetailsPage({ companyId }: CompanyDetailsPageProps) {
             <p className="mt-1 text-sm text-muted-foreground">
               Company profile and its internship opportunities.
             </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Representative account:{' '}
+              {company.representativeEmail ?? 'No representative account found'}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant={statusBadgeVariant(company.partnershipStatus)}>
               {statusLabel(company.partnershipStatus)}
             </Badge>
@@ -251,6 +288,21 @@ export function CompanyDetailsPage({ companyId }: CompanyDetailsPageProps) {
               onClick={() => void toggleCompanyStatus()}
             >
               {company.partnershipStatus === 'ACTIVE' ? 'Suspend company' : 'Activate company'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!company.representativeEmail || isRequestingPasswordReset}
+              isLoading={isRequestingPasswordReset}
+              title={
+                company.representativeEmail
+                  ? undefined
+                  : 'A representative account is not associated with this company.'
+              }
+              onClick={() => void requestRepresentativePasswordReset()}
+            >
+              Reset representative password
             </Button>
           </div>
         </div>
@@ -264,6 +316,16 @@ export function CompanyDetailsPage({ companyId }: CompanyDetailsPageProps) {
       {statusSuccess && (
         <Alert variant="success" title="Company status updated">
           {statusSuccess}
+        </Alert>
+      )}
+      {passwordResetError && (
+        <Alert variant="error" title="Password reset request failed">
+          {passwordResetError}
+        </Alert>
+      )}
+      {passwordResetSuccess && (
+        <Alert variant="success" title="Password reset requested">
+          {passwordResetSuccess}
         </Alert>
       )}
 

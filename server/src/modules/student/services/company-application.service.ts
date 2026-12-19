@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { USER_STATUSES } from '../../../shared/constants/roles';
@@ -15,8 +14,6 @@ import type {
   CompanyFilterOptionsDTO,
   StudentApplicationDTO,
   StudentEligibilityDTO,
-  UploadedResumeDTO,
-  UploadedResumeRecord,
 } from '../types';
 import type {
   ApplicationFilterQueryDTO,
@@ -25,17 +22,8 @@ import type {
 } from '../validations/company-application.validation';
 import {
   PLACEMENTS,
-  UPLOADED_RESUMES,
   getOrCreateStudentProfile,
 } from './student-store';
-
-const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-const ALLOWED_RESUME_EXTENSIONS = new Set(['.pdf', '.docx']);
-const ALLOWED_RESUME_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/octet-stream',
-]);
 
 const capacityWithCompanyInclude = {
   company: true,
@@ -128,15 +116,7 @@ function mapApplicationToDTO(
     academicYear: application.capacity.academicYear,
     priority: application.priority,
     preferredPosition: application.preferredPosition,
-    preferredLocation: application.preferredLocation,
-    skills: application.skills,
     cgpaSnapshot: application.cgpaSnapshot,
-    resumeUrl: application.resumeUrl,
-    resumeFileName: application.resumeFileName,
-    previousExperience: application.previousExperience,
-    certificateUrl: application.certificateUrl,
-    certificateFileName: application.certificateFileName,
-    coverNote: application.coverNote,
     status: application.status,
     reviewNote: application.reviewNote,
     reviewedAt: application.reviewedAt ? application.reviewedAt.toISOString() : null,
@@ -405,126 +385,6 @@ export async function getAvailableCompanyCapacityById(
   return mapCapacityToDTO(capacity, existingApplication ?? undefined);
 }
 
-export function saveStudentDocument(
-  studentId: string,
-  rawFileName: string,
-  mimeType: string,
-  content: Buffer,
-  urlPrefix: '/api/student/resumes/' | '/api/student/documents/' = '/api/student/documents/'
-): UploadedResumeDTO {
-  if (!Buffer.isBuffer(content) || content.length === 0) {
-    throw new AppError(
-      'Uploaded document file cannot be empty.',
-      400,
-      'VALIDATION_ERROR'
-    );
-  }
-
-  if (content.length > MAX_RESUME_BYTES) {
-    throw new AppError(
-      'Uploaded file exceeds the 5MB maximum size limit.',
-      413,
-      'FILE_TOO_LARGE'
-    );
-  }
-
-  const safeName = path.basename(rawFileName || 'document.pdf').replace(/[^\w.\-() ]+/g, '_');
-  const extension = path.extname(safeName).toLowerCase();
-  const normalizedMime = mimeType.split(';')[0].trim().toLowerCase();
-
-  if (
-    !ALLOWED_RESUME_EXTENSIONS.has(extension) ||
-    (normalizedMime && !ALLOWED_RESUME_MIME_TYPES.has(normalizedMime))
-  ) {
-    throw new AppError(
-      'Only PDF (.pdf) and Word (.docx) files are allowed.',
-      400,
-      'INVALID_FILE_TYPE'
-    );
-  }
-
-  const resolvedMime =
-    extension === '.pdf'
-      ? 'application/pdf'
-      : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-  const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const fileUrl = `${urlPrefix}${id}`;
-
-  const record: UploadedResumeRecord = {
-    id,
-    studentId,
-    fileUrl,
-    originalName: safeName,
-    mimeType: resolvedMime,
-    sizeBytes: content.length,
-    content,
-    uploadedAt: new Date().toISOString(),
-  };
-
-  UPLOADED_RESUMES.set(id, record);
-
-  return {
-    fileUrl: record.fileUrl,
-    originalName: record.originalName,
-    mimeType: record.mimeType,
-    sizeBytes: record.sizeBytes,
-  };
-}
-
-export function saveStudentResume(
-  studentId: string,
-  rawFileName: string,
-  mimeType: string,
-  content: Buffer
-): UploadedResumeDTO {
-  return saveStudentDocument(
-    studentId,
-    rawFileName,
-    mimeType,
-    content,
-    '/api/student/resumes/'
-  );
-}
-
-export function getStudentResumeById(
-  studentId: string,
-  documentId: string
-): UploadedResumeRecord {
-  const record = UPLOADED_RESUMES.get(documentId);
-  if (!record) {
-    throw new AppError('Document file not found.', 404, 'NOT_FOUND');
-  }
-  if (record.studentId !== studentId) {
-    throw new AppError(
-      'You are not authorized to access another student’s document.',
-      403,
-      'FORBIDDEN'
-    );
-  }
-  return record;
-}
-
-function resolveOwnedDocumentAttachment(
-  studentId: string,
-  fileUrl: string | undefined,
-  fallbackName: string | undefined
-): { url: string | null; name: string | null } {
-  if (!fileUrl) {
-    return { url: null, name: null };
-  }
-
-  const prefixes = ['/api/student/resumes/', '/api/student/documents/'];
-  const matchedPrefix = prefixes.find((prefix) => fileUrl.startsWith(prefix));
-  if (matchedPrefix) {
-    const docId = fileUrl.slice(matchedPrefix.length);
-    const stored = getStudentResumeById(studentId, docId);
-    return { url: stored.fileUrl, name: stored.originalName };
-  }
-
-  return { url: fileUrl, name: fallbackName ?? 'Attachment' };
-}
-
 export async function submitStudentApplication(
   user: AuthenticatedUser,
   payload: SubmitApplicationDTO
@@ -605,20 +465,10 @@ export async function submitStudentApplication(
     );
   }
 
-  const resumeAttachment = resolveOwnedDocumentAttachment(
-    user.id,
-    payload.resumeUrl,
-    payload.resumeFileName
-  );
-  const certificateAttachment = resolveOwnedDocumentAttachment(
-    user.id,
-    payload.certificateUrl,
-    payload.certificateFileName
-  );
-
-  const normalizedSkills = Array.from(
-    new Set(payload.skills.map((skill) => skill.trim()).filter(Boolean))
-  );
+  const resolvedPosition =
+    payload.preferredPosition ??
+    capacity.availablePositions[0] ??
+    capacity.title;
 
   const persisted = await prisma.$transaction(
     async (tx) => {
@@ -662,16 +512,8 @@ export async function submitStudentApplication(
 
       const applicationData = {
         priority: payload.priority,
-        preferredPosition: payload.preferredPosition ?? null,
-        preferredLocation: payload.preferredLocation,
-        skills: normalizedSkills,
+        preferredPosition: resolvedPosition,
         cgpaSnapshot: eligibility.cgpa,
-        resumeUrl: resumeAttachment.url,
-        resumeFileName: resumeAttachment.name,
-        previousExperience: payload.previousExperience ?? null,
-        certificateUrl: certificateAttachment.url,
-        certificateFileName: certificateAttachment.name,
-        coverNote: payload.coverNote ?? null,
         status: 'PENDING' as const,
         reviewedById: null,
         reviewedAt: null,

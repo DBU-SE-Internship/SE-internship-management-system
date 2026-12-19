@@ -1,7 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../../shared/utils/apiResponse';
 import {
-  getStudentAcademicMilestones,
   getStudentDashboardSummary,
   getStudentDefenseScheduleById,
   getStudentDefenseSchedules,
@@ -58,24 +57,6 @@ export async function getStudentScheduleByIdHandler(
       res,
       schedule,
       'Student defense schedule retrieved successfully.'
-    );
-  } catch (error) {
-    next(error);
-  }
-}
-
-export async function getStudentMilestonesHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const user = requireAuthenticatedUser(req);
-    const milestones = await getStudentAcademicMilestones(user);
-    ApiResponse.success(
-      res,
-      milestones,
-      'Student academic milestones retrieved successfully.'
     );
   } catch (error) {
     next(error);

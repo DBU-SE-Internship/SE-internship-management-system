@@ -6,6 +6,10 @@ import { RoleGuard } from '@/components/auth/role-guard';
 import { Badge } from '@/components/ui/badge';
 import { useSession } from '@/lib/auth-client';
 import {
+  ALLOWED_FILE_ACCEPT,
+  validateSelectedFile,
+} from '@/lib/file-validation';
+import {
   deleteDirectMessage,
   editDirectMessage,
   fetchConversationMessages,
@@ -300,6 +304,12 @@ export function MentorMessagesView() {
   }
 
   async function handleFileUpload(file: File) {
+    const validationError = validateSelectedFile(file, 5 * 1024 * 1024);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setIsUploading(true);
     setError(null);
     try {
@@ -816,6 +826,7 @@ export function MentorMessagesView() {
                   <input
                     ref={fileInputRef}
                     type="file"
+                    accept={ALLOWED_FILE_ACCEPT}
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];

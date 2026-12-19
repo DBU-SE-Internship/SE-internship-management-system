@@ -9,15 +9,20 @@ import {
   changePasswordHandler,
   forgotPasswordHandler,
   getMeHandler,
+  getProfileHandler,
+  listSessionsHandler,
   loginHandler,
   logoutHandler,
   resetPasswordHandler,
+  revokeOtherSessionsHandler,
+  updateProfileHandler,
 } from './auth.controller';
 import {
   changePasswordSchema,
   forgotPasswordSchema,
   portalLoginSchema,
   resetPasswordSchema,
+  updateProfileSchema,
 } from './auth.validation';
 
 const router = Router();
@@ -30,6 +35,19 @@ router.post(
 );
 router.post('/logout', authenticateSession, logoutHandler);
 router.get('/me', authenticateSession, getMeHandler);
+router.get('/profile', authenticateSession, getProfileHandler);
+router.patch(
+  '/profile',
+  authenticateSession,
+  validate({ body: updateProfileSchema }),
+  updateProfileHandler
+);
+router.get('/sessions', authenticateSession, listSessionsHandler);
+router.post(
+  '/sessions/revoke-others',
+  authenticateSession,
+  revokeOtherSessionsHandler
+);
 router.post(
   '/change-password',
   authenticateSession,

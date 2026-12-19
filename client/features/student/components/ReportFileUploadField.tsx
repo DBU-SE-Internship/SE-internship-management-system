@@ -2,6 +2,11 @@
 
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import {
+  ALLOWED_FILE_ACCEPT,
+  ALLOWED_FILE_EXTENSIONS,
+  ALLOWED_FILE_LABEL,
+} from '@/lib/file-validation';
 import type { UploadedReportFileResult } from '../types/student.types';
 
 const BYTES_PER_MB = 1024 * 1024;
@@ -9,11 +14,10 @@ const BYTES_PER_MB = 1024 * 1024;
 type FilePolicyPreset = 'report' | 'appealEvidence';
 
 const SHARED_PDF_IMAGE_POLICY = {
-  extensions: ['.pdf', '.png', '.jpg', '.jpeg'],
-  accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg',
-  formatLabel: 'PDF, PNG, or JPG/JPEG only',
-  errorMessage:
-    'INVALID_FILE_TYPE: Only PDF (.pdf), PNG (.png), and JPEG (.jpg, .jpeg) files are accepted.',
+  extensions: ALLOWED_FILE_EXTENSIONS,
+  accept: ALLOWED_FILE_ACCEPT,
+  formatLabel: `${ALLOWED_FILE_LABEL} only`,
+  errorMessage: `INVALID_FILE_TYPE: Only ${ALLOWED_FILE_LABEL} files are accepted.`,
 };
 
 const FILE_POLICY_PRESETS: Record<

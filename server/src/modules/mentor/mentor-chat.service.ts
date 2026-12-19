@@ -1,5 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  ALLOWED_FILE_DESCRIPTION,
+  ALLOWED_FILE_EXTENSIONS_SET,
+  ALLOWED_FILE_MIME_TYPES_SET,
+} from '../../shared/constants/fileTypes';
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../shared/utils/AppError';
 import {
@@ -15,18 +20,6 @@ import type {
 } from './mentor.types';
 
 const CHAT_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'mentor-chat');
-
-const ALLOWED_MIME_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
-  'application/zip',
-]);
 
 function ensureUploadDir(): void {
   if (!fs.existsSync(CHAT_UPLOAD_DIR)) {
@@ -628,9 +621,14 @@ export function saveChatAttachment(
   mimeType: string,
   buffer: Buffer
 ): ChatUploadedAttachmentDTO {
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+  const ext = path.extname(originalName || '').toLowerCase();
+  const normalizedMime = mimeType.split(';')[0].trim().toLowerCase();
+  if (
+    !ALLOWED_FILE_MIME_TYPES_SET.has(normalizedMime) ||
+    !ALLOWED_FILE_EXTENSIONS_SET.has(ext)
+  ) {
     throw new AppError(
-      'Unsupported file type. Allowed: images, PDF, DOC/DOCX, TXT, ZIP.',
+      `Unsupported file type. Allowed: ${ALLOWED_FILE_DESCRIPTION}.`,
       400,
       'VALIDATION_ERROR'
     );

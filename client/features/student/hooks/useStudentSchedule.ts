@@ -1,18 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  fetchStudentAcademicMilestones,
-  fetchStudentDefenseSchedules,
-} from '../api/student.api';
-import type {
-  StudentAcademicMilestones,
-  StudentDefenseScheduleItem,
-} from '../types/student.types';
+import { fetchStudentDefenseSchedules } from '../api/student.api';
+import type { StudentDefenseScheduleItem } from '../types/student.types';
 
 export function useStudentSchedule() {
-  const [milestones, setMilestones] =
-    useState<StudentAcademicMilestones | null>(null);
   const [schedules, setSchedules] = useState<StudentDefenseScheduleItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -23,12 +15,8 @@ export function useStudentSchedule() {
 
     async function loadScheduleData() {
       try {
-        const [milestonesResult, schedulesResult] = await Promise.all([
-          fetchStudentAcademicMilestones(),
-          fetchStudentDefenseSchedules(),
-        ]);
+        const schedulesResult = await fetchStudentDefenseSchedules();
         if (!active) return;
-        setMilestones(milestonesResult);
         setSchedules(schedulesResult);
         setErrorMessage(null);
       } catch (error) {
@@ -36,7 +24,7 @@ export function useStudentSchedule() {
         const message =
           error instanceof Error
             ? error.message
-            : 'Unable to load your academic milestones and defense schedule.';
+            : 'Unable to load your defense schedule.';
         setErrorMessage(message);
       } finally {
         if (active) {
@@ -68,7 +56,6 @@ export function useStudentSchedule() {
   }, []);
 
   return {
-    milestones,
     schedules,
     isLoading,
     errorMessage,

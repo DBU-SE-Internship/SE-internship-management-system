@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT } from '../notifications.events';
 import {
   fetchDepartmentHeadNotifications,
   markAllDepartmentHeadNotificationsAsRead,
@@ -43,6 +44,22 @@ export function useDepartmentHeadNotifications() {
   }, []);
 
   useEffect(() => {
+    const handleNotificationsUpdated = () => {
+      void refresh();
+    };
+    window.addEventListener(
+      DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+      handleNotificationsUpdated
+    );
+    return () => {
+      window.removeEventListener(
+        DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+        handleNotificationsUpdated
+      );
+    };
+  }, [refresh]);
+
+  useEffect(() => {
     let isCurrent = true;
     void fetchDepartmentHeadNotifications()
       .then((nextFeed) => {
@@ -83,6 +100,9 @@ export function useDepartmentHeadNotifications() {
       try {
         await markDepartmentHeadNotificationAsRead(notificationId);
         setError(null);
+        window.dispatchEvent(
+          new CustomEvent(DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT)
+        );
       } catch (requestError) {
         setFeed(previousFeed);
         setError(getErrorMessage(requestError));
@@ -106,6 +126,9 @@ export function useDepartmentHeadNotifications() {
     try {
       await markAllDepartmentHeadNotificationsAsRead();
       setError(null);
+      window.dispatchEvent(
+        new CustomEvent(DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT)
+      );
     } catch (requestError) {
       setFeed(previousFeed);
       setError(getErrorMessage(requestError));

@@ -112,6 +112,7 @@ export async function getManagedCompany(companyId: string): Promise<CompanyDetai
 
   return {
     ...mapCompanySummary(company),
+    representativeEmail: company.members[0]?.email ?? null,
     opportunities: company.capacities.map((capacity) => ({
       id: capacity.id,
       companyId: capacity.companyId,

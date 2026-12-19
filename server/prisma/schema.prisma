@@ -852,30 +852,22 @@ model Placement {
 }
 
 model InternshipApplication {
-  id                  String                      @id @default(cuid())
-  studentId           String
-  student             User                        @relation("InternshipApplicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
-  capacityId          String
-  capacity            CompanyCapacity             @relation(fields: [capacityId], references: [id], onDelete: Restrict)
-  priority            Int
-  preferredPosition   String?
-  preferredLocation   String
-  skills              String[]                    @default([])
-  cgpaSnapshot        Float?
-  resumeUrl           String?
-  resumeFileName      String?
-  previousExperience  String?
-  certificateUrl      String?
-  certificateFileName String?
-  coverNote           String?                     @db.Text
-  status              InternshipApplicationStatus @default(PENDING)
-  reviewedById        String?
-  reviewedBy          User?                       @relation("InternshipApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedAt          DateTime?
-  reviewNote          String?                     @db.Text
-  createdAt           DateTime                    @default(now())
-  updatedAt           DateTime                    @updatedAt
-  placement           Placement?
+  id                String                      @id @default(cuid())
+  studentId         String
+  student           User                        @relation("InternshipApplicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  capacityId        String
+  capacity          CompanyCapacity             @relation(fields: [capacityId], references: [id], onDelete: Restrict)
+  priority          Int
+  preferredPosition String?
+  cgpaSnapshot      Float?
+  status            InternshipApplicationStatus @default(PENDING)
+  reviewedById      String?
+  reviewedBy        User?                       @relation("InternshipApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime?
+  reviewNote        String?                     @db.Text
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+  placement         Placement?
 
   @@unique([studentId, capacityId])
   @@index([studentId, status])
