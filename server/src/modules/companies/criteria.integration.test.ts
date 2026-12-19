@@ -757,7 +757,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
     assert.equal(repApproveAttempt.status, 403);
   });
 
-  it('locks criteria in SUBMITTED status, blocks unapproved policy approval, allows edits in REVISION_REQUESTED, and preserves history on resubmit (#383, #384)', async () => {
+  it('publishes a draft immediately and allows Company Representatives to manage approved criteria (#383, #384)', async () => {
     const submitRes = await fetch(
       `${baseUrl}/api/companies/me/capacities/${capacityId}/submit`,
       {
@@ -766,39 +766,64 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
       }
     );
     assert.equal(submitRes.status, 200);
+    const publishBody = (await submitRes.json()) as {
+      data: { status: string };
+    };
+    assert.equal(publishBody.data.status, 'APPROVED');
 
-    // Student cannot view criteria while capacity is only SUBMITTED
-    const studentHidden = await fetch(
+    // Approved criteria are immediately visible to Students.
+    const studentCriteria = await fetch(
       `${baseUrl}/api/companies/approved-capacities/${capacityId}/criteria`,
       { headers: { Cookie: studentCookie } }
     );
-    assert.equal(studentHidden.status, 404);
+    assert.equal(studentCriteria.status, 200);
 
-    // Criteria cannot be modified while SUBMITTED
-    const blockedAcademic = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/academic`,
+    // Legacy SUBMITTED announcements remain locked for Company Representatives.
+    await prisma.companyCapacity.update({
+      where: { id: capacityId },
+      data: { status: 'SUBMITTED' },
+    });
+    try {
+      const legacyEdit = await fetch(
+        `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/work-modality`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+          body: JSON.stringify({ workModality: 'ON_SITE' }),
+        }
+      );
+      assert.equal(legacyEdit.status, 403);
+    } finally {
+      await prisma.companyCapacity.update({
+        where: { id: capacityId },
+        data: { status: 'APPROVED' },
+      });
+    }
+
+    // Company Representatives can continue to manage criteria after publishing.
+    const updatedModality = await fetch(
+      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/work-modality`,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: repACookie },
-        body: JSON.stringify({ minimumCgpa: 3.9 }),
+        body: JSON.stringify({ workModality: 'REMOTE' }),
       }
     );
-    assert.equal(blockedAcademic.status, 403);
+    assert.equal(updatedModality.status, 200);
 
-    const blockedSkillAdd = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/skills`,
+    const criteriaDetail = await fetch(
+      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria`,
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
-        body: JSON.stringify({
-          skillName: 'GraphQL',
-          requirementType: 'PREFERRED',
-        }),
+        headers: { Cookie: repACookie },
       }
     );
-    assert.equal(blockedSkillAdd.status, 403);
+    const criteriaBody = (await criteriaDetail.json()) as {
+      data: { isEditable: boolean; workModality: string | null };
+    };
+    assert.equal(criteriaBody.data.isEditable, true);
+    assert.equal(criteriaBody.data.workModality, 'REMOTE');
 
-    // Department Head sees criteria in review & company opportunity endpoints (#384)
+    // Department Head can inspect the published criteria without reviewing it.
     const dhReviewList = await fetch(
       `${baseUrl}/api/companies/capacities?companyId=${compAId}`,
       { headers: { Cookie: dhCookie } }
@@ -817,7 +842,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
     const matchedReview = dhReviewBody.data.find((i) => i.id === capacityId);
     assert.ok(matchedReview);
     assert.equal(matchedReview.selectionCriteria.academicEligibility.minimumCgpa, 2.85);
-    assert.equal(matchedReview.selectionCriteria.workModality, 'HYBRID');
+    assert.equal(matchedReview.selectionCriteria.workModality, 'REMOTE');
     assert.equal(
       matchedReview.selectionCriteria.allocationPreference
         .allocationAuthorizationStatus,
@@ -845,8 +870,8 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
       2.85
     );
 
-    // Department Head cannot APPROVE capacity while reserved-slot policy is still PENDING_APPROVAL
-    const prematureApprove = await fetch(
+    // A second Department Head capacity approval is no longer required.
+    const unnecessaryReview = await fetch(
       `${baseUrl}/api/companies/capacities/${capacityId}/review`,
       {
         method: 'PATCH',
@@ -854,65 +879,10 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
         body: JSON.stringify({ decision: 'APPROVED' }),
       }
     );
-    assert.equal(prematureApprove.status, 409);
-
-    // Department Head requests revision -> criteria becomes editable again (#383)
-    const revReq = await fetch(
-      `${baseUrl}/api/companies/capacities/${capacityId}/review`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
-        body: JSON.stringify({
-          decision: 'REVISION_REQUESTED',
-          reviewFeedback: 'Please update work modality to REMOTE and clarify CGPA.',
-        }),
-      }
-    );
-    assert.equal(revReq.status, 200);
-
-    const editModalityInRevision = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/work-modality`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
-        body: JSON.stringify({ workModality: 'REMOTE' }),
-      }
-    );
-    assert.equal(editModalityInRevision.status, 200);
-
-    // Resubmit preserves criteria history snapshot (#383)
-    const resubmitRes = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${capacityId}/resubmit`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
-        body: JSON.stringify({
-          note: 'Updated work modality to REMOTE as requested.',
-        }),
-      }
-    );
-    assert.equal(resubmitRes.status, 200);
-
-    const criteriaAfterResubmit = await fetch(
-      `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria`,
-      { headers: { Cookie: repACookie } }
-    );
-    assert.equal(criteriaAfterResubmit.status, 200);
-    const resubmitBody = (await criteriaAfterResubmit.json()) as {
-      data: {
-        workModality: string;
-        histories: Array<{ action: string }>;
-      };
-    };
-    assert.equal(resubmitBody.data.workModality, 'REMOTE');
-    assert.ok(
-      resubmitBody.data.histories.some(
-        (entry) => entry.action === 'PRESERVED_ON_RESUBMIT'
-      )
-    );
+    assert.equal(unnecessaryReview.status, 400);
   });
 
-  it('authorizes policy, approves capacity, locks criteria edits, and exposes safe criteria to Students (#381, #383, #385)', async () => {
+  it('authorizes allocation policy and exposes editable approved criteria safely to Students (#381, #383, #385)', async () => {
     const authRes = await fetch(
       `${baseUrl}/api/companies/capacities/${capacityId}/criteria/allocation-policy`,
       {
@@ -926,21 +896,8 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
     );
     assert.equal(authRes.status, 200);
 
-    const approveRes = await fetch(
-      `${baseUrl}/api/companies/capacities/${capacityId}/review`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Cookie: dhCookie },
-        body: JSON.stringify({
-          decision: 'APPROVED',
-          reviewFeedback: 'Criteria and capacity verified and approved.',
-        }),
-      }
-    );
-    assert.equal(approveRes.status, 200);
-
-    // Criteria must remain locked while APPROVED
-    const lockedAfterApprove = await fetch(
+    // Approved opportunity criteria remain editable by the Company Representative.
+    const editAfterApproval = await fetch(
       `${baseUrl}/api/companies/me/capacities/${capacityId}/criteria/work-modality`,
       {
         method: 'PUT',
@@ -948,7 +905,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
         body: JSON.stringify({ workModality: 'ON_SITE' }),
       }
     );
-    assert.equal(lockedAfterApprove.status, 403);
+    assert.equal(editAfterApproval.status, 200);
 
     // Student sees approved selection criteria via approved-capacities (#385)
     const studentList = await fetch(
@@ -972,7 +929,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
     const match = listBody.data.find((item) => item.id === capacityId);
     assert.ok(match);
     assert.equal(match.selectionCriteria.minimumCgpa, 2.85);
-    assert.equal(match.selectionCriteria.workModality, 'REMOTE');
+    assert.equal(match.selectionCriteria.workModality, 'ON_SITE');
     assert.equal(match.selectionCriteria.approvedReservedFemaleSlots, 2);
     assert.equal(match.selectionCriteria.technicalSkills[0].skillName, 'TypeScript');
 
@@ -985,7 +942,7 @@ describe('Student Selection Criteria Management (#376–#385, #389)', () => {
     const detailBody = (await studentDetail.json()) as {
       data: Record<string, unknown>;
     };
-    assert.equal(detailBody.data.workModality, 'REMOTE');
+    assert.equal(detailBody.data.workModality, 'ON_SITE');
     assert.equal(detailBody.data.minimumCgpa, 2.85);
     assert.equal('histories' in detailBody.data, false);
     assert.equal('allocationPolicyJustification' in detailBody.data, false);

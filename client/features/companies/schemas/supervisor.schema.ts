@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   noDigitTextField,
-  optionalPhoneField,
+  optionalEthiopianPhoneField,
   personNameField,
 } from './validation.helpers';
 
@@ -15,7 +15,7 @@ export const supervisorFormSchema = z.object({
     .email('Enter a valid corporate email address.'),
   technicalPosition: noDigitTextField('Technical position', 2, 100),
   department: noDigitTextField('Department or team', 2, 100),
-  phoneNumber: optionalPhoneField('Phone number'),
+  phoneNumber: optionalEthiopianPhoneField('Phone number'),
 });
 
 export type SupervisorFormValues = z.infer<typeof supervisorFormSchema>;

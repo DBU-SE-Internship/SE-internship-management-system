@@ -35,6 +35,7 @@ let compAId = '';
 let studentUserId = '';
 let supervisor1ProfileId = '';
 let supervisor1UserId = '';
+let supervisor1InitialPassword = '';
 let supervisor1Cookie = '';
 let placementId = '';
 
@@ -74,6 +75,31 @@ async function cleanup(): Promise<void> {
   await prisma.company.deleteMany({
     where: { name: { in: [COMP_A_NAME, COMP_B_NAME] } },
   });
+
+  const testUsers = await prisma.user.findMany({
+    where: {
+      email: {
+        in: [
+          REP_A_EMAIL,
+          REP_B_EMAIL,
+          STUDENT_EMAIL,
+          SUP_1_EMAIL,
+          SUP_1_UPDATED_EMAIL,
+        ],
+      },
+    },
+    select: { id: true },
+  });
+  const testUserIds = testUsers.map((u) => u.id);
+  if (testUserIds.length > 0) {
+    await prisma.verification.deleteMany({
+      where: {
+        identifier: {
+          in: testUserIds.map((id) => `supervisor-temp-credential:${id}`),
+        },
+      },
+    });
+  }
 
   await prisma.user.deleteMany({
     where: {
@@ -316,11 +342,44 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
       regBody.data.supervisor.accountStatus,
       'PENDING_PASSWORD_CHANGE'
     );
-    assert.equal(regBody.data.provisioning.temporaryPassword, 'Supervisor@1234');
+    assert.ok(
+      regBody.data.provisioning.temporaryPassword.length >= 12,
+      'Expected random temporary password of at least 12 characters'
+    );
+    assert.notEqual(
+      regBody.data.provisioning.temporaryPassword,
+      'Supervisor@1234'
+    );
     assert.equal(regBody.data.provisioning.activationRequired, true);
 
     supervisor1ProfileId = regBody.data.supervisor.id;
     supervisor1UserId = regBody.data.supervisor.userId;
+    supervisor1InitialPassword = regBody.data.provisioning.temporaryPassword;
+
+    // Pending temporary password remains visible on supervisor detail until activated, encrypted in DB
+    const detailWhilePending = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
+      { headers: { Cookie: repACookie } }
+    );
+    const detailPendingBody = (await detailWhilePending.json()) as {
+      data: {
+        accountStatus: string;
+        pendingTemporaryPassword: string | null;
+      };
+    };
+    assert.equal(detailWhilePending.status, 200);
+    assert.equal(detailPendingBody.data.accountStatus, 'PENDING_PASSWORD_CHANGE');
+    assert.equal(
+      detailPendingBody.data.pendingTemporaryPassword,
+      supervisor1InitialPassword
+    );
+
+    const storedVerification = await prisma.verification.findFirst({
+      where: { identifier: `supervisor-temp-credential:${supervisor1UserId}` },
+      select: { value: true },
+    });
+    assert.ok(storedVerification?.value);
+    assert.notEqual(storedVerification.value, supervisor1InitialPassword);
 
     // Duplicate email rejected with 409 CONFLICT
     const dupRes = await fetch(`${baseUrl}/api/companies/me/supervisors`, {
@@ -342,7 +401,7 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: SUP_1_EMAIL,
-        password: 'Supervisor@1234',
+        password: supervisor1InitialPassword,
       }),
     });
     const loginBody = (await loginRes.json()) as {
@@ -361,7 +420,7 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: supervisor1Cookie },
       body: JSON.stringify({
-        currentPassword: 'Supervisor@1234',
+        currentPassword: supervisor1InitialPassword,
         newPassword: 'Supervisor@New1234',
         confirmPassword: 'Supervisor@New1234',
       }),
@@ -374,17 +433,22 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
     });
     assert.equal(supDashRes.status, 200);
 
-    // Company Rep detail now reflects ACTIVE account status
+    // Company Rep detail now reflects ACTIVE account status and clears pendingTemporaryPassword
     const detailRes = await fetch(
       `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
       { headers: { Cookie: repACookie } }
     );
     const detailBody = (await detailRes.json()) as {
-      data: { accountStatus: string; serviceStatus: string };
+      data: {
+        accountStatus: string;
+        serviceStatus: string;
+        pendingTemporaryPassword: string | null;
+      };
     };
     assert.equal(detailRes.status, 200);
     assert.equal(detailBody.data.accountStatus, 'ACTIVE');
     assert.equal(detailBody.data.serviceStatus, 'ACTIVE');
+    assert.equal(detailBody.data.pendingTemporaryPassword, null);
   });
 
   it('lists supervisors, enforces cross-company isolation, and updates permitted fields while preserving placements (#407–#409, #414)', async () => {
@@ -432,7 +496,7 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
     );
     assert.equal(crossUpdate.status, 403);
 
-    // Numeric characters in name/role/department or invalid phone must fail validation
+    // Numeric characters in name/role/department or non-Ethiopian phone must fail validation
     const invalidUpdateRes = await fetch(
       `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
       {
@@ -442,10 +506,36 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
           fullName: 'Samuel 2nd',
           technicalPosition: 'Architect 99',
           department: 'Platform 3',
+          phoneNumber: '+14155550199',
         }),
       }
     );
     assert.equal(invalidUpdateRes.status, 422);
+
+    const invalidPrefixPhoneRes = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          phoneNumber: '0811223344',
+        }),
+      }
+    );
+    assert.equal(invalidPrefixPhoneRes.status, 422);
+
+    // Valid Ethiopian 07 / +2517 / 09 mobile formats are accepted
+    const validLocalPhoneRes = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: repACookie },
+        body: JSON.stringify({
+          phoneNumber: '0711223344',
+        }),
+      }
+    );
+    assert.equal(validLocalPhoneRes.status, 200);
 
     // Legitimate update + placement preserved
     const updateRes = await fetch(
@@ -458,6 +548,7 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
           corporateEmail: SUP_1_UPDATED_EMAIL,
           technicalPosition: 'Principal Systems Architect',
           department: 'Core Infrastructure',
+          phoneNumber: '0911223344',
         }),
       }
     );
@@ -560,5 +651,121 @@ describe('Company Rep Industry Supervisor Management (#405–#419)', () => {
       }),
     });
     assert.equal(restoredLogin.status, 200);
+  });
+
+  it('resets active supervisor password to unique random temporary passwords and persists until supervisor changes password', async () => {
+    // Cross-company reset blocked
+    const crossResetRes = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}/reset-password`,
+      { method: 'POST', headers: { Cookie: repBCookie } }
+    );
+    assert.equal(crossResetRes.status, 403);
+
+    // First reset produces a new random password different from initial & previous password
+    const reset1Res = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}/reset-password`,
+      { method: 'POST', headers: { Cookie: repACookie } }
+    );
+    const reset1Body = (await reset1Res.json()) as {
+      data: {
+        accountStatus: string;
+        pendingTemporaryPassword: string | null;
+      };
+    };
+    assert.equal(reset1Res.status, 200);
+    assert.equal(reset1Body.data.accountStatus, 'PENDING_PASSWORD_CHANGE');
+    assert.ok(
+      reset1Body.data.pendingTemporaryPassword &&
+        reset1Body.data.pendingTemporaryPassword.length >= 12
+    );
+    const reset1Password = reset1Body.data.pendingTemporaryPassword;
+    assert.notEqual(reset1Password, supervisor1InitialPassword);
+    assert.notEqual(reset1Password, 'Supervisor@New1234');
+
+    // Second reset generates yet another distinct random temporary password
+    const reset2Res = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}/reset-password`,
+      { method: 'POST', headers: { Cookie: repACookie } }
+    );
+    const reset2Body = (await reset2Res.json()) as {
+      data: {
+        accountStatus: string;
+        pendingTemporaryPassword: string | null;
+      };
+    };
+    assert.equal(reset2Res.status, 200);
+    assert.equal(reset2Body.data.accountStatus, 'PENDING_PASSWORD_CHANGE');
+    assert.ok(reset2Body.data.pendingTemporaryPassword);
+    const reset2Password = reset2Body.data.pendingTemporaryPassword;
+    assert.notEqual(reset2Password, reset1Password);
+
+    // Detail endpoint keeps returning the latest temporary password until supervisor logs in and changes it
+    const pendingDetailRes = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
+      { headers: { Cookie: repACookie } }
+    );
+    const pendingDetailBody = (await pendingDetailRes.json()) as {
+      data: {
+        accountStatus: string;
+        pendingTemporaryPassword: string | null;
+      };
+    };
+    assert.equal(pendingDetailRes.status, 200);
+    assert.equal(pendingDetailBody.data.accountStatus, 'PENDING_PASSWORD_CHANGE');
+    assert.equal(pendingDetailBody.data.pendingTemporaryPassword, reset2Password);
+
+    // Old password no longer works
+    const staleLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: SUP_1_UPDATED_EMAIL,
+        password: 'Supervisor@New1234',
+      }),
+    });
+    assert.equal(staleLogin.status, 401);
+
+    // Supervisor logs in with reset2Password, gets redirected to /change-password, and sets a real password
+    const tempLogin = await fetch(`${baseUrl}/api/portal-auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: SUP_1_UPDATED_EMAIL,
+        password: reset2Password,
+      }),
+    });
+    const tempLoginBody = (await tempLogin.json()) as {
+      data: { redirectTo: string; user: { status: string } };
+    };
+    assert.equal(tempLogin.status, 200);
+    assert.equal(tempLoginBody.data.user.status, 'PENDING_PASSWORD_CHANGE');
+    assert.equal(tempLoginBody.data.redirectTo, '/change-password');
+    const tempCookie = extractSessionCookie(tempLogin.headers.getSetCookie());
+
+    const changeRes = await fetch(`${baseUrl}/api/portal-auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: tempCookie },
+      body: JSON.stringify({
+        currentPassword: reset2Password,
+        newPassword: 'Supervisor@Final1234',
+        confirmPassword: 'Supervisor@Final1234',
+      }),
+    });
+    assert.equal(changeRes.status, 200);
+
+    // Detail endpoint now reflects ACTIVE and clears pendingTemporaryPassword
+    const activeDetailRes = await fetch(
+      `${baseUrl}/api/companies/me/supervisors/${supervisor1ProfileId}`,
+      { headers: { Cookie: repACookie } }
+    );
+    const activeDetailBody = (await activeDetailRes.json()) as {
+      data: {
+        accountStatus: string;
+        pendingTemporaryPassword: string | null;
+      };
+    };
+    assert.equal(activeDetailRes.status, 200);
+    assert.equal(activeDetailBody.data.accountStatus, 'ACTIVE');
+    assert.equal(activeDetailBody.data.pendingTemporaryPassword, null);
   });
 });

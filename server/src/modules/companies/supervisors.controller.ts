@@ -8,6 +8,7 @@ import {
   listMyCompanySupervisors,
   reactivateMyCompanySupervisor,
   registerMyCompanySupervisor,
+  resetMyCompanySupervisorPassword,
   updateMyCompanySupervisor,
 } from './supervisors.service';
 import {
@@ -132,6 +133,27 @@ export async function reactivateMyCompanySupervisorHandler(
       res,
       detail,
       'Industry supervisor reactivated successfully.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetMyCompanySupervisorPasswordHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { supervisorId } = req.params as unknown as SupervisorIdParamsDTO;
+    const detail = await resetMyCompanySupervisorPassword(
+      requireUser(req),
+      supervisorId
+    );
+    ApiResponse.success(
+      res,
+      detail,
+      'Temporary supervisor password generated. The supervisor must change it on next login.'
     );
   } catch (error) {
     next(error);

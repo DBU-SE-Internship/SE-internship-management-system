@@ -87,6 +87,9 @@ const COMPANY_PLACEMENT_INCLUDE = {
       actor: { select: { id: true, name: true } },
     },
   },
+  recommendationLetter: {
+    select: { id: true },
+  },
 } satisfies Prisma.PlacementInclude;
 
 type CompanyPlacementRecord = Prisma.PlacementGetPayload<{
@@ -250,6 +253,7 @@ function mapPlacementSummary(
     supervisor: mapPersonnel(record.supervisor),
     mentor: mapPersonnel(record.mentor),
     hasOfficialLetter: true,
+    hasRecommendationLetter: Boolean(record.recommendationLetter),
     letterDownloadUrl: `/api/companies/me/placements/${record.id}/letter/download`,
     assignedAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
@@ -398,6 +402,22 @@ async function tryReadStoredUploadPdf(
   }
 }
 
+export async function getMyCompanyPlacementFilterOptions(
+  user: AuthenticatedUser
+): Promise<{ academicYears: string[] }> {
+  const companyId = requireRepCompanyId(user);
+  const rows = await prisma.placement.findMany({
+    where: { companyId },
+    distinct: ['academicYear'],
+    orderBy: [{ academicYear: 'desc' }],
+    select: { academicYear: true },
+  });
+
+  return {
+    academicYears: rows.map((row) => row.academicYear),
+  };
+}
+
 /**
  * FR-04.1: List finalized student placements officially assigned to the rep's company.
  */
@@ -412,6 +432,11 @@ export async function listMyCompanyPlacements(
     companyId,
     ...(query.academicYear ? { academicYear: query.academicYear } : {}),
     ...(query.status ? { status: query.status } : {}),
+    ...(query.supervisorAssignment === 'ASSIGNED'
+      ? { supervisorId: { not: null } }
+      : query.supervisorAssignment === 'UNASSIGNED'
+        ? { supervisorId: null }
+        : {}),
     ...(searchTerm
       ? {
           OR: [

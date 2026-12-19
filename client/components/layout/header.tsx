@@ -28,6 +28,12 @@ import {
   markAllSupervisorNotificationsRead,
   markSupervisorNotificationRead,
 } from '@/features/supervisor/api/supervisor.api';
+import {
+  listMyCompanyNotifications,
+  markAllCompanyNotificationsRead,
+  markCompanyNotificationRead,
+} from '@/features/companies/api/placements.api';
+import { COMPANY_NOTIFICATIONS_UPDATED_EVENT } from '@/features/companies/hooks/useCompanyPlacements';
 
 interface HeaderBellItem {
   id: string;
@@ -81,7 +87,8 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     activeRole === 'DEPARTMENT_HEAD' ||
     activeRole === 'MENTOR' ||
     activeRole === 'STUDENT' ||
-    activeRole === 'SUPERVISOR';
+    activeRole === 'SUPERVISOR' ||
+    activeRole === 'COMPANY_REP';
 
   useEffect(() => {
     let active = true;
@@ -129,6 +136,19 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
             }))
           );
           setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'COMPANY_REP') {
+          const data = await listMyCompanyNotifications({ limit: 5 });
+          if (!active) return;
+          setBellNotifications(
+            data.items.map((item) => ({
+              id: item.id,
+              title: item.title,
+              message: item.message,
+              actionHref: `/company-rep/students/${encodeURIComponent(item.placementId)}`,
+              isRead: item.isRead,
+            }))
+          );
+          setUnreadCount(data.unreadCount);
         }
       } catch (error) {
         if (active) setBellError(getBellErrorMessage(error));
@@ -154,6 +174,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
       handleSync
     );
     window.addEventListener('supervisor:notifications-updated', handleSync);
+    window.addEventListener(COMPANY_NOTIFICATIONS_UPDATED_EVENT, handleSync);
     window.addEventListener('focus', handleSync);
 
     let source: EventSource | null = null;
@@ -178,6 +199,10 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
       );
       window.removeEventListener(
         'supervisor:notifications-updated',
+        handleSync
+      );
+      window.removeEventListener(
+        COMPANY_NOTIFICATIONS_UPDATED_EVENT,
         handleSync
       );
       window.removeEventListener('focus', handleSync);
@@ -229,6 +254,9 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
         );
       } else if (role === 'SUPERVISOR') {
         await markAllSupervisorNotificationsRead();
+      } else if (role === 'COMPANY_REP') {
+        await markAllCompanyNotificationsRead();
+        window.dispatchEvent(new Event(COMPANY_NOTIFICATIONS_UPDATED_EVENT));
       }
 
       setBellError(null);
@@ -271,6 +299,9 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
           );
         } else if (role === 'SUPERVISOR') {
           await markSupervisorNotificationRead(item.id);
+        } else if (role === 'COMPANY_REP') {
+          await markCompanyNotificationRead(item.id);
+          window.dispatchEvent(new Event(COMPANY_NOTIFICATIONS_UPDATED_EVENT));
         }
         setBellError(null);
       } catch (error) {
@@ -288,7 +319,9 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
         ? '/student/notifications'
         : activeRole === 'SUPERVISOR'
           ? '/supervisor/notifications'
-          : '/mentor/notifications';
+          : activeRole === 'COMPANY_REP'
+            ? '/company-rep/notifications'
+            : '/mentor/notifications';
 
   return (
     /* Same bg-primary as the sidebar and landing page header */
@@ -475,14 +508,27 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               </div>
 
               <div className="space-y-0.5">
-                <Link
-                  href="/settings?tab=profile"
-                  onClick={() => setProfileOpen(false)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
-                  My Profile
-                </Link>
+                {user.role !== 'COMPANY_REP' && (
+                  <Link
+                    href="/settings?tab=profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+                    My Profile
+                  </Link>
+                )}
+
+                {user.role === 'COMPANY_REP' && (
+                  <Link
+                    href="/company-rep/profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                    Company Profile
+                  </Link>
+                )}
 
                 <Link
                   href="/settings?tab=security"

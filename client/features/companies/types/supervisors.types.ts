@@ -33,6 +33,7 @@ export interface CompanySupervisorSummary {
 }
 
 export interface CompanySupervisorDetail extends CompanySupervisorSummary {
+  pendingTemporaryPassword: string | null;
   assignedPlacements: SupervisorAssignedPlacementSummary[];
 }
 

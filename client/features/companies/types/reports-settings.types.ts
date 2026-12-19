@@ -1,6 +1,4 @@
-import type { UserStatus } from '@/types/auth.types';
 import type { CapacityStatus, Semester } from './capacity.types';
-import type { CompanyVerificationStatus, PartnershipStatus } from './companies.types';
 import type { CompanyPlacementStatus } from './placements.types';
 
 export type ReportEvaluationStatus = 'DRAFT' | 'SUBMITTED';
@@ -121,64 +119,4 @@ export interface CompanyReportsQuery {
   placementStatus?: CompanyPlacementStatus;
   supervisorId?: string;
   search?: string;
-}
-
-export interface CompanyRepTeamMember {
-  userId: string;
-  name: string;
-  email: string;
-  status: UserStatus;
-  phoneNumber: string | null;
-  jobTitle: string | null;
-  department: string | null;
-  activatedAt: string | null;
-}
-
-export interface CompanyRepSettingsResult {
-  account: {
-    userId: string;
-    name: string;
-    email: string;
-    identifier: string;
-    role: string;
-    portalType: string;
-    status: UserStatus;
-    phoneNumber: string | null;
-    jobTitle: string | null;
-    department: string | null;
-    invitedAt: string | null;
-    activatedAt: string | null;
-    accessExpiresAt: string | null;
-  };
-  company: {
-    id: string;
-    name: string;
-    industrySector: string;
-    partnershipStatus: PartnershipStatus;
-    verificationStatus: CompanyVerificationStatus;
-    isProfileCompleted: boolean;
-    verifiedAt: string | null;
-    mouReferenceNumber: string | null;
-    mouStartDate: string | null;
-    mouEndDate: string | null;
-  };
-  teamRepresentatives: CompanyRepTeamMember[];
-  security: {
-    requiresPasswordChange: boolean;
-  };
-}
-
-export interface UpdateCompanyRepSettingsDTO {
-  phoneNumber?: string;
-  jobTitle?: string;
-  department?: string;
-}
-
-export interface CompanyRepPortalPreferences {
-  notifyNewPlacements: boolean;
-  notifyCapacityDecisions: boolean;
-  notifyHighAbsences: boolean;
-  absenceAlertThreshold: number;
-  defaultAcademicYear: string;
-  includeAttendanceInCsv: boolean;
 }

@@ -41,6 +41,7 @@ type TxClient = Prisma.TransactionClient;
 
 const EDITABLE_STATUSES: ReadonlySet<string> = new Set([
   'DRAFT',
+  'APPROVED',
   'REVISION_REQUESTED',
 ]);
 
@@ -296,7 +297,7 @@ async function requireEditableOwnedCapacity(
 
   if (!EDITABLE_STATUSES.has(capacity.status)) {
     throw new AppError(
-      `Selection criteria can only be modified while the announcement is in DRAFT or REVISION_REQUESTED status (current status: ${capacity.status}).`,
+      `Selection criteria can only be modified while the announcement is in DRAFT, APPROVED, or REVISION_REQUESTED status (current status: ${capacity.status}).`,
       403,
       'FORBIDDEN'
     );

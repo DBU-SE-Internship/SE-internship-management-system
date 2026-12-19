@@ -421,6 +421,9 @@ model User {
   studentFinalMentorEvaluations MentorEvaluation[]      @relation("StudentFinalMentorEvaluations")
   notifications                 Notification[]          @relation("RecipientNotifications")
   dismissedNotifications        StudentDismissedNotification[] @relation("StudentDismissedNotifications")
+  updatedRecommendationTemplates CompanyRecommendationTemplate[] @relation("RecommendationTemplateUpdater")
+  studentRecommendationLetters   IssuedRecommendationLetter[]    @relation("StudentRecommendationLetters")
+  issuedRecommendationLetters    IssuedRecommendationLetter[]    @relation("IssuedRecommendationLetterActor")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -603,6 +606,8 @@ model Company {
   industrySupervisors    IndustrySupervisorProfile[]
   supervisorAssignments  StudentSupervisorAssignment[]
   supervisorNotifications SupervisorAssignmentNotification[]
+  recommendationTemplate CompanyRecommendationTemplate?
+  issuedRecommendations  IssuedRecommendationLetter[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -840,6 +845,7 @@ model Placement {
   companyNotification   CompanyPlacementNotification?
   supervisorAssignments StudentSupervisorAssignment[]
   supervisorNotifications SupervisorAssignmentNotification[]
+  recommendationLetter  IssuedRecommendationLetter?
 
   @@index([studentId])
   @@index([companyId])
@@ -1743,4 +1749,69 @@ model StudentDismissedNotification {
   @@unique([recipientId, entityType, entityId])
   @@index([recipientId])
   @@map("student_dismissed_notifications")
+}
+
+// -----------------------------------------------------------------------------
+// COMPANY RECOMMENDATION LETTER TEMPLATES & ISSUED LETTERS
+// -----------------------------------------------------------------------------
+
+model CompanyRecommendationTemplate {
+  id                    String   @id @default(cuid())
+  companyId             String   @unique
+  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  templateFilePath      String?
+  templateFileName      String?
+  templateMimeType      String?
+  logoFilePath          String?
+  logoFileName          String?
+  logoMimeType          String?
+  signatureFilePath     String?
+  signatureFileName     String?
+  signatureMimeType     String?
+  signerName            String?
+  signerTitle           String?
+  defaultRecommendation String   @default("") @db.Text
+  fieldLayout           Json
+  updatedById           String?
+  updatedBy             User?    @relation("RecommendationTemplateUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("company_recommendation_templates")
+}
+
+model IssuedRecommendationLetter {
+  id                      String    @id @default(cuid())
+  placementId             String    @unique
+  placement               Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId               String
+  company                 Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  studentId               String
+  student                 User      @relation("StudentRecommendationLetters", fields: [studentId], references: [id], onDelete: Cascade)
+  issuedById              String
+  issuedBy                User      @relation("IssuedRecommendationLetterActor", fields: [issuedById], references: [id], onDelete: Restrict)
+  studentName             String
+  studentIdentifier       String?
+  companyName             String
+  internshipDetails       String    @db.Text
+  performanceSummary      String    @db.Text
+  recommendationStatement String    @db.Text
+  issueDateText           String
+  signerName              String?
+  signerTitle             String?
+  templateFilePath        String?
+  templateFileName        String?
+  templateMimeType        String?
+  logoFilePath            String?
+  logoMimeType            String?
+  signatureFilePath       String?
+  signatureMimeType       String?
+  renderedPdfFilePath     String?
+  fieldLayout             Json
+  issuedAt                DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([companyId, issuedAt])
+  @@index([studentId, issuedAt])
+  @@map("issued_recommendation_letters")
 }

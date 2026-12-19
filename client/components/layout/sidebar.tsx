@@ -194,7 +194,6 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Assignments',         href: '/company-rep/assignments',   icon: Icons.check },
     { label: 'Reports',             href: '/company-rep/reports',       icon: Icons.chart },
     { label: 'Notifications',       href: '/company-rep/notifications', icon: Icons.bell },
-    { label: 'Settings',            href: '/company-rep/settings',      icon: Icons.settings },
   ],
   SUPERVISOR: [
     { label: 'Dashboard',     href: '/supervisor',               icon: Icons.home },

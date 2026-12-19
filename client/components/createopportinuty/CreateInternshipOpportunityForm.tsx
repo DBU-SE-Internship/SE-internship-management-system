@@ -152,7 +152,7 @@ export function CreateInternshipOpportunityForm({
       const created = await onSubmit(payload, action);
       setSuccessMessage(
         created.status === 'APPROVED'
-          ? `“${created.title}” was created and approved for publication.`
+          ? `“${created.title}” was created and published.`
           : `“${created.title}” was saved as a draft.`
       );
       setForm(INITIAL_FORM_STATE);

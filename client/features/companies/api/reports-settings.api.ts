@@ -1,9 +1,7 @@
 import { apiClient } from '@/lib/api-client';
 import type {
-  CompanyRepSettingsResult,
   CompanyReportsQuery,
   CompanyReportsResult,
-  UpdateCompanyRepSettingsDTO,
 } from '../types/reports-settings.types';
 
 function buildQuery(params: Record<string, string | undefined>): string {
@@ -32,32 +30,6 @@ export async function fetchMyCompanyReports(
   );
   if (!res.data) {
     throw new Error('Failed to load company internship reports.');
-  }
-  return res.data;
-}
-
-export async function fetchMyCompanyRepSettings(): Promise<CompanyRepSettingsResult> {
-  const res = await apiClient<CompanyRepSettingsResult>(
-    '/companies/me/settings'
-  );
-  if (!res.data) {
-    throw new Error('Failed to load representative settings.');
-  }
-  return res.data;
-}
-
-export async function updateMyCompanyRepSettings(
-  dto: UpdateCompanyRepSettingsDTO
-): Promise<CompanyRepSettingsResult> {
-  const res = await apiClient<CompanyRepSettingsResult>(
-    '/companies/me/settings',
-    {
-      method: 'PATCH',
-      body: JSON.stringify(dto),
-    }
-  );
-  if (!res.data) {
-    throw new Error('Failed to update representative settings.');
   }
   return res.data;
 }
