@@ -11,6 +11,7 @@ import {
 } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
 import { markCompanyRepActivatedIfApplicable } from '../companies';
+import { clearPendingSupervisorTemporaryPassword } from '../users';
 import {
   ROLE_DASHBOARD_PATHS,
   type ActiveSessionSummary,
@@ -150,6 +151,7 @@ export async function changeUserPassword(
   });
 
   await markCompanyRepActivatedIfApplicable(userId);
+  await clearPendingSupervisorTemporaryPassword(userId);
 
   return {
     redirectTo: ROLE_DASHBOARD_PATHS[role],
@@ -208,6 +210,9 @@ export async function resetUserPassword(
         data: { status: USER_STATUSES.ACTIVE },
       });
       await markCompanyRepActivatedIfApplicable(userRecord.id);
+    }
+    if (userRecord) {
+      await clearPendingSupervisorTemporaryPassword(userRecord.id);
     }
   }
 }
