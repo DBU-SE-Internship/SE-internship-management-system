@@ -2,16 +2,21 @@ import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../shared/utils/apiResponse';
 import {
   changeUserPassword,
+  getUserProfile,
+  listUserSessions,
   login,
   logoutSession,
   requestPasswordReset,
   resetUserPassword,
+  revokeOtherUserSessions,
+  updateUserProfile,
 } from './auth.service';
 import type {
   ChangePasswordDTO,
   ForgotPasswordDTO,
   PortalLoginDTO,
   ResetPasswordDTO,
+  UpdateProfileDTO,
 } from './auth.validation';
 
 function applyCookies(res: Response, cookies: string[]): void {
@@ -107,6 +112,65 @@ export async function resetPasswordHandler(
       res,
       null,
       'Your password has been reset successfully. You can now sign in.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getProfileHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const profile = await getUserProfile(req.user!.id);
+    ApiResponse.success(res, profile, 'Profile retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateProfileHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const profile = await updateUserProfile(
+      req.user!.id,
+      req.body as UpdateProfileDTO
+    );
+    ApiResponse.success(res, profile, 'Profile updated successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listSessionsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const sessions = await listUserSessions(req.session!.id, req.headers);
+    ApiResponse.success(res, sessions, 'Active sessions retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function revokeOtherSessionsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    await revokeOtherUserSessions(req.headers);
+    ApiResponse.success(
+      res,
+      null,
+      'Signed out of all other active sessions successfully'
     );
   } catch (error) {
     next(error);

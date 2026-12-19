@@ -713,8 +713,6 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
           capacityId: cap1.id,
           priority: 1,
           preferredPosition: 'Backend Intern',
-          preferredLocation: 'Addis Ababa',
-          skills: ['TypeScript'],
         }),
       });
       assert.equal(app1Res.status, 201);
@@ -729,8 +727,6 @@ describe('Student Placement & Assigned Personnel View (#226-#234)', () => {
           capacityId: cap2.id,
           priority: 2,
           preferredPosition: 'Cloud Intern',
-          preferredLocation: 'Addis Ababa',
-          skills: ['Linux'],
         }),
       });
       assert.equal(app2Res.status, 201);

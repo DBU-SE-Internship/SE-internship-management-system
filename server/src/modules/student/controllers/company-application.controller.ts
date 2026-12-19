@@ -11,10 +11,8 @@ import {
   getAvailableCompanyCapacityById,
   getAvailableCompanyFilters,
   getStudentApplicationById,
-  getStudentResumeById,
   listAvailableCompanyCapacities,
   listStudentApplications,
-  saveStudentDocument,
   submitStudentApplication,
   withdrawStudentApplication,
 } from '../services/company-application.service';
@@ -24,8 +22,6 @@ import {
   submitApplicationSchema,
   type ApplicationIdParamDTO,
   type CapacityIdParamDTO,
-  type DocumentIdParamDTO,
-  type ResumeIdParamDTO,
 } from '../validations/company-application.validation';
 
 function requireAuthenticatedUser(req: Request) {
@@ -161,83 +157,6 @@ export async function getStudentApplicationByIdHandler(
     const { applicationId } = req.params as unknown as ApplicationIdParamDTO;
     const application = await getStudentApplicationById(user.id, applicationId);
     ApiResponse.success(res, application);
-  } catch (error) {
-    next(error);
-  }
-}
-
-export function uploadStudentResumeHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
-  uploadStudentAttachment(req, res, next, '/api/student/resumes/', 'Resume uploaded successfully.');
-}
-
-export function uploadStudentDocumentHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
-  uploadStudentAttachment(
-    req,
-    res,
-    next,
-    '/api/student/documents/',
-    'Supporting document uploaded successfully.'
-  );
-}
-
-function uploadStudentAttachment(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-  urlPrefix: '/api/student/resumes/' | '/api/student/documents/',
-  successMessage: string
-): void {
-  try {
-    const user = requireAuthenticatedUser(req);
-    const headerFileName = req.headers['x-file-name'];
-    const rawName =
-      typeof headerFileName === 'string'
-        ? decodeURIComponent(headerFileName)
-        : 'document.pdf';
-    const contentType =
-      typeof req.headers['content-type'] === 'string'
-        ? req.headers['content-type']
-        : '';
-
-    const fileBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const uploaded = saveStudentDocument(
-      user.id,
-      rawName,
-      contentType,
-      fileBuffer,
-      urlPrefix
-    );
-
-    ApiResponse.created(res, uploaded, successMessage);
-  } catch (error) {
-    next(error);
-  }
-}
-
-export function downloadStudentResumeHandler(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
-  try {
-    const user = requireAuthenticatedUser(req);
-    const params = req.params as Partial<ResumeIdParamDTO & DocumentIdParamDTO>;
-    const docId = params.documentId || params.resumeId || '';
-    const record = getStudentResumeById(user.id, docId);
-    res.setHeader('Content-Type', record.mimeType);
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename="${record.originalName}"`
-    );
-    res.status(200).send(record.content);
   } catch (error) {
     next(error);
   }

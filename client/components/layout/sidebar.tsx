@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
@@ -327,9 +328,15 @@ export function Sidebar({
         {/* ── Brand — matches landing page header exactly ── */}
         <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-white/10 px-3">
           <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
-            {/* Gold DBU badge */}
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground text-[11px] font-extrabold tracking-tight">
-              DBU
+            {/* Official DBU crest */}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-0.5">
+              <Image
+                src="/images/dbu-logo.png"
+                alt="Debre Birhan University logo"
+                width={32}
+                height={32}
+                className="h-full w-full object-contain"
+              />
             </div>
             {!collapsed && (
               <div className="min-w-0">

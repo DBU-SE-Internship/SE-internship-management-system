@@ -282,14 +282,6 @@ export function StudentAppealsView() {
     }
   };
 
-  const openCount = appeals.filter((item) => item.status === 'OPEN').length;
-  const underReviewCount = appeals.filter(
-    (item) => item.status === 'UNDER_REVIEW'
-  ).length;
-  const finalizedCount = appeals.filter(
-    (item) => item.status === 'RESOLVED' || item.status === 'DISMISSED'
-  ).length;
-
   return (
     <RoleGuard allowedRoles={['STUDENT']}>
       <div className="space-y-6">
@@ -308,9 +300,6 @@ export function StudentAppealsView() {
               disabled={isLoading}
             >
               Refresh
-            </Button>
-            <Button type="button" size="sm" onClick={startCreateAppeal}>
-              Submit New Appeal
             </Button>
           </div>
         </div>
@@ -465,47 +454,6 @@ export function StudentAppealsView() {
           <PageLoader message="Loading your submitted appeals..." />
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Total Shown</CardDescription>
-                  <CardTitle className="text-2xl">{appeals.length}</CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
-                  Matching current filters
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Open (Editable)</CardDescription>
-                  <CardTitle className="text-2xl text-primary">
-                    {openCount}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
-                  Can still be edited or withdrawn
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Under Review</CardDescription>
-                  <CardTitle className="text-2xl">{underReviewCount}</CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
-                  Locked during investigation
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Resolved / Dismissed</CardDescription>
-                  <CardTitle className="text-2xl">{finalizedCount}</CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-muted-foreground">
-                  Final decision recorded
-                </CardContent>
-              </Card>
-            </div>
-
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Filter Appeal History</CardTitle>

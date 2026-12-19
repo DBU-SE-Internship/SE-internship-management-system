@@ -1,14 +1,3 @@
--- AlterTable
-ALTER TABLE "direct_messages" ADD COLUMN     "attachmentName" TEXT,
-ADD COLUMN     "attachmentSize" INTEGER,
-ADD COLUMN     "attachmentType" TEXT,
-ADD COLUMN     "attachmentUrl" TEXT,
-ADD COLUMN     "deletedForAllAt" TIMESTAMP(3),
-ADD COLUMN     "deletedForUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
-ADD COLUMN     "editedAt" TIMESTAMP(3),
-ADD COLUMN     "forwardedFromId" TEXT,
-ADD COLUMN     "replyToId" TEXT;
-
 -- CreateTable
 CREATE TABLE "placement_histories" (
     "id" TEXT NOT NULL,
@@ -57,9 +46,6 @@ CREATE INDEX "company_placement_notifications_companyId_isRead_createdAt_idx" ON
 
 -- CreateIndex
 CREATE INDEX "company_placement_notifications_studentId_idx" ON "company_placement_notifications"("studentId");
-
--- AddForeignKey
-ALTER TABLE "direct_messages" ADD CONSTRAINT "direct_messages_replyToId_fkey" FOREIGN KEY ("replyToId") REFERENCES "direct_messages"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "placement_histories" ADD CONSTRAINT "placement_histories_placementId_fkey" FOREIGN KEY ("placementId") REFERENCES "placements"("id") ON DELETE CASCADE ON UPDATE CASCADE;

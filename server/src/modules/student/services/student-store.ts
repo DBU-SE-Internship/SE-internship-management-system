@@ -9,7 +9,6 @@ import type {
   PlacementRecord,
   ProgramType,
   StudentProfileRecord,
-  UploadedResumeRecord,
 } from '../types';
 
 /**
@@ -19,7 +18,6 @@ import type {
  */
 export const STUDENT_PROFILES = new Map<string, StudentProfileRecord>();
 export const PLACEMENTS: PlacementRecord[] = [];
-export const UPLOADED_RESUMES = new Map<string, UploadedResumeRecord>();
 export const ASSIGNED_MENTORS = new Map<string, AssignedMentorRecord>();
 export const ASSIGNED_SUPERVISORS = new Map<string, AssignedSupervisorRecord>();
 export const ASSIGNMENT_LETTERS = new Map<string, Buffer>();
@@ -76,7 +74,6 @@ export async function getOrCreateStudentProfile(
       academicYear: '2026/27',
       cgpa: dbProfile.cgpa ?? null,
       skills: ['TypeScript', 'React', 'Node.js', 'SQL'],
-      resumeUrl: null,
       isEligible: dbProfile.enrollmentStatus === 'ACTIVE',
       createdAt: dbProfile.createdAt.toISOString(),
       updatedAt: dbProfile.updatedAt.toISOString(),
@@ -102,7 +99,6 @@ export async function getOrCreateStudentProfile(
     academicYear: '2026/27',
     cgpa: 3.25,
     skills: ['TypeScript', 'React', 'Node.js', 'SQL'],
-    resumeUrl: null,
     isEligible: true,
     createdAt: now,
     updatedAt: now,
@@ -115,7 +111,6 @@ export async function getOrCreateStudentProfile(
 export function resetStudentStoreForTests(): void {
   STUDENT_PROFILES.clear();
   PLACEMENTS.length = 0;
-  UPLOADED_RESUMES.clear();
   ASSIGNED_MENTORS.clear();
   ASSIGNED_SUPERVISORS.clear();
   ASSIGNMENT_LETTERS.clear();

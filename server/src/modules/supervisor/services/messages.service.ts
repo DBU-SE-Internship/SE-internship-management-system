@@ -23,19 +23,12 @@ import type {
   OpenConversationResultDTO,
   SendMessageInput,
 } from '../types/messages.types';
+import {
+  ALLOWED_FILE_DESCRIPTION,
+  ALLOWED_FILE_EXTENSIONS_SET,
+  ALLOWED_FILE_MIME_TYPES_SET,
+} from '../../../shared/constants/fileTypes';
 import { CHAT_MAX_ATTACHMENT_BYTES } from '../validations/messages.validation';
-
-const ALLOWED_CHAT_MIME_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
-  'application/zip',
-]);
 
 function assertConversationParticipant(
   conversation: ConversationRecord,
@@ -427,9 +420,13 @@ export class SupervisorMessagesService {
     markUserOnline(supervisorId);
 
     const normalizedMime = rawMimeType.split(';')[0].trim().toLowerCase();
-    if (!ALLOWED_CHAT_MIME_TYPES.has(normalizedMime)) {
+    const ext = path.extname(rawFileName || '').toLowerCase();
+    if (
+      !ALLOWED_FILE_MIME_TYPES_SET.has(normalizedMime) ||
+      !ALLOWED_FILE_EXTENSIONS_SET.has(ext)
+    ) {
       throw new AppError(
-        'Unsupported attachment file type. Allowed formats: PNG, JPG, WEBP, GIF, PDF, DOC, DOCX, TXT, ZIP.',
+        `Unsupported attachment file type. Allowed formats: ${ALLOWED_FILE_DESCRIPTION}.`,
         422,
         'VALIDATION_ERROR'
       );

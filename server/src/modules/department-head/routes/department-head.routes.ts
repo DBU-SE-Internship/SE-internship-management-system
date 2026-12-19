@@ -116,6 +116,7 @@ import {
   getDepartmentHeadReportHandler,
   getDepartmentHeadReportsOverviewHandler,
 } from '../controllers/reports.controller';
+import { getDepartmentHeadDashboardAnalyticsHandler } from '../controllers/dashboard-analytics.controller';
 import {
   downloadDepartmentHeadMentorReportArchiveHandler,
   downloadDepartmentHeadMentorReportAttachmentHandler,
@@ -130,6 +131,7 @@ import {
   departmentHeadReportsOverviewQuerySchema,
 } from '../validations/reports.validation';
 import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
+import { departmentHeadDashboardAnalyticsQuerySchema } from '../validations/dashboard-analytics.validation';
 import {
   reportSubmissionParamsSchema,
   reportSubmissionsArchiveQuerySchema,
@@ -146,6 +148,11 @@ departmentHeadRoutes.use(
 departmentHeadRoutes.get(
   '/application-cycle',
   getInternshipApplicationCycleHandler
+);
+departmentHeadRoutes.get(
+  '/dashboard/analytics',
+  validate({ query: departmentHeadDashboardAnalyticsQuerySchema }),
+  getDepartmentHeadDashboardAnalyticsHandler
 );
 departmentHeadRoutes.put(
   '/application-cycle',
