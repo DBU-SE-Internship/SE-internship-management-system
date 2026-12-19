@@ -1,18 +1,24 @@
-
 # CodeQL Advanced Security Analysis
 name: "CodeQL Advanced"
 
 on:
   push:
-   branches: [ "main", "development" ]
+    branches: ["main", "develop", "development"]
 
   pull_request:
-   branches: [ "main", "development" ]
+    branches: ["main", "develop", "development"]
 
   schedule:
-    - cron: '31 13 * * 1'
+    - cron: "31 13 * * 1"
 
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   analyze:
