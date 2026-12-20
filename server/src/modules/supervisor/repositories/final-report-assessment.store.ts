@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { prisma } from '../../../config/prisma';
 import type { DbuFinalReportAssessmentDTO } from '../types/final-reports.types';
 
 function resolveServerRoot(): string {
@@ -20,6 +21,13 @@ function resolvePlacementPath(placementId: string): string {
     path.basename(placementId.trim()).replace(/[^a-zA-Z0-9_-]/g, '_') ||
     'unknown';
   return path.join(FINAL_REPORTS_DIR, `${safeId}.json`);
+}
+
+function resolvePlacementPdfPath(placementId: string): string {
+  const safeId =
+    path.basename(placementId.trim()).replace(/[^a-zA-Z0-9_-]/g, '_') ||
+    'unknown';
+  return path.join(FINAL_REPORTS_DIR, `${safeId}.pdf`);
 }
 
 export const EMPTY_DBU_FINAL_REPORT_ASSESSMENT: DbuFinalReportAssessmentDTO =
@@ -43,6 +51,8 @@ export interface IFinalReportAssessmentStore {
     placementId: string,
     assessment: Partial<DbuFinalReportAssessmentDTO>
   ): Promise<DbuFinalReportAssessmentDTO>;
+  savePdf(placementId: string, buffer: Buffer, fileName?: string): Promise<void>;
+  readPdf(placementId: string): Promise<Buffer | null>;
 }
 
 class FileFinalReportAssessmentStore implements IFinalReportAssessmentStore {
@@ -103,6 +113,39 @@ class FileFinalReportAssessmentStore implements IFinalReportAssessmentStore {
     );
 
     return merged;
+  }
+
+  async savePdf(
+    placementId: string,
+    buffer: Buffer,
+    fileName?: string
+  ): Promise<void> {
+    await prisma.supervisorFinalReport.updateMany({
+      where: { placementId },
+      data: {
+        pdfContent: Uint8Array.from(buffer),
+        ...(fileName ? { pdfFileName: fileName } : {}),
+      },
+    });
+
+    await fs.mkdir(FINAL_REPORTS_DIR, { recursive: true });
+    await fs.writeFile(resolvePlacementPdfPath(placementId), buffer);
+  }
+
+  async readPdf(placementId: string): Promise<Buffer | null> {
+    const row = await prisma.supervisorFinalReport.findUnique({
+      where: { placementId },
+      select: { pdfContent: true },
+    });
+    if (row?.pdfContent) {
+      return Buffer.from(row.pdfContent);
+    }
+
+    try {
+      return await fs.readFile(resolvePlacementPdfPath(placementId));
+    } catch {
+      return null;
+    }
   }
 }
 

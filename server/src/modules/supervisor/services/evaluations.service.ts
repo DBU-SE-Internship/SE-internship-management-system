@@ -375,6 +375,13 @@ class SupervisorEvaluationsService {
 
     WEIGHTED_EVALUATION_POLICY.assertCanSaveDraft(existingRecord?.status);
     const rubricTotals = computeDbuRubricTotals(input.scores);
+    if (targetStatus === 'SUBMITTED' && rubricTotals.totalPercentage <= 0) {
+      throw new AppError(
+        'Cannot submit an unfilled monthly evaluation (total score is 0%). Please fill all evaluation criteria.',
+        422,
+        'VALIDATION_ERROR'
+      );
+    }
 
     const attendanceSnapshot =
       targetStatus === 'SUBMITTED'
@@ -430,8 +437,14 @@ class SupervisorEvaluationsService {
         studentIdentifier: placement.studentIdentifier,
         studentDepartment: placement.studentDepartment,
         academicYear: placement.academicYear,
+        batch: placement.batch,
         companyName: placement.companyName,
+        companySector: placement.companySector,
+        companyAddress: placement.companyAddress,
         supervisorName,
+        supervisorIdentifier: placement.supervisorIdentifier,
+        supervisorEmail: placement.supervisorEmail,
+        supervisorPhoneNumber: placement.supervisorPhoneNumber,
         monthNumber,
         evaluation: updatedMonthRecord,
         attendanceSheet: attendanceSnapshot,
@@ -986,8 +999,14 @@ class SupervisorEvaluationsService {
       studentIdentifier: placement.studentIdentifier,
       studentDepartment: placement.studentDepartment,
       academicYear: placement.academicYear,
+      batch: placement.batch,
       companyName: placement.companyName,
+      companySector: placement.companySector,
+      companyAddress: placement.companyAddress,
       supervisorName,
+      supervisorIdentifier: placement.supervisorIdentifier,
+      supervisorEmail: placement.supervisorEmail,
+      supervisorPhoneNumber: placement.supervisorPhoneNumber,
       monthNumber,
       evaluation: monthRecord,
       attendanceSheet,

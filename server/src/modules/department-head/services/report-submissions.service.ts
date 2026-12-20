@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { AppError } from '../../../shared/utils/AppError';
@@ -55,6 +57,7 @@ const mentorReportSelect = {
 
 const supervisorReportSelect = {
   id: true,
+  placementId: true,
   studentId: true,
   completionSummary: true,
   tasksOverview: true,
@@ -62,6 +65,7 @@ const supervisorReportSelect = {
   strengths: true,
   areasForImprovement: true,
   recommendation: true,
+  pdfFileName: true,
   submittedAt: true,
   updatedAt: true,
   supervisor: { select: { name: true } },
@@ -73,6 +77,47 @@ const supervisorReportSelect = {
     },
   },
 } satisfies Prisma.SupervisorFinalReportSelect;
+
+function resolveLegacySupervisorFinalPdfPath(placementId: string): string {
+  const cwdBase = path.basename(process.cwd());
+  const serverRoot =
+    cwdBase === 'server' ? process.cwd() : path.resolve(process.cwd(), 'server');
+  const safeId =
+    path.basename(placementId.trim()).replace(/[^a-zA-Z0-9_-]/g, '_') ||
+    'unknown';
+  return path.join(
+    serverRoot,
+    'uploads',
+    'supervisor-final-reports',
+    `${safeId}.pdf`
+  );
+}
+
+async function readLegacySupervisorFinalPdf(
+  placementId: string
+): Promise<Buffer | null> {
+  try {
+    return await fs.readFile(resolveLegacySupervisorFinalPdfPath(placementId));
+  } catch {
+    return null;
+  }
+}
+
+async function hasLegacySupervisorFinalPdf(
+  placementId: string
+): Promise<boolean> {
+  try {
+    await fs.access(resolveLegacySupervisorFinalPdfPath(placementId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function buildDefaultSupervisorPdfName(studentIdentifier: string): string {
+  const safeStudent = studentIdentifier.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `DBU-Final-Internship-Report-${safeStudent}.pdf`;
+}
 
 function getStudentName(student: {
   name: string;
@@ -289,28 +334,41 @@ export async function listDepartmentHeadReportSubmissions(
     }),
   ]);
 
+  const items = await Promise.all(
+    rows.map(async (row): Promise<DepartmentHeadReportSubmission> => {
+      const studentIdentifier = getStudentIdentifier(row.student);
+      const hasAttachment =
+        Boolean(row.pdfFileName) ||
+        (await hasLegacySupervisorFinalPdf(row.placementId));
+      const resolvedFileName =
+        row.pdfFileName ?? buildDefaultSupervisorPdfName(studentIdentifier);
+
+      return {
+        source: 'SUPERVISOR',
+        reportId: row.id,
+        studentId: studentIdentifier,
+        studentName: getStudentName(row.student),
+        academicYear: row.placement.academicYear,
+        batch: row.student.studentProfile?.batch ?? null,
+        submitterName: row.supervisor.name,
+        companyName: row.placement.company.name,
+        title: 'Final Internship Report',
+        summary: row.completionSummary,
+        tasksOverview: row.tasksOverview,
+        attendanceOverview: row.attendanceOverview,
+        strengths: row.strengths,
+        areasForImprovement: row.areasForImprovement,
+        recommendation: row.recommendation,
+        submittedAt: (row.submittedAt ?? row.updatedAt).toISOString(),
+        fileName: hasAttachment ? resolvedFileName : null,
+        mimeType: hasAttachment ? 'application/pdf' : null,
+        hasAttachment,
+      };
+    })
+  );
+
   return {
-    items: rows.map((row): DepartmentHeadReportSubmission => ({
-      source: 'SUPERVISOR',
-      reportId: row.id,
-      studentId: getStudentIdentifier(row.student),
-      studentName: getStudentName(row.student),
-      academicYear: row.placement.academicYear,
-      batch: row.student.studentProfile?.batch ?? null,
-      submitterName: row.supervisor.name,
-      companyName: row.placement.company.name,
-      title: 'Final Internship Report',
-      summary: row.completionSummary,
-      tasksOverview: row.tasksOverview,
-      attendanceOverview: row.attendanceOverview,
-      strengths: row.strengths,
-      areasForImprovement: row.areasForImprovement,
-      recommendation: row.recommendation,
-      submittedAt: (row.submittedAt ?? row.updatedAt).toISOString(),
-      fileName: null,
-      mimeType: null,
-      hasAttachment: false,
-    })),
+    items,
     pagination: getPagination(query.page, query.limit, totalItems),
   };
 }
@@ -490,5 +548,141 @@ export async function getDepartmentHeadMentorReportAttachment(
     originalName: file.originalName,
     mimeType: file.mimeType,
     content: Buffer.from(file.content),
+  };
+}
+
+export async function createDepartmentHeadSupervisorReportArchive(
+  query: ReportSubmissionsArchiveQueryDTO
+): Promise<DepartmentHeadReportArchive> {
+  const reports = await prisma.supervisorFinalReport.findMany({
+    where: buildSupervisorReportWhere(
+      query.search,
+      query.academicYear,
+      query.mentorId
+    ),
+    orderBy: [{ submittedAt: 'desc' }, { updatedAt: 'desc' }],
+    take: MAX_ARCHIVE_FILES + 1,
+    select: {
+      id: true,
+      placementId: true,
+      pdfFileName: true,
+      pdfContent: true,
+      student: {
+        select: {
+          identifier: true,
+          studentProfile: { select: { studentId: true } },
+        },
+      },
+    },
+  });
+
+  if (reports.length === 0) {
+    throw new AppError(
+      'No supervisor final report PDFs were found for the selected filters.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+  if (reports.length > MAX_ARCHIVE_FILES) {
+    throw new AppError(
+      `The ZIP can contain at most ${MAX_ARCHIVE_FILES} files. Narrow the filters and try again.`,
+      413,
+      'FILE_TOO_LARGE'
+    );
+  }
+
+  let totalContentBytes = 0;
+  const entries: Array<{ fileName: string; content: Buffer }> = [];
+
+  for (const report of reports) {
+    const buffer = report.pdfContent
+      ? Buffer.from(report.pdfContent)
+      : await readLegacySupervisorFinalPdf(report.placementId);
+    if (!buffer) {
+      continue;
+    }
+
+    totalContentBytes += buffer.byteLength;
+    if (totalContentBytes > MAX_ARCHIVE_CONTENT_BYTES) {
+      throw new AppError(
+        'The selected report files are too large to download as one ZIP.',
+        413,
+        'FILE_TOO_LARGE'
+      );
+    }
+
+    const studentId =
+      report.student.studentProfile?.studentId ?? report.student.identifier;
+    const originalName =
+      report.pdfFileName ?? buildDefaultSupervisorPdfName(studentId);
+    entries.push({
+      fileName: getArchiveEntryName(studentId, report.id, originalName),
+      content: buffer,
+    });
+  }
+
+  if (entries.length === 0) {
+    throw new AppError(
+      'No supervisor final report PDFs were found for the selected filters.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  const yearSuffix = query.academicYear.replace(/[^0-9A-Za-z_-]/g, '-');
+  return {
+    fileName: `SEIMS-supervisor-final-reports-${yearSuffix}.zip`,
+    content: createZipArchive(entries),
+  };
+}
+
+export async function getDepartmentHeadSupervisorReportAttachment(
+  reportId: string
+): Promise<DepartmentHeadReportAttachment> {
+  const report = await prisma.supervisorFinalReport.findFirst({
+    where: {
+      id: reportId,
+      status: 'SUBMITTED',
+    },
+    select: {
+      placementId: true,
+      pdfFileName: true,
+      pdfContent: true,
+      student: {
+        select: {
+          identifier: true,
+          studentProfile: { select: { studentId: true } },
+        },
+      },
+    },
+  });
+
+  if (!report) {
+    throw new AppError(
+      'Submitted supervisor final report not found.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  const content = report.pdfContent
+    ? Buffer.from(report.pdfContent)
+    : await readLegacySupervisorFinalPdf(report.placementId);
+
+  if (!content) {
+    throw new AppError(
+      'The submitted supervisor report PDF is unavailable.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  const studentId =
+    report.student.studentProfile?.studentId ?? report.student.identifier;
+  return {
+    originalName:
+      report.pdfFileName ?? buildDefaultSupervisorPdfName(studentId),
+    mimeType: 'application/pdf',
+    content,
   };
 }

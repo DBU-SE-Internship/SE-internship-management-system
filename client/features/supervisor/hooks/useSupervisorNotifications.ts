@@ -22,6 +22,8 @@ export function useSupervisorNotifications() {
   >('');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadNotifications = useCallback(async () => {
@@ -101,28 +103,38 @@ export function useSupervisorNotifications() {
 
   const markAsRead = useCallback(
     async (notificationId: string) => {
-      await markSupervisorNotificationRead(notificationId);
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === notificationId ? { ...item, isRead: true } : item
-        )
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      if (unreadOnly) {
-        setItems((prev) => prev.filter((item) => item.id !== notificationId));
+      setMutatingId(notificationId);
+      try {
+        await markSupervisorNotificationRead(notificationId);
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === notificationId ? { ...item, isRead: true } : item
+          )
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        if (unreadOnly) {
+          setItems((prev) => prev.filter((item) => item.id !== notificationId));
+        }
+        window.dispatchEvent(new Event('supervisor:notifications-updated'));
+      } finally {
+        setMutatingId(null);
       }
-      window.dispatchEvent(new Event('supervisor:notifications-updated'));
     },
     [unreadOnly]
   );
 
   const markAllAsRead = useCallback(async () => {
-    await markAllSupervisorNotificationsRead();
-    setUnreadCount(0);
-    setItems((prev) =>
-      unreadOnly ? [] : prev.map((item) => ({ ...item, isRead: true }))
-    );
-    window.dispatchEvent(new Event('supervisor:notifications-updated'));
+    setIsMarkingAll(true);
+    try {
+      await markAllSupervisorNotificationsRead();
+      setUnreadCount(0);
+      setItems((prev) =>
+        unreadOnly ? [] : prev.map((item) => ({ ...item, isRead: true }))
+      );
+      window.dispatchEvent(new Event('supervisor:notifications-updated'));
+    } finally {
+      setIsMarkingAll(false);
+    }
   }, [unreadOnly]);
 
   return {
@@ -132,6 +144,8 @@ export function useSupervisorNotifications() {
     categoryFilter,
     unreadOnly,
     isLoading,
+    mutatingId,
+    isMarkingAll,
     error,
     setCategoryFilter: (next: SupervisorNotificationCategory | '') => {
       setIsLoading(true);
@@ -141,7 +155,10 @@ export function useSupervisorNotifications() {
       setIsLoading(true);
       setUnreadOnly(next);
     },
-    refresh: loadNotifications,
+    refresh: () => {
+      setIsLoading(true);
+      void loadNotifications();
+    },
     markAsRead,
     markAllAsRead,
   };

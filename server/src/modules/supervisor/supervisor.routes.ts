@@ -15,7 +15,10 @@ import {
   getDepartmentHeadMonthlyReportDetailHandler,
   listDepartmentHeadMonthlyReportsHandler,
 } from './controllers/evaluations.controller';
-import { listSubmittedFinalReportsForDepartmentHeadHandler } from './controllers/final-reports.controller';
+import {
+  downloadDepartmentHeadFinalReportPdfHandler,
+  listSubmittedFinalReportsForDepartmentHeadHandler,
+} from './controllers/final-reports.controller';
 import { downloadSupervisorChatAttachmentHandler } from './controllers/messages.controller';
 import { downloadTaskAttachmentHandler } from './controllers/tasks.controller';
 import attendanceRoutes from './routes/attendance.routes';
@@ -121,6 +124,14 @@ supervisorRoutes.get(
   requireRole([ROLES.DEPARTMENT_HEAD]),
   validate({ query: listSubmittedReportsQuerySchema }),
   listSubmittedFinalReportsForDepartmentHeadHandler
+);
+
+supervisorRoutes.get(
+  '/department-head/final-reports/:studentId/pdf',
+  requirePortal(PORTAL_TYPES.INSIDER),
+  requireRole([ROLES.DEPARTMENT_HEAD]),
+  validate({ params: studentIdParamsSchema }),
+  downloadDepartmentHeadFinalReportPdfHandler
 );
 
 // Workplace Supervisor portal routes

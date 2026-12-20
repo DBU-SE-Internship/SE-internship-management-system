@@ -27,6 +27,10 @@ import {
   reviewSupervisorTask,
   updateSupervisorTask,
 } from '../api/supervisor.api';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateTextLength,
+} from '../constants/supervisor-input-limits';
 import { useSupervisorTaskDetails } from '../hooks/useSupervisorTaskDetails';
 import type {
   SubmissionReviewStatus,
@@ -80,10 +84,16 @@ export function TaskDetailReviewView({
   const [isEditingTask, setIsEditingTask] = useState(false);
   const [showCancelBox, setShowCancelBox] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelReasonError, setCancelReasonError] = useState<string | null>(
+    null
+  );
 
   // Review state (#122, #123)
   const [decision, setDecision] = useState<'REVIEWED' | 'RETURNED'>('REVIEWED');
   const [reviewFeedback, setReviewFeedback] = useState('');
+  const [reviewFeedbackError, setReviewFeedbackError] = useState<string | null>(
+    null
+  );
 
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -127,6 +137,15 @@ export function TaskDetailReviewView({
 
   async function handleCancelTask() {
     clearFeedbackBanners();
+    const reasonError = validateTextLength(cancelReason, {
+      label: 'Cancellation reason',
+      max: SUPERVISOR_INPUT_LIMITS.taskCancelReasonMax,
+    });
+    if (reasonError) {
+      setCancelReasonError(reasonError);
+      return;
+    }
+    setCancelReasonError(null);
     setActionBusy(true);
     try {
       const cancelled = await cancelSupervisorTask(task.id, {
@@ -147,17 +166,23 @@ export function TaskDetailReviewView({
     e.preventDefault();
     clearFeedbackBanners();
 
-    const trimmedFeedback = reviewFeedback.trim();
-    if (trimmedFeedback.length < 3) {
-      setActionError('Please enter at least 3 characters of review feedback.');
+    const feedbackError = validateTextLength(reviewFeedback, {
+      label: 'Review feedback',
+      min: SUPERVISOR_INPUT_LIMITS.taskReviewFeedbackMin,
+      max: SUPERVISOR_INPUT_LIMITS.taskReviewFeedbackMax,
+      required: true,
+    });
+    if (feedbackError) {
+      setReviewFeedbackError(feedbackError);
       return;
     }
 
+    setReviewFeedbackError(null);
     setActionBusy(true);
     try {
       const updated = await reviewSupervisorTask(task.id, {
         decision,
-        feedback: trimmedFeedback,
+        feedback: reviewFeedback.trim(),
       });
       applyUpdatedTask(updated);
       setReviewFeedback('');
@@ -294,9 +319,22 @@ export function TaskDetailReviewView({
           <CardContent className="space-y-3">
             <Input
               label="Reason for cancellation (optional)"
+              maxLength={SUPERVISOR_INPUT_LIMITS.taskCancelReasonMax}
               placeholder="e.g. Replaced by updated deliverable or created twice"
               value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
+              error={cancelReasonError ?? undefined}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCancelReason(next);
+                if (cancelReasonError) {
+                  setCancelReasonError(
+                    validateTextLength(next, {
+                      label: 'Cancellation reason',
+                      max: SUPERVISOR_INPUT_LIMITS.taskCancelReasonMax,
+                    })
+                  );
+                }
+              }}
             />
             <div className="flex justify-end gap-2">
               <Button
@@ -412,15 +450,41 @@ export function TaskDetailReviewView({
                 <textarea
                   id="review-feedback"
                   rows={3}
+                  maxLength={SUPERVISOR_INPUT_LIMITS.taskReviewFeedbackMax}
+                  aria-invalid={Boolean(reviewFeedbackError)}
                   placeholder="Write constructive feedback for the student..."
                   value={reviewFeedback}
-                  onChange={(e) => setReviewFeedback(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setReviewFeedback(next);
+                    if (reviewFeedbackError) {
+                      setReviewFeedbackError(
+                        validateTextLength(next, {
+                          label: 'Review feedback',
+                          min: SUPERVISOR_INPUT_LIMITS.taskReviewFeedbackMin,
+                          max: SUPERVISOR_INPUT_LIMITS.taskReviewFeedbackMax,
+                          required: true,
+                        })
+                      );
+                    }
+                  }}
                   className={cn(
                     'w-full rounded-md border border-border bg-background px-3 py-2',
                     'text-sm text-foreground placeholder:text-muted-foreground',
-                    'focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent'
+                    'focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent',
+                    reviewFeedbackError &&
+                      'border-destructive focus:ring-destructive'
                   )}
                 />
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-destructive">
+                    {reviewFeedbackError ?? ''}
+                  </span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {reviewFeedback.length} /{' '}
+                    {SUPERVISOR_INPUT_LIMITS.taskReviewFeedbackMax}
+                  </span>
+                </div>
               </div>
 
               <div className="flex justify-end">

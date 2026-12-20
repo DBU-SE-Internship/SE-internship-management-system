@@ -78,7 +78,7 @@ messagesRoutes.post(
 
 messagesRoutes.post(
   '/upload',
-  express.raw({ type: () => true, limit: '6mb' }),
+  express.raw({ type: () => true, limit: '11mb' }),
   uploadSupervisorChatAttachmentHandler
 );
 

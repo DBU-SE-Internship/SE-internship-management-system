@@ -19,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatEnum } from '@/lib/utils';
+import { SUPERVISOR_INPUT_LIMITS } from '../constants/supervisor-input-limits';
 import { useAssignedStudents } from '../hooks/useAssignedStudents';
 import { useSupervisorTasks } from '../hooks/useSupervisorTasks';
 import type {
@@ -102,6 +103,7 @@ export function TasksListTable({
           <Input
             placeholder="Search task, project, or student..."
             aria-label="Search tasks"
+            maxLength={SUPERVISOR_INPUT_LIMITS.taskSearchMax}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
           />

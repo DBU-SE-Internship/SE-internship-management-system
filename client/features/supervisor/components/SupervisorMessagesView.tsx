@@ -23,6 +23,10 @@ import {
   getSupervisorChatAttachmentDownloadUrl,
   getSupervisorErrorMessage,
 } from '../api/supervisor.api';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateTextLength,
+} from '../constants/supervisor-input-limits';
 import { useSupervisorMessages } from '../hooks/useSupervisorMessages';
 import type {
   ChatContactItem,
@@ -168,7 +172,10 @@ export function SupervisorMessagesView() {
   };
 
   const handleFileUpload = async (file: File) => {
-    const validationError = validateSelectedFile(file, 5 * 1024 * 1024);
+    const validationError = validateSelectedFile(
+      file,
+      SUPERVISOR_INPUT_LIMITS.messageAttachmentMaxBytes
+    );
     if (validationError) {
       setActionError(validationError);
       return;
@@ -202,9 +209,21 @@ export function SupervisorMessagesView() {
     e.preventDefault();
     if (!activeConversationId) return;
 
+    const lengthError = validateTextLength(draft, {
+      label: 'Message',
+      max: SUPERVISOR_INPUT_LIMITS.messageContentMax,
+    });
+    if (lengthError) {
+      setActionError(lengthError);
+      return;
+    }
+
     if (editingMsg) {
       const trimmed = draft.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        setActionError('Message cannot be empty.');
+        return;
+      }
       setIsSending(true);
       setActionError(null);
       try {
@@ -317,6 +336,7 @@ export function SupervisorMessagesView() {
               </svg>
               <input
                 type="search"
+                maxLength={SUPERVISOR_INPUT_LIMITS.messageSearchMax}
                 value={contactSearch}
                 onChange={(e) => setContactSearch(e.target.value)}
                 placeholder="Search advisors or interns..."
@@ -742,6 +762,7 @@ export function SupervisorMessagesView() {
 
                   <textarea
                     rows={1}
+                    maxLength={SUPERVISOR_INPUT_LIMITS.messageContentMax}
                     value={draft}
                     onChange={(e) => handleDraftChange(e.target.value)}
                     onPaste={(e) => void handlePaste(e)}

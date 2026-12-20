@@ -30,6 +30,10 @@ import {
   getSupervisorErrorMessage,
   uploadSupervisorTaskDocument,
 } from '../api/supervisor.api';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateIsoDateField,
+} from '../constants/supervisor-input-limits';
 import { useAssignedStudents } from '../hooks/useAssignedStudents';
 import type {
   AssignedStudentListItem,
@@ -85,7 +89,7 @@ interface FormFieldErrors {
   attachment?: string;
 }
 
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = SUPERVISOR_INPUT_LIMITS.taskAttachmentMaxBytes;
 
 function toDateInputValue(isoDate: string | null | undefined): string {
   if (!isoDate) return '';
@@ -233,30 +237,36 @@ export function TaskForm(props: TaskFormProps) {
     if (
       taskType === 'TASK' &&
       selectedProjectOption === CUSTOM_PROJECT_OPTION &&
-      customProjectName.trim().length > 120
+      customProjectName.trim().length > SUPERVISOR_INPUT_LIMITS.projectNameMax
     ) {
-      nextErrors.projectName = 'Project title must be at most 120 characters.';
+      nextErrors.projectName = `Project title must be at most ${SUPERVISOR_INPUT_LIMITS.projectNameMax} characters.`;
     }
 
     const trimmedTitle = title.trim();
-    if (trimmedTitle.length < 3 || trimmedTitle.length > 150) {
+    if (
+      trimmedTitle.length < SUPERVISOR_INPUT_LIMITS.taskTitleMin ||
+      trimmedTitle.length > SUPERVISOR_INPUT_LIMITS.taskTitleMax
+    ) {
       nextErrors.title =
         taskType === 'PROJECT'
-          ? 'Project title must be between 3 and 150 characters.'
-          : 'Task title must be between 3 and 150 characters.';
+          ? `Project title must be between ${SUPERVISOR_INPUT_LIMITS.taskTitleMin} and ${SUPERVISOR_INPUT_LIMITS.taskTitleMax} characters.`
+          : `Task title must be between ${SUPERVISOR_INPUT_LIMITS.taskTitleMin} and ${SUPERVISOR_INPUT_LIMITS.taskTitleMax} characters.`;
     }
 
     const trimmedInstructions = instructions.trim();
-    if (trimmedInstructions.length < 5 || trimmedInstructions.length > 3000) {
-      nextErrors.instructions =
-        'Instructions must be between 5 and 3000 characters.';
+    if (
+      trimmedInstructions.length < SUPERVISOR_INPUT_LIMITS.taskInstructionsMin ||
+      trimmedInstructions.length > SUPERVISOR_INPUT_LIMITS.taskInstructionsMax
+    ) {
+      nextErrors.instructions = `Instructions must be between ${SUPERVISOR_INPUT_LIMITS.taskInstructionsMin} and ${SUPERVISOR_INPUT_LIMITS.taskInstructionsMax} characters.`;
     }
 
-    if (dueDate.trim()) {
-      const parsedDate = new Date(`${dueDate.trim()}T23:59:00.000Z`);
-      if (Number.isNaN(parsedDate.getTime())) {
-        nextErrors.dueDate = 'Please provide a valid due date.';
-      }
+    const dueDateError = validateIsoDateField(dueDate, {
+      required: false,
+      label: 'Due date',
+    });
+    if (dueDateError) {
+      nextErrors.dueDate = dueDateError;
     }
 
     setFieldErrors(nextErrors);
@@ -516,9 +526,23 @@ export function TaskForm(props: TaskFormProps) {
                 <Input
                   label="Enter Project Title"
                   placeholder="e.g. Gym Management System"
+                  maxLength={SUPERVISOR_INPUT_LIMITS.projectNameMax}
                   value={customProjectName}
                   error={fieldErrors.projectName}
-                  onChange={(e) => setCustomProjectName(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setCustomProjectName(next);
+                    if (
+                      fieldErrors.projectName &&
+                      next.trim().length <=
+                        SUPERVISOR_INPUT_LIMITS.projectNameMax
+                    ) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        projectName: undefined,
+                      }));
+                    }
+                  }}
                 />
               )}
             </div>
@@ -528,6 +552,7 @@ export function TaskForm(props: TaskFormProps) {
           <Input
             label={taskType === 'PROJECT' ? 'Project Title' : 'Task Title'}
             required
+            maxLength={SUPERVISOR_INPUT_LIMITS.taskTitleMax}
             placeholder={
               taskType === 'PROJECT'
                 ? 'e.g. Gym Management System'
@@ -535,7 +560,18 @@ export function TaskForm(props: TaskFormProps) {
             }
             value={title}
             error={fieldErrors.title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setTitle(next);
+              const trimmed = next.trim();
+              if (
+                fieldErrors.title &&
+                trimmed.length >= SUPERVISOR_INPUT_LIMITS.taskTitleMin &&
+                trimmed.length <= SUPERVISOR_INPUT_LIMITS.taskTitleMax
+              ) {
+                setFieldErrors((prev) => ({ ...prev, title: undefined }));
+              }
+            }}
           />
 
           <div className="flex flex-col gap-1.5">
@@ -548,13 +584,30 @@ export function TaskForm(props: TaskFormProps) {
             <textarea
               id="task-instructions"
               rows={5}
+              maxLength={SUPERVISOR_INPUT_LIMITS.taskInstructionsMax}
+              aria-invalid={Boolean(fieldErrors.instructions)}
               placeholder={
                 taskType === 'PROJECT'
                   ? 'Describe project goals, architecture requirements, repository collaboration rules, and deliverables...'
                   : 'Describe expected deliverables, technical criteria, and submission expectations...'
               }
               value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setInstructions(next);
+                const trimmed = next.trim();
+                if (
+                  fieldErrors.instructions &&
+                  trimmed.length >=
+                    SUPERVISOR_INPUT_LIMITS.taskInstructionsMin &&
+                  trimmed.length <= SUPERVISOR_INPUT_LIMITS.taskInstructionsMax
+                ) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    instructions: undefined,
+                  }));
+                }
+              }}
               className={cn(
                 'w-full rounded-md border border-border bg-background px-3 py-2',
                 'text-sm text-foreground placeholder:text-muted-foreground',
@@ -563,11 +616,15 @@ export function TaskForm(props: TaskFormProps) {
                   'border-destructive focus:ring-destructive'
               )}
             />
-            {fieldErrors.instructions && (
-              <p className="text-xs text-destructive">
-                {fieldErrors.instructions}
-              </p>
-            )}
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-destructive">
+                {fieldErrors.instructions ?? ''}
+              </span>
+              <span className="text-muted-foreground tabular-nums">
+                {instructions.length} /{' '}
+                {SUPERVISOR_INPUT_LIMITS.taskInstructionsMax}
+              </span>
+            </div>
           </div>
 
           {/* Reference Document Upload */}
@@ -583,7 +640,8 @@ export function TaskForm(props: TaskFormProps) {
                     : 'Task Brief / Reference Document (Optional)'}
                 </label>
                 <p className="text-xs text-muted-foreground">
-                  Upload a PDF, DOC, or DOCX specification file (max 5 MB).
+                  Upload a PDF, DOC/DOCX, PPT/PPTX, PNG, or JPG/JPEG file (max
+                  10 MB).
                 </p>
               </div>
               {isUploadingDoc && (
@@ -637,7 +695,20 @@ export function TaskForm(props: TaskFormProps) {
             type="date"
             value={dueDate}
             error={fieldErrors.dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setDueDate(next);
+              if (fieldErrors.dueDate) {
+                const err = validateIsoDateField(next, {
+                  required: false,
+                  label: 'Due date',
+                });
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  dueDate: err ?? undefined,
+                }));
+              }
+            }}
           />
         </CardContent>
 
