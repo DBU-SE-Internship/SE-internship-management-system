@@ -7,6 +7,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { getSupervisorErrorMessage } from '../api/supervisor.api';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateTextLength,
+} from '../constants/supervisor-input-limits';
 import { useSupervisorVisits } from '../hooks/useSupervisorVisits';
 import type {
   RespondToVisitPayload,
@@ -75,11 +79,16 @@ export function SupervisionVisitsView() {
 
   const [confirmVisitId, setConfirmVisitId] = useState<string | null>(null);
   const [confirmNote, setConfirmNote] = useState('');
+  const [confirmNoteError, setConfirmNoteError] = useState<string | null>(null);
   const [rescheduleVisitId, setRescheduleVisitId] = useState<string | null>(
     null
   );
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleNote, setRescheduleNote] = useState('');
+  const [rescheduleFieldErrors, setRescheduleFieldErrors] = useState<{
+    date?: string;
+    note?: string;
+  }>({});
   const [viewingReportVisit, setViewingReportVisit] =
     useState<SupervisorVisitItem | null>(null);
 
@@ -169,6 +178,15 @@ export function SupervisionVisitsView() {
 
   const handleConfirmSubmit = async (e: FormEvent, visitId: string) => {
     e.preventDefault();
+    const noteErr = validateTextLength(confirmNote, {
+      label: 'Confirmation note',
+      max: SUPERVISOR_INPUT_LIMITS.visitNoteMax,
+    });
+    if (noteErr) {
+      setConfirmNoteError(noteErr);
+      return;
+    }
+    setConfirmNoteError(null);
     await submitDecision(visitId, {
       decision: 'CONFIRMED',
       ...(confirmNote.trim() ? { supervisorNote: confirmNote.trim() } : {}),
@@ -178,17 +196,33 @@ export function SupervisionVisitsView() {
   const handleRescheduleSubmit = async (e: FormEvent, visitId: string) => {
     e.preventDefault();
     setActionError(null);
+    const nextErrors: { date?: string; note?: string } = {};
+
     if (!rescheduleDate) {
-      setActionError('Select a proposed reschedule date and time.');
+      nextErrors.date = 'Select a proposed reschedule date and time.';
+    } else {
+      const parsed = new Date(rescheduleDate);
+      if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+        nextErrors.date =
+          'Proposed reschedule date and time must be in the future.';
+      }
+    }
+
+    const noteErr = validateTextLength(rescheduleNote, {
+      label: 'Reschedule note',
+      max: SUPERVISOR_INPUT_LIMITS.visitNoteMax,
+    });
+    if (noteErr) {
+      nextErrors.note = noteErr;
+    }
+
+    if (nextErrors.date || nextErrors.note) {
+      setRescheduleFieldErrors(nextErrors);
       return;
     }
 
+    setRescheduleFieldErrors({});
     const parsed = new Date(rescheduleDate);
-    if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) {
-      setActionError('Proposed reschedule date and time must be in the future.');
-      return;
-    }
-
     await submitDecision(visitId, {
       decision: 'RESCHEDULE_REQUESTED',
       proposedRescheduleAt: parsed.toISOString(),
@@ -406,6 +440,8 @@ export function SupervisionVisitsView() {
                                     )
                                   );
                                   setRescheduleNote(visit.supervisorNote ?? '');
+                                  setConfirmNoteError(null);
+                                  setRescheduleFieldErrors({});
                                   setActionError(null);
                                   setActionSuccess(null);
                                 }}
@@ -457,15 +493,32 @@ export function SupervisionVisitsView() {
                           onSubmit={(e) => void handleConfirmSubmit(e, visit.id)}
                           className="grid grid-cols-1 gap-2.5 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-3"
                         >
-                          <input
-                            type="text"
-                            value={confirmNote}
-                            onChange={(e) => setConfirmNote(e.target.value)}
-                            placeholder="Optional arrival / gate note..."
-                            maxLength={1000}
-                            className="h-9 rounded-md border border-border bg-background px-3 text-sm sm:col-span-2"
-                          />
-                          <div className="flex justify-end gap-2">
+                          <div className="space-y-1 sm:col-span-2">
+                            <input
+                              type="text"
+                              value={confirmNote}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setConfirmNote(next);
+                                setConfirmNoteError(
+                                  validateTextLength(next, {
+                                    label: 'Confirmation note',
+                                    max: SUPERVISOR_INPUT_LIMITS.visitNoteMax,
+                                  })
+                                );
+                              }}
+                              placeholder="Optional arrival / gate note..."
+                              maxLength={SUPERVISOR_INPUT_LIMITS.visitNoteMax}
+                              aria-invalid={Boolean(confirmNoteError)}
+                              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+                            />
+                            {confirmNoteError && (
+                              <p className="text-xs text-destructive">
+                                {confirmNoteError}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-start justify-end gap-2">
                             <Button
                               type="button"
                               variant="outline"
@@ -492,21 +545,57 @@ export function SupervisionVisitsView() {
                           }
                           className="grid grid-cols-1 gap-2.5 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-3"
                         >
-                          <input
-                            type="datetime-local"
-                            value={rescheduleDate}
-                            onChange={(e) => setRescheduleDate(e.target.value)}
-                            className="h-9 rounded-md border border-border bg-background px-3 text-sm"
-                          />
-                          <input
-                            type="text"
-                            value={rescheduleNote}
-                            onChange={(e) => setRescheduleNote(e.target.value)}
-                            placeholder="Reason or preferred window..."
-                            maxLength={1000}
-                            className="h-9 rounded-md border border-border bg-background px-3 text-sm"
-                          />
-                          <div className="flex justify-end gap-2">
+                          <div className="space-y-1">
+                            <input
+                              type="datetime-local"
+                              min={toDatetimeLocalValue(
+                                new Date().toISOString()
+                              )}
+                              value={rescheduleDate}
+                              onChange={(e) => {
+                                setRescheduleDate(e.target.value);
+                                setRescheduleFieldErrors((prev) => ({
+                                  ...prev,
+                                  date: undefined,
+                                }));
+                              }}
+                              aria-invalid={Boolean(rescheduleFieldErrors.date)}
+                              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+                            />
+                            {rescheduleFieldErrors.date && (
+                              <p className="text-xs text-destructive">
+                                {rescheduleFieldErrors.date}
+                              </p>
+                            )}
+                          </div>
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              value={rescheduleNote}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setRescheduleNote(next);
+                                setRescheduleFieldErrors((prev) => ({
+                                  ...prev,
+                                  note:
+                                    validateTextLength(next, {
+                                      label: 'Reschedule note',
+                                      max: SUPERVISOR_INPUT_LIMITS.visitNoteMax,
+                                    }) ?? undefined,
+                                }));
+                              }}
+                              placeholder="Reason or preferred window..."
+                              maxLength={SUPERVISOR_INPUT_LIMITS.visitNoteMax}
+                              aria-invalid={Boolean(rescheduleFieldErrors.note)}
+                              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+                            />
+                            {rescheduleFieldErrors.note && (
+                              <p className="text-xs text-destructive">
+                                {rescheduleFieldErrors.note}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-start justify-end gap-2">
                             <Button
                               type="button"
                               variant="outline"

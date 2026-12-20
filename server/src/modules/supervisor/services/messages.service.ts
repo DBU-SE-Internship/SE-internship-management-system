@@ -419,12 +419,14 @@ export class SupervisorMessagesService {
   ): Promise<ChatUploadedAttachmentDTO> {
     markUserOnline(supervisorId);
 
-    const normalizedMime = rawMimeType.split(';')[0].trim().toLowerCase();
+    const normalizedMime =
+      rawMimeType.split(';')[0].trim().toLowerCase() ||
+      'application/octet-stream';
     const ext = path.extname(rawFileName || '').toLowerCase();
-    if (
-      !ALLOWED_FILE_MIME_TYPES_SET.has(normalizedMime) ||
-      !ALLOWED_FILE_EXTENSIONS_SET.has(ext)
-    ) {
+    const isAllowedMime =
+      normalizedMime === 'application/octet-stream' ||
+      ALLOWED_FILE_MIME_TYPES_SET.has(normalizedMime);
+    if (!isAllowedMime || !ALLOWED_FILE_EXTENSIONS_SET.has(ext)) {
       throw new AppError(
         `Unsupported attachment file type. Allowed formats: ${ALLOWED_FILE_DESCRIPTION}.`,
         422,
@@ -442,7 +444,7 @@ export class SupervisorMessagesService {
 
     if (content.byteLength > CHAT_MAX_ATTACHMENT_BYTES) {
       throw new AppError(
-        'Chat attachments cannot exceed 5 MB.',
+        'Chat attachments cannot exceed 10 MB.',
         422,
         'VALIDATION_ERROR'
       );

@@ -1,4 +1,11 @@
 import { DBU_EVALUATION_CRITERIA } from './dbu-evaluation.policy';
+import {
+  buildMultiPagePdf,
+  drawDbuBannerAndInfoHeader,
+  drawRect,
+  drawText,
+  truncateText,
+} from './pdf-primitives';
 import type {
   MonthlyAttendanceSnapshotDTO,
   MonthlyDigitalSignatureDTO,
@@ -10,8 +17,14 @@ interface BuildCombinedMonthlyReportPdfInput {
   studentIdentifier: string;
   studentDepartment: string;
   academicYear: string;
+  batch?: string | null;
   companyName: string;
+  companySector?: string | null;
+  companyAddress?: string | null;
   supervisorName: string;
+  supervisorIdentifier?: string | null;
+  supervisorEmail?: string | null;
+  supervisorPhoneNumber?: string | null;
   monthNumber: 1 | 2 | 3 | 4;
   evaluation: MonthlyEvaluationRecordDTO;
   attendanceSheet: MonthlyAttendanceSnapshotDTO;
@@ -25,142 +38,54 @@ const ATTENDANCE_STATUS_WORD: Record<string, string> = {
   EXCUSED: 'Excused',
 };
 
-function sanitizePdfText(raw: string): string {
-  return raw
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2022/g, '-')
-    .replace(/[^\x20-\x7E]/g, ' ')
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
-}
-
-function truncateText(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  return `${text.slice(0, Math.max(0, maxLen - 3))}...`;
-}
-
-function drawText(
-  ops: string[],
-  x: number,
-  y: number,
-  text: string,
-  options: { font?: 'F1' | 'F2'; size?: number; color?: string } = {}
-): void {
-  const font = options.font ?? 'F1';
-  const size = options.size ?? 9;
-  const color = options.color ?? '0.10 0.12 0.16';
-  ops.push(
-    `q ${color} rg BT /${font} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${sanitizePdfText(text)}) Tj ET Q`
-  );
-}
-
-function drawRect(
-  ops: string[],
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  options: { fill?: string; stroke?: string; lineWidth?: number } = {}
-): void {
-  const parts: string[] = ['q'];
-  if (options.fill) parts.push(`${options.fill} rg`);
-  if (options.stroke) parts.push(`${options.stroke} RG`);
-  if (options.lineWidth !== undefined) parts.push(`${options.lineWidth} w`);
-  parts.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re`);
-  if (options.fill && options.stroke) {
-    parts.push('B');
-  } else if (options.fill) {
-    parts.push('f');
-  } else {
-    parts.push('S');
-  }
-  parts.push('Q');
-  ops.push(parts.join(' '));
-}
-
-function buildPdfFromObjects(objects: string[]): Buffer {
-  const chunks: string[] = ['%PDF-1.4\n'];
-  const offsets: number[] = [0];
-  let bytePos = Buffer.byteLength(chunks[0], 'latin1');
-
-  for (let i = 0; i < objects.length; i++) {
-    offsets.push(bytePos);
-    const entry = `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
-    chunks.push(entry);
-    bytePos += Buffer.byteLength(entry, 'latin1');
-  }
-
-  const xrefStart = bytePos;
-  const xrefLines = [`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`];
-  for (let i = 1; i <= objects.length; i++) {
-    xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
-  }
-
-  const trailer = `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
-  chunks.push(xrefLines.join(''), trailer);
-
-  return Buffer.from(chunks.join(''), 'latin1');
-}
-
 export function buildCombinedMonthlyReportPdf(
   input: BuildCombinedMonthlyReportPdfInput
 ): { fileName: string; buffer: Buffer } {
   const ops: string[] = [];
-  const left = 40;
-  const pageWidth = 515;
+  const left = 38;
+  const pageWidth = 519;
 
-  // Top Header Box
-  drawRect(ops, left, 742, pageWidth, 64, {
-    fill: '0.96 0.98 1.00',
-    stroke: '0.82 0.87 0.93',
-    lineWidth: 0.75,
+  const reportRef = `DBU/SEIMS/${input.academicYear}/M${input.monthNumber}`;
+  drawDbuBannerAndInfoHeader(ops, {
+    left,
+    pageWidth,
+    title: `MONTHLY PERFORMANCE & ATTENDANCE REPORT - MONTH ${input.monthNumber}`,
+    subtitle:
+      'Debre Berhan University | College of Computing | Dept. of Software Engineering',
+    reportId: reportRef,
+    statusText:
+      input.evaluation.status === 'SUBMITTED'
+        ? 'SUBMITTED TO HEAD'
+        : input.evaluation.status,
+    studentName: input.studentName,
+    studentIdentifier: input.studentIdentifier,
+    studentDepartment: input.studentDepartment,
+    academicYear: input.academicYear,
+    batch: input.batch,
+    companyName: input.companyName,
+    companySector: input.companySector,
+    companyAddress: input.companyAddress,
+    periodStartDate: input.attendanceSheet.periodStartDate,
+    periodEndDate: input.attendanceSheet.periodEndDate,
+    supervisorName: input.digitalSignature?.signedByName ?? input.supervisorName,
+    supervisorIdentifier:
+      input.supervisorIdentifier ?? input.digitalSignature?.signedByIdentifier,
+    supervisorEmail: input.supervisorEmail,
+    supervisorPhoneNumber: input.supervisorPhoneNumber,
   });
-  drawRect(ops, left, 803, pageWidth, 3, { fill: '0.00 0.48 0.72' });
-
-  drawText(
-    ops,
-    left + 12,
-    788,
-    `Monthly Internship Performance & Attendance Report - Month ${input.monthNumber}`,
-    { font: 'F2', size: 11.5, color: '0.00 0.35 0.56' }
-  );
-  drawText(
-    ops,
-    left + 12,
-    773,
-    'Debre Berhan University | College of Computing | Department of Software Engineering',
-    { font: 'F1', size: 8, color: '0.35 0.40 0.48' }
-  );
-  drawText(
-    ops,
-    left + 12,
-    759,
-    `Student: ${truncateText(input.studentName, 28)} (${input.studentIdentifier})   |   Dept: ${truncateText(input.studentDepartment, 22)}   |   AY: ${input.academicYear}`,
-    { font: 'F1', size: 8.5 }
-  );
-  drawText(
-    ops,
-    left + 12,
-    747,
-    `Company: ${truncateText(input.companyName, 28)}   |   Supervisor: ${truncateText(input.supervisorName, 24)}   |   Period: ${input.attendanceSheet.periodStartDate} to ${input.attendanceSheet.periodEndDate}`,
-    { font: 'F1', size: 8.5 }
-  );
 
   // 1. Monthly Attendance Sheet
-  drawText(ops, left, 724, '1. Monthly Attendance Sheet', {
+  drawText(ops, left, 678, '1. Monthly Attendance Sheet', {
     font: 'F2',
-    size: 10.5,
+    size: 10,
     color: '0.00 0.35 0.56',
   });
 
-  const weekColW = 125;
-  const dayColW = 78;
-  const tableTop = 716;
-  const headerH = 18;
-  const rowH = 27;
+  const weekColW = 124;
+  const dayColW = 79;
+  const tableTop = 671;
+  const headerH = 17;
+  const rowH = 24;
 
   // Table header
   drawRect(ops, left, tableTop - headerH, pageWidth, headerH, {
@@ -376,48 +301,13 @@ export function buildCombinedMonthlyReportPdf(
       `Supervisor Note: ${truncateText(input.evaluation.remark, 88)}`,
       { font: 'F1', size: 8, color: '0.30 0.35 0.42' }
     );
-    cursorY -= 16;
   }
-
-  // Signature & Stamp Footer
-  const footerY = Math.max(46, cursorY - 38);
-  drawRect(ops, left, footerY, pageWidth, 42, {
-    fill: '0.98 0.99 1.00',
-    stroke: '0.80 0.84 0.90',
-    lineWidth: 0.6,
-  });
-  const sigText = input.digitalSignature
-    ? `Digitally Signed By: ${input.digitalSignature.signedByName} (Ref: ${input.digitalSignature.signedByIdentifier})`
-    : `Supervisor: ${input.supervisorName} (Pending Signature)`;
-  const signedDate = input.digitalSignature?.signedAt ?? input.evaluation.submittedAt ?? new Date().toISOString();
-
-  drawText(ops, left + 10, footerY + 26, truncateText(sigText, 85), {
-    font: 'F2',
-    size: 8.5,
-  });
-  drawText(
-    ops,
-    left + 10,
-    footerY + 11,
-    `Submitted Timestamp: ${signedDate}   |   Company Stamp: ________________________`,
-    { font: 'F1', size: 8, color: '0.35 0.40 0.48' }
-  );
-
-  const streamContent = ops.join('\n');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>',
-    `<< /Length ${Buffer.byteLength(streamContent, 'latin1')} >>\nstream\n${streamContent}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
-  ];
 
   const safeStudent = input.studentIdentifier.replace(/[^a-zA-Z0-9_-]/g, '_');
   const fileName = `DBU-Month-${input.monthNumber}-Combined-Report-${safeStudent}.pdf`;
 
   return {
     fileName,
-    buffer: buildPdfFromObjects(objects),
+    buffer: buildMultiPagePdf([ops.join('\n')]),
   };
 }

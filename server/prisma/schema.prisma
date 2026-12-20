@@ -1075,6 +1075,8 @@ model SupervisorFinalReport {
   areasForImprovement String?           @db.Text
   recommendation      String?           @db.Text
   dbuAssessment       Json?
+  pdfFileName         String?
+  pdfContent          Bytes?
   status              FinalReportStatus @default(DRAFT)
   submittedAt         DateTime?
   createdAt           DateTime          @default(now())

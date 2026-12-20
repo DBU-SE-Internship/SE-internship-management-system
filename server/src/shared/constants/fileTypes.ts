@@ -1,5 +1,6 @@
 export const ALLOWED_FILE_EXTENSIONS = [
   '.pdf',
+  '.ppt',
   '.pptx',
   '.doc',
   '.docx',
@@ -14,6 +15,7 @@ export const ALLOWED_FILE_EXTENSIONS_SET = new Set<string>(
 
 export const ALLOWED_FILE_MIME_MAP: Record<string, string[]> = {
   '.pdf': ['application/pdf'],
+  '.ppt': ['application/vnd.ms-powerpoint'],
   '.pptx': [
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   ],
@@ -31,4 +33,4 @@ export const ALLOWED_FILE_MIME_TYPES_SET = new Set<string>(
 );
 
 export const ALLOWED_FILE_DESCRIPTION =
-  'PDF (.pdf), PowerPoint (.pptx), Word (.doc, .docx), PNG (.png), and JPG/JPEG (.jpg, .jpeg)';
+  'PDF (.pdf), PowerPoint (.ppt, .pptx), Word (.doc, .docx), PNG (.png), and JPG/JPEG (.jpg, .jpeg)';

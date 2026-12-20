@@ -1,5 +1,6 @@
 export const ALLOWED_FILE_EXTENSIONS = [
   '.pdf',
+  '.ppt',
   '.pptx',
   '.doc',
   '.docx',
@@ -9,10 +10,11 @@ export const ALLOWED_FILE_EXTENSIONS = [
 ] as const;
 
 export const ALLOWED_FILE_ACCEPT =
-  '.pdf,.pptx,.doc,.docx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg';
+  '.pdf,.ppt,.pptx,.doc,.docx,.png,.jpg,.jpeg,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg';
 
 const ALLOWED_MIME_TYPES = new Set<string>([
   'application/pdf',
+  'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -22,7 +24,7 @@ const ALLOWED_MIME_TYPES = new Set<string>([
 ]);
 
 export const ALLOWED_FILE_LABEL =
-  'PDF, PPTX, DOC, DOCX, PNG, or JPG/JPEG';
+  'PDF, PPT/PPTX, DOC/DOCX, PNG, or JPG/JPEG';
 
 export function validateSelectedFile(
   file: File,

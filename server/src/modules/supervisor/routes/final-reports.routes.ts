@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { validate } from '../../../shared/middleware/validate';
 import {
+  downloadSupervisorFinalReportPdfHandler,
   getSupervisorFinalReportDetailHandler,
   listSupervisorFinalReportsHandler,
   saveSupervisorFinalReportDraftHandler,
@@ -25,6 +26,12 @@ finalReportsRoutes.get(
   '/:studentId',
   validate({ params: studentIdParamsSchema }),
   getSupervisorFinalReportDetailHandler
+);
+
+finalReportsRoutes.get(
+  '/:studentId/pdf',
+  validate({ params: studentIdParamsSchema }),
+  downloadSupervisorFinalReportPdfHandler
 );
 
 finalReportsRoutes.patch(

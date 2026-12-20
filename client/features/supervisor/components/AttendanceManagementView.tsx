@@ -20,6 +20,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { cn, formatDate } from '@/lib/utils';
 import { getSupervisorErrorMessage } from '../api/supervisor.api';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateIsoDateField,
+  validateTextLength,
+} from '../constants/supervisor-input-limits';
 import { useSupervisorAttendance } from '../hooks/useSupervisorAttendance';
 import { AttendanceHistoryMatrixCard } from './AttendanceHistoryMatrixCard';
 import { DbuMonthlyAttendanceCard } from './DbuMonthlyAttendanceCard';
@@ -68,7 +73,17 @@ function DailyRollCallSection({
   }>) => Promise<void>;
 }>) {
   const [drafts, setDrafts] = useState<Record<string, DraftRowInput>>({});
+  const [dateInput, setDateInput] = useState(sheetDate);
+  const [syncedSheetDate, setSyncedSheetDate] = useState(sheetDate);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [remarkErrors, setRemarkErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+
+  if (sheetDate !== syncedSheetDate) {
+    setSyncedSheetDate(sheetDate);
+    setDateInput(sheetDate);
+    setDateError(null);
+  }
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const editableRows = rows.filter((r) => r.isEditable);
@@ -87,10 +102,26 @@ function DailyRollCallSection({
     patch: Partial<DraftRowInput>
   ) {
     const current = getRowDraft(row);
+    const nextDraft = { ...current, ...patch };
     setDrafts((prev) => ({
       ...prev,
-      [row.studentId]: { ...current, ...patch },
+      [row.studentId]: nextDraft,
     }));
+    if (patch.remark !== undefined) {
+      const remarkErr = validateTextLength(patch.remark, {
+        label: 'Remark',
+        max: SUPERVISOR_INPUT_LIMITS.attendanceRemarkMax,
+      });
+      setRemarkErrors((prev) => {
+        if (!remarkErr) {
+          if (!(row.studentId in prev)) return prev;
+          const next = { ...prev };
+          delete next[row.studentId];
+          return next;
+        }
+        return { ...prev, [row.studentId]: remarkErr };
+      });
+    }
   }
 
   function handleMarkAllPresent() {
@@ -103,6 +134,32 @@ function DailyRollCallSection({
   }
 
   async function handleSubmit() {
+    const nextDateError = validateIsoDateField(dateInput, {
+      required: true,
+      maxDateIso: todayIso,
+      label: 'Attendance date',
+    });
+    if (nextDateError) {
+      setDateError(nextDateError);
+      return;
+    }
+
+    const nextRemarkErrors: Record<string, string> = {};
+    for (const row of editableRows) {
+      const draft = getRowDraft(row);
+      const remarkErr = validateTextLength(draft.remark, {
+        label: 'Remark',
+        max: SUPERVISOR_INPUT_LIMITS.attendanceRemarkMax,
+      });
+      if (remarkErr) {
+        nextRemarkErrors[row.studentId] = remarkErr;
+      }
+    }
+    if (Object.keys(nextRemarkErrors).length > 0) {
+      setRemarkErrors(nextRemarkErrors);
+      return;
+    }
+
     if (editableRows.length === 0) return;
     setIsSaving(true);
     try {
@@ -117,6 +174,7 @@ function DailyRollCallSection({
         })
       );
       setDrafts({});
+      setRemarkErrors({});
     } finally {
       setIsSaving(false);
     }
@@ -139,10 +197,22 @@ function DailyRollCallSection({
               label="Attendance Date"
               type="date"
               max={todayIso}
-              value={sheetDate}
+              value={dateInput}
+              error={dateError ?? undefined}
               onChange={(e) => {
-                setDrafts({});
-                onChangeDate(e.target.value);
+                const next = e.target.value;
+                setDateInput(next);
+                const err = validateIsoDateField(next, {
+                  required: true,
+                  maxDateIso: todayIso,
+                  label: 'Attendance date',
+                });
+                setDateError(err);
+                if (!err) {
+                  setDrafts({});
+                  setRemarkErrors({});
+                  onChangeDate(next);
+                }
               }}
             />
             <Button
@@ -279,18 +349,31 @@ function DailyRollCallSection({
                       })}
                     </div>
 
-                    <input
-                      type="text"
-                      maxLength={500}
-                      disabled={!row.isEditable || isSaving}
-                      placeholder="Optional remark..."
-                      aria-label={`Remark for ${row.studentName}`}
-                      value={draft.remark}
-                      onChange={(e) =>
-                        updateRowDraft(row, { remark: e.target.value })
-                      }
-                      className="h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-56"
-                    />
+                    <div className="flex flex-col gap-1 sm:w-56">
+                      <input
+                        type="text"
+                        maxLength={SUPERVISOR_INPUT_LIMITS.attendanceRemarkMax}
+                        disabled={!row.isEditable || isSaving}
+                        placeholder="Optional remark..."
+                        aria-label={`Remark for ${row.studentName}`}
+                        aria-invalid={Boolean(remarkErrors[row.studentId])}
+                        value={draft.remark}
+                        onChange={(e) =>
+                          updateRowDraft(row, { remark: e.target.value })
+                        }
+                        className={cn(
+                          'h-8 w-full rounded-md border bg-card px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50',
+                          remarkErrors[row.studentId]
+                            ? 'border-destructive focus-visible:ring-destructive'
+                            : 'border-input focus-visible:ring-ring'
+                        )}
+                      />
+                      {remarkErrors[row.studentId] && (
+                        <p className="text-[11px] text-destructive">
+                          {remarkErrors[row.studentId]}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -586,7 +669,7 @@ export function SupervisorAttendanceClient() {
             <CardHeader className="pb-2">
               <CardDescription>Absence Rule</CardDescription>
               <CardTitle className="text-sm font-semibold">
-                5 = Warning &bull; &gt; 5 = Fail (Dept. Head)
+                5 = Warning &bull; &gt; 5 = Fail 
               </CardTitle>
             </CardHeader>
           </Card>
@@ -650,7 +733,7 @@ export function SupervisorAttendanceClient() {
             size="sm"
             onClick={() => setActiveTab('monthly')}
           >
-            Monthly DBU Sheet (Pages 4–5)
+            Monthly DBU Sheet
           </Button>
           <Button
             type="button"

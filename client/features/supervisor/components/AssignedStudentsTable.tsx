@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatEnum } from '@/lib/utils';
+import { SUPERVISOR_INPUT_LIMITS } from '../constants/supervisor-input-limits';
 import { useAssignedStudents } from '../hooks/useAssignedStudents';
 import type {
   AssignedStudentListItem,
@@ -74,6 +75,7 @@ export function AssignedStudentsTable({
           <Input
             placeholder="Search name, ID, email, or university..."
             aria-label="Search assigned students"
+            maxLength={SUPERVISOR_INPUT_LIMITS.studentSearchMax}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
           />

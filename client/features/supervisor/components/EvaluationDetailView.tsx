@@ -19,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { cn, formatDate, formatEnum } from '@/lib/utils';
 import { getSupervisorErrorMessage } from '../api/supervisor.api';
+import { SUPERVISOR_INPUT_LIMITS } from '../constants/supervisor-input-limits';
 import { useSupervisorEvaluationDetail } from '../hooks/useSupervisorEvaluationDetail';
 import type {
   DbuCriterionKey,
@@ -51,7 +52,29 @@ function roundTwo(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function scoresToInputMap(scores: DbuCriterionScores): ScoreInputMap {
+function scoresToInputMap(
+  scores: DbuCriterionScores,
+  status: MonthlyEvaluationRecord['status']
+): ScoreInputMap {
+  const allZero = ALL_CRITERIA.every((c) => scores[c.key] === 0);
+  if (status === 'NOT_STARTED' || (status === 'DRAFT' && allZero)) {
+    return {
+      ethicalBehavior: '',
+      reliability: '',
+      dedication: '',
+      effectiveCommunication: '',
+      teamCooperation: '',
+      professionalTools: '',
+      taskCompletion: '',
+      problemSolving: '',
+      professionalDevelopment: '',
+      innovationAwareness: '',
+      technicalSkills: '',
+      organizationalSkills: '',
+      timelyProjectDelivery: '',
+      projectQuality: '',
+    };
+  }
   return {
     ethicalBehavior: String(scores.ethicalBehavior),
     reliability: String(scores.reliability),
@@ -118,12 +141,12 @@ function validateMonthFields(
 
   if (!trimmedLabel) {
     errors.monthLabel = 'Month label is required (e.g. Month 1).';
-  } else if (trimmedLabel.length > 60) {
-    errors.monthLabel = 'Month label must not exceed 60 characters.';
+  } else if (trimmedLabel.length > SUPERVISOR_INPUT_LIMITS.evaluationMonthLabelMax) {
+    errors.monthLabel = `Month label must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationMonthLabelMax} characters.`;
   }
 
-  if (trimmedRemark.length > 1000) {
-    errors.remark = 'Monthly remark must not exceed 1000 characters.';
+  if (trimmedRemark.length > SUPERVISOR_INPUT_LIMITS.evaluationRemarkMax) {
+    errors.remark = `Monthly remark must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationRemarkMax} characters.`;
   }
 
   const parsedScores = {} as DbuCriterionScores;
@@ -158,6 +181,31 @@ function sumCategoryInputs(
   );
 }
 
+function ScoreProgressBar({
+  value,
+  max,
+  className,
+}: Readonly<{
+  value: number;
+  max: number;
+  className?: string;
+}>) {
+  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
+  return (
+    <div
+      className={cn(
+        'h-1.5 w-full overflow-hidden rounded-full bg-muted',
+        className
+      )}
+    >
+      <div
+        className="h-full rounded-full bg-primary transition-all duration-300"
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
+
 interface RubricSectionTableProps {
   sectionTitle: string;
   sectionNote?: string;
@@ -182,80 +230,107 @@ function RubricSectionTable({
   onChangeScore,
 }: Readonly<RubricSectionTableProps>) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">
-            {sectionTitle} ({maxSectionPercent}%)
-          </h3>
-          {sectionNote && (
-            <p className="text-xs italic text-muted-foreground">
-              {sectionNote}
-            </p>
-          )}
+    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <div className="space-y-2 border-b border-border bg-muted/40 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">
+              {sectionTitle}{' '}
+              <span className="font-normal text-muted-foreground">
+                ({maxSectionPercent}% weight)
+              </span>
+            </h3>
+            {sectionNote && (
+              <p className="mt-0.5 text-xs italic text-muted-foreground">
+                {sectionNote}
+              </p>
+            )}
+          </div>
+          <Badge variant="primary" className="px-2.5 py-0.5 text-xs tabular-nums">
+            {subtotal.toFixed(2)} / {maxSectionPercent}%
+          </Badge>
         </div>
-        <Badge variant="primary" className="tabular-nums">
-          {subtotal.toFixed(2)} / {maxSectionPercent}%
-        </Badge>
+        <ScoreProgressBar value={subtotal} max={maxSectionPercent} />
       </div>
 
-      <div className="divide-y divide-border">
-        {rows.map((row) => {
+      <div className="divide-y divide-border/70">
+        {rows.map((row, idx) => {
           const fieldError = scoreErrors[row.key];
+          const numericVal = Number(scoreInputs[row.key]);
+          const safeNumericVal =
+            Number.isFinite(numericVal) && numericVal >= 0
+              ? Math.min(row.maxWeight, numericVal)
+              : 0;
           return (
             <div
               key={row.key}
-              className="grid grid-cols-1 items-start gap-3 px-4 py-3 sm:grid-cols-12"
+              className="grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/20 sm:grid-cols-12"
             >
-              <div className="sm:col-span-8">
-                <p className="text-sm font-medium text-foreground">
-                  {row.label}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {row.description}
-                </p>
+              <div className="flex items-start gap-3 sm:col-span-7">
+                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  {idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">
+                    {row.label}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    {row.description}
+                  </p>
+                </div>
               </div>
-              <div className="pt-1 text-left sm:col-span-1 sm:text-right">
-                <span className="inline-block rounded bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
-                  [{row.maxWeight}%]
+              <div className="flex items-center sm:col-span-2 sm:justify-end">
+                <span className="inline-flex items-center rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  Max {row.maxWeight}%
                 </span>
               </div>
               <div className="sm:col-span-3">
-                <input
-                  type="number"
-                  min={0}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    max={row.maxWeight}
+                    step="0.5"
+                    placeholder={`0–${row.maxWeight}`}
+                    aria-label={`${row.label} score out of ${row.maxWeight}`}
+                    aria-invalid={Boolean(fieldError)}
+                    disabled={isLocked}
+                    value={scoreInputs[row.key]}
+                    onWheel={(e) => e.currentTarget.blur()}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === '-' ||
+                        e.key === '+' ||
+                        e.key === 'e' ||
+                        e.key === 'E'
+                      ) {
+                        e.preventDefault();
+                        return;
+                      }
+                      const current = Number(scoreInputs[row.key] || 0);
+                      if (e.key === 'ArrowUp' && current >= row.maxWeight) {
+                        e.preventDefault();
+                      }
+                      if (e.key === 'ArrowDown' && current <= 0) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => onChangeScore(row.key, e.target.value)}
+                    className={cn(
+                      'h-9 w-full rounded-md border bg-background px-2.5 text-right text-sm font-semibold tabular-nums text-foreground focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60',
+                      fieldError
+                        ? 'border-destructive focus:ring-destructive'
+                        : 'border-border focus:ring-ring'
+                    )}
+                  />
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
+                    / {row.maxWeight}%
+                  </span>
+                </div>
+                <ScoreProgressBar
+                  value={safeNumericVal}
                   max={row.maxWeight}
-                  step="0.5"
-                  aria-label={`${row.label} score out of ${row.maxWeight}`}
-                  aria-invalid={Boolean(fieldError)}
-                  disabled={isLocked}
-                  value={scoreInputs[row.key]}
-                  onWheel={(e) => e.currentTarget.blur()}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === '-' ||
-                      e.key === '+' ||
-                      e.key === 'e' ||
-                      e.key === 'E'
-                    ) {
-                      e.preventDefault();
-                      return;
-                    }
-                    const current = Number(scoreInputs[row.key] || 0);
-                    if (e.key === 'ArrowUp' && current >= row.maxWeight) {
-                      e.preventDefault();
-                    }
-                    if (e.key === 'ArrowDown' && current <= 0) {
-                      e.preventDefault();
-                    }
-                  }}
-                  onChange={(e) => onChangeScore(row.key, e.target.value)}
-                  className={cn(
-                    'h-9 w-full rounded-md border bg-background px-2.5 text-right text-sm font-medium tabular-nums text-foreground focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60',
-                    fieldError
-                      ? 'border-destructive focus:ring-destructive'
-                      : 'border-border focus:ring-ring'
-                  )}
+                  className="mt-1.5 h-1"
                 />
                 {fieldError && (
                   <p className="mt-1 text-xs text-destructive">{fieldError}</p>
@@ -362,7 +437,7 @@ function EvaluationDetailContent({
 
   const [monthLabel, setMonthLabel] = useState(selectedServerMonth.monthLabel);
   const [scoreInputs, setScoreInputs] = useState<ScoreInputMap>(() =>
-    scoresToInputMap(selectedServerMonth.scores)
+    scoresToInputMap(selectedServerMonth.scores, selectedServerMonth.status)
   );
   const [remark, setRemark] = useState(selectedServerMonth.remark ?? '');
   const [signatureName, setSignatureName] = useState(
@@ -396,7 +471,7 @@ function EvaluationDetailContent({
     if (!next) return;
     setSelectedMonthNumber(monthNumber);
     setMonthLabel(next.monthLabel);
-    setScoreInputs(scoresToInputMap(next.scores));
+    setScoreInputs(scoresToInputMap(next.scores, next.status));
     setRemark(next.remark ?? '');
     setSignatureName(
       next.digitalSignature?.signedByName ?? detail.supervisorName
@@ -446,8 +521,8 @@ function EvaluationDetailContent({
       ...prev,
       monthLabel: !trimmed
         ? 'Month label is required (e.g. Month 1).'
-        : trimmed.length > 60
-          ? 'Month label must not exceed 60 characters.'
+        : trimmed.length > SUPERVISOR_INPUT_LIMITS.evaluationMonthLabelMax
+          ? `Month label must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationMonthLabelMax} characters.`
           : undefined,
     }));
   };
@@ -457,8 +532,8 @@ function EvaluationDetailContent({
     setFieldErrors((prev) => ({
       ...prev,
       remark:
-        value.trim().length > 1000
-          ? 'Monthly remark must not exceed 1000 characters.'
+        value.trim().length > SUPERVISOR_INPUT_LIMITS.evaluationRemarkMax
+          ? `Monthly remark must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationRemarkMax} characters.`
           : undefined,
     }));
   };
@@ -496,19 +571,52 @@ function EvaluationDetailContent({
     generalSubtotal + personalSubtotal + professionalSubtotal
   );
 
+  const filledCriteriaCount = ALL_CRITERIA.filter(
+    (row) => scoreInputs[row.key].trim() !== ''
+  ).length;
+
   const handleSaveMonth = async (submitMonth: boolean) => {
     setActionError(null);
     setActionSuccess(null);
 
     const validation = validateMonthFields(monthLabel, remark, scoreInputs);
     setFieldErrors(validation.errors);
+
     const trimmedSignature = signatureName.trim();
-    if (submitMonth && trimmedSignature.length < 2) {
-      setSignatureError('Enter your full name (min 2 characters) to sign.');
+    let nextSignatureError: string | null = null;
+    if (submitMonth) {
+      if (
+        trimmedSignature.length < SUPERVISOR_INPUT_LIMITS.evaluationSignatureMin
+      ) {
+        nextSignatureError = `Enter your full name (min ${SUPERVISOR_INPUT_LIMITS.evaluationSignatureMin} characters) to sign.`;
+      } else if (
+        trimmedSignature.length > SUPERVISOR_INPUT_LIMITS.evaluationSignatureMax
+      ) {
+        nextSignatureError = `Signature name must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationSignatureMax} characters.`;
+      }
+    }
+    setSignatureError(nextSignatureError);
+
+    const emptyCriteriaCount = ALL_CRITERIA.length - filledCriteriaCount;
+    if (!validation.isValid || nextSignatureError) {
+      if (emptyCriteriaCount > 0) {
+        setActionError(
+          `Please fill in all ${ALL_CRITERIA.length} evaluation fields (${emptyCriteriaCount} remaining) before ${submitMonth ? `submitting Month ${selectedMonthNumber} to the Department Head` : `saving Month ${selectedMonthNumber} draft`}.`
+        );
+      } else if (nextSignatureError) {
+        setActionError(nextSignatureError);
+      } else {
+        setActionError(
+          'Please fix the highlighted evaluation fields before continuing.'
+        );
+      }
       return;
     }
-    setSignatureError(null);
-    if (!validation.isValid) {
+
+    if (submitMonth && monthTotal <= 0) {
+      setActionError(
+        'Cannot submit an empty evaluation (0.00%). Please enter evaluation scores for the criteria.'
+      );
       return;
     }
 
@@ -531,7 +639,12 @@ function EvaluationDetailContent({
         await onSaveMonthlyDraft(selectedMonthNumber, payload);
         setActionSuccess(`${payload.monthLabel} draft saved.`);
       }
-      setScoreInputs(scoresToInputMap(validation.parsedScores));
+      setScoreInputs(
+        scoresToInputMap(
+          validation.parsedScores,
+          submitMonth ? 'SUBMITTED' : 'DRAFT'
+        )
+      );
     } catch (err: unknown) {
       setActionError(
         getSupervisorErrorMessage(
@@ -547,9 +660,9 @@ function EvaluationDetailContent({
   const handleSaveOverallDraft = async () => {
     setActionError(null);
     setActionSuccess(null);
-    if (overallComment.trim().length > 2000) {
+    if (overallComment.trim().length > SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax) {
       setOverallCommentError(
-        'Evaluation comment must not exceed 2000 characters.'
+        `Evaluation comment must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax} characters.`
       );
       return;
     }
@@ -572,9 +685,9 @@ function EvaluationDetailContent({
   const handleSubmitOverallFinal = async () => {
     setActionError(null);
     setActionSuccess(null);
-    if (overallComment.trim().length > 2000) {
+    if (overallComment.trim().length > SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax) {
       setOverallCommentError(
-        'Evaluation comment must not exceed 2000 characters.'
+        `Evaluation comment must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax} characters.`
       );
       return;
     }
@@ -618,61 +731,76 @@ function EvaluationDetailContent({
   );
 
   const { overallDbuSummary } = detail;
+  const studentInitials = detail.student.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 
   return (
     <>
       <div className={cn('space-y-6', previewMonthNumber !== null && 'print:hidden')}>
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
-        <div>
-          <Link
-            href="/supervisor/evaluations"
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            &larr; Back to Evaluations
-          </Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              {detail.student.name}
-            </h1>
-            <Badge variant={isOverallLocked ? 'success' : 'secondary'}>
-              {isOverallLocked ? 'SUBMITTED & LOCKED' : 'DRAFT'}
-            </Badge>
+      {/* Header Card */}
+      <Card className="overflow-hidden border-t-4 border-t-primary print:hidden">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2">
+            <Link
+              href="/supervisor/evaluations"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              &larr; Back to Evaluations
+            </Link>
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-light text-sm font-bold text-primary">
+                {studentInitials || 'ST'}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                    {detail.student.name}
+                  </h1>
+                  <Badge variant={isOverallLocked ? 'success' : 'secondary'}>
+                    {isOverallLocked ? 'SUBMITTED & LOCKED' : 'IN PROGRESS'}
+                  </Badge>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                  {detail.student.identifier} &bull; {detail.student.department}{' '}
+                  &bull; {detail.companyName}
+                </p>
+              </div>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {detail.student.identifier} &bull; {detail.student.department}{' '}
-            &bull; {detail.companyName}
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {selectedServerMonth.status === 'SUBMITTED' ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setPreviewMonthNumber(selectedMonthNumber)}
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedServerMonth.status === 'SUBMITTED' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPreviewMonthNumber(selectedMonthNumber)}
+              >
+                View / Print Month {selectedMonthNumber} Report
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                Print DBU Monthly Form
+              </Button>
+            )}
+            <Link
+              href={`/supervisor/reports/${encodeURIComponent(detail.student.id)}`}
+              className={buttonVariants({ variant: 'primary', size: 'sm' })}
             >
-              View / Print Month {selectedMonthNumber} Report
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => window.print()}
-            >
-              Print DBU Monthly Form
-            </Button>
-          )}
-          <Link
-            href={`/supervisor/reports/${encodeURIComponent(detail.student.id)}`}
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            Final Report
-          </Link>
-        </div>
-      </div>
+              Final Report
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
 
       {isOverallLocked && (
         <Alert variant="info" title="Final Evaluation Submitted & Locked">
@@ -691,51 +819,77 @@ function EvaluationDetailContent({
           <CardHeader className="pb-2">
             <CardDescription>General Performance (25%)</CardDescription>
             <CardTitle className="text-2xl font-bold tabular-nums">
-              {overallDbuSummary.generalPerformanceAvg.toFixed(2)} / 25
+              {overallDbuSummary.generalPerformanceAvg.toFixed(2)}{' '}
+              <span className="text-sm font-medium text-muted-foreground">
+                / 25
+              </span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Average across scored months
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
+            <ScoreProgressBar
+              value={overallDbuSummary.generalPerformanceAvg}
+              max={25}
+            />
+            <p>Ethics, reliability &amp; teamwork avg</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Personal Skills (25%)</CardDescription>
             <CardTitle className="text-2xl font-bold tabular-nums">
-              {overallDbuSummary.personalSkillsAvg.toFixed(2)} / 25
+              {overallDbuSummary.personalSkillsAvg.toFixed(2)}{' '}
+              <span className="text-sm font-medium text-muted-foreground">
+                / 25
+              </span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Tools, tasks, problem solving
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
+            <ScoreProgressBar
+              value={overallDbuSummary.personalSkillsAvg}
+              max={25}
+            />
+            <p>Tools, task completion &amp; problem solving</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Professional Skills (50%)</CardDescription>
             <CardTitle className="text-2xl font-bold tabular-nums">
-              {overallDbuSummary.professionalSkillsAvg.toFixed(2)} / 50
+              {overallDbuSummary.professionalSkillsAvg.toFixed(2)}{' '}
+              <span className="text-sm font-medium text-muted-foreground">
+                / 50
+              </span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Technical, org, delivery &amp; quality
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
+            <ScoreProgressBar
+              value={overallDbuSummary.professionalSkillsAvg}
+              max={50}
+            />
+            <p>Technical, delivery &amp; project quality</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="border-primary/30 bg-primary/[0.03]">
           <CardHeader className="pb-2">
-            <CardDescription>Overall Placement Grade</CardDescription>
+            <CardDescription className="font-medium text-primary">
+              Overall Placement Grade
+            </CardDescription>
             <CardTitle className="text-2xl font-bold tabular-nums text-primary">
               {detail.totalPercentage.toFixed(2)}%
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {overallDbuSummary.monthsStartedCount} / 4 months scored (
-            {overallDbuSummary.monthsSubmittedCount} submitted)
+          <CardContent className="space-y-2 text-xs text-muted-foreground">
+            <ScoreProgressBar value={detail.totalPercentage} max={100} />
+            <p>
+              {overallDbuSummary.monthsStartedCount} / 4 months scored (
+              {overallDbuSummary.monthsSubmittedCount} sent to Head)
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Month Switcher Tabs */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 print:hidden">
+      {/* Month Switcher Stepper Tabs */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 print:hidden">
         {detail.monthlyEvaluations.map((month) => {
           const isSelected = month.monthNumber === selectedMonthNumber;
           return (
@@ -744,16 +898,28 @@ function EvaluationDetailContent({
               type="button"
               onClick={() => switchMonth(month.monthNumber)}
               className={cn(
-                'rounded-xl border p-3 text-left transition-colors',
+                'group flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all',
                 isSelected
-                  ? 'border-primary bg-primary/10'
-                  : 'border-border bg-card hover:bg-muted/40'
+                  ? 'border-primary bg-primary/[0.05] ring-1 ring-primary shadow-xs'
+                  : 'border-border bg-card hover:border-primary/40 hover:bg-muted/30'
               )}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-foreground">
-                  Month {month.monthNumber}
-                </span>
+              <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold tabular-nums transition-colors',
+                      isSelected
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-muted text-muted-foreground group-hover:bg-primary-light group-hover:text-primary'
+                    )}
+                  >
+                    {month.monthNumber}
+                  </span>
+                  <span className="text-sm font-semibold text-foreground">
+                    Month {month.monthNumber}
+                  </span>
+                </div>
                 <Badge
                   variant={
                     month.status === 'SUBMITTED'
@@ -768,30 +934,68 @@ function EvaluationDetailContent({
                     : formatEnum(month.status)}
                 </Badge>
               </div>
-              <p className="mt-1 truncate text-xs text-muted-foreground">
-                {month.monthLabel}
-              </p>
-              <p className="mt-1 text-sm font-bold tabular-nums text-primary">
-                {month.status === 'NOT_STARTED'
-                  ? '—'
-                  : `${month.totalPercentage.toFixed(2)}%`}
-              </p>
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="truncate text-xs text-muted-foreground">
+                    {month.monthLabel}
+                  </p>
+                  <p className="text-sm font-bold tabular-nums text-primary">
+                    {month.status === 'NOT_STARTED'
+                      ? '—'
+                      : `${month.totalPercentage.toFixed(1)}%`}
+                  </p>
+                </div>
+                <ScoreProgressBar
+                  value={
+                    month.status === 'NOT_STARTED' ? 0 : month.totalPercentage
+                  }
+                  max={100}
+                  className="h-1"
+                />
+              </div>
             </button>
           );
         })}
       </div>
 
       {/* Official DBU Monthly Performance Evaluation Sheet */}
-      <Card className="print:border-0 print:shadow-none">
-        <CardHeader className="space-y-3 border-b border-border">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <Card className="overflow-hidden border-t-4 border-t-primary print:border-0 print:shadow-none">
+        <CardHeader className="space-y-4 border-b border-border bg-muted/15">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-lg uppercase tracking-wide">
-                Monthly Performance Evaluation (DBU Format)
-              </CardTitle>
-              <CardDescription>
-                Please give an appropriate percentage value out of the maximum
-                weight for each evaluation criterion.
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-lg tracking-tight">
+                  Month {selectedMonthNumber} &mdash; Performance Evaluation
+                </CardTitle>
+                <Badge
+                  variant={
+                    selectedServerMonth.status === 'SUBMITTED'
+                      ? 'success'
+                      : selectedServerMonth.status === 'DRAFT'
+                        ? 'warning'
+                        : 'outline'
+                  }
+                >
+                  {selectedServerMonth.status === 'SUBMITTED'
+                    ? 'Sent to Head'
+                    : formatEnum(selectedServerMonth.status)}
+                </Badge>
+                {!isOverallLocked && (
+                  <Badge
+                    variant={
+                      filledCriteriaCount === ALL_CRITERIA.length
+                        ? 'success'
+                        : 'outline'
+                    }
+                    className="tabular-nums"
+                  >
+                    {filledCriteriaCount} / {ALL_CRITERIA.length} filled
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="mt-1">
+                DBU Official Monthly Format &bull; Enter an appropriate percentage
+                out of each criterion&apos;s maximum weight.
               </CardDescription>
             </div>
             {!isOverallLocked && (
@@ -809,16 +1013,17 @@ function EvaluationDetailContent({
           </div>
 
           {/* Official DBU Form Metadata Header */}
-          <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 rounded-xl border border-border bg-card p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <Input
-                label="Month"
+                label="Month Label"
                 value={monthLabel}
+                maxLength={SUPERVISOR_INPUT_LIMITS.evaluationMonthLabelMax}
                 disabled={isOverallLocked || isMutating}
                 error={fieldErrors.monthLabel}
                 onChange={(e) => handleMonthLabelChange(e.target.value)}
                 placeholder={`Month ${selectedMonthNumber} (e.g. July 2026)`}
-                className="h-8"
+                className="h-9"
               />
             </div>
             <div>
@@ -831,7 +1036,7 @@ function EvaluationDetailContent({
             </div>
             <div>
               <p className="text-xs font-medium text-muted-foreground">
-                Company Supervisor Name
+                Company Supervisor
               </p>
               <p className="mt-1.5 font-medium text-foreground">
                 {detail.supervisorName}
@@ -839,26 +1044,32 @@ function EvaluationDetailContent({
             </div>
             <div>
               <p className="text-xs font-medium text-muted-foreground">
-                Student Name
+                Student Name &amp; ID
               </p>
               <p className="mt-1.5 font-medium text-foreground">
-                {detail.student.name} ({detail.student.identifier})
+                {detail.student.name}{' '}
+                <span className="text-xs text-muted-foreground">
+                  ({detail.student.identifier})
+                </span>
               </p>
             </div>
             <div>
               <p className="text-xs font-medium text-muted-foreground">
-                Student Department (at the Faculty)
+                Department (at the Faculty)
               </p>
               <p className="mt-1.5 font-medium text-foreground">
                 {detail.student.department}
               </p>
             </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Month Result
+            <div className="rounded-lg bg-primary-light/60 px-3 py-2">
+              <p className="text-xs font-medium text-primary">
+                Current Month Result
               </p>
-              <p className="mt-1 text-lg font-bold tabular-nums text-primary">
-                {monthTotal.toFixed(2)} / 100%
+              <p className="mt-0.5 text-xl font-bold tabular-nums text-primary">
+                {monthTotal.toFixed(2)}{' '}
+                <span className="text-xs font-semibold text-primary/80">
+                  / 100%
+                </span>
               </p>
             </div>
           </div>
@@ -899,24 +1110,74 @@ function EvaluationDetailContent({
             onChangeScore={handleScoreChange}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
-            <span className="text-sm font-semibold text-foreground">
-              Result &mdash; Total Percentage ({monthLabel || `Month ${selectedMonthNumber}`})
-            </span>
-            <span className="text-xl font-bold tabular-nums text-primary">
-              {monthTotal.toFixed(2)}%
-            </span>
+          <div className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Result &mdash; Total Percentage (
+                {monthLabel || `Month ${selectedMonthNumber}`})
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2 text-xs text-muted-foreground tabular-nums">
+                <span className="rounded-md bg-background/80 px-2 py-0.5 ring-1 ring-border">
+                  General: {generalSubtotal.toFixed(2)} / 25%
+                </span>
+                <span className="rounded-md bg-background/80 px-2 py-0.5 ring-1 ring-border">
+                  Personal: {personalSubtotal.toFixed(2)} / 25%
+                </span>
+                <span className="rounded-md bg-background/80 px-2 py-0.5 ring-1 ring-border">
+                  Professional: {professionalSubtotal.toFixed(2)} / 50%
+                </span>
+              </div>
+            </div>
+            <div className="text-left sm:text-right">
+              <span className="text-2xl font-bold tabular-nums text-primary">
+                {monthTotal.toFixed(2)}%
+              </span>
+              <p className="text-[11px] font-medium text-muted-foreground">
+                out of 100%
+              </p>
+            </div>
           </div>
 
-          <div className="print:hidden">
-            <Input
-              label="Monthly Supervisor Note (optional)"
-              value={remark}
-              disabled={isOverallLocked || isMutating}
-              error={fieldErrors.remark}
-              onChange={(e) => handleRemarkChange(e.target.value)}
-              placeholder="Optional performance remark for this month..."
-            />
+          <div className="grid gap-4 lg:grid-cols-2 print:hidden">
+            <div className="rounded-xl border border-border bg-muted/20 p-4">
+              <Input
+                label="Monthly Supervisor Note (optional)"
+                value={remark}
+                maxLength={SUPERVISOR_INPUT_LIMITS.evaluationRemarkMax}
+                disabled={isOverallLocked || isMutating}
+                error={fieldErrors.remark}
+                onChange={(e) => handleRemarkChange(e.target.value)}
+                placeholder="Optional performance remark for this month..."
+                className="bg-background"
+              />
+            </div>
+
+            {!isOverallLocked && (
+              <div className="rounded-xl border border-border bg-muted/20 p-4">
+                <Input
+                  label="Supervisor Digital Signature (applied to PDF & Head Submission)"
+                  value={signatureName}
+                  maxLength={SUPERVISOR_INPUT_LIMITS.evaluationSignatureMax}
+                  disabled={isMutating}
+                  error={signatureError ?? undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSignatureName(next);
+                    const trimmed = next.trim();
+                    if (
+                      trimmed.length >=
+                        SUPERVISOR_INPUT_LIMITS.evaluationSignatureMin &&
+                      trimmed.length <=
+                        SUPERVISOR_INPUT_LIMITS.evaluationSignatureMax
+                    ) {
+                      setSignatureError(null);
+                    }
+                  }}
+                  placeholder="Type your full name to digitally sign..."
+                  className="bg-background"
+                />
+              </div>
+            )}
           </div>
 
           {/* Print-only signature footer matching DBU Form Page 6 */}
@@ -932,66 +1193,60 @@ function EvaluationDetailContent({
         </CardContent>
 
         {(selectedServerMonth.status === 'SUBMITTED' || !isOverallLocked) && (
-          <CardFooter className="flex flex-col items-stretch gap-3 border-t border-border pt-4 print:hidden">
-            {!isOverallLocked && (
-              <div className="rounded-lg border border-border bg-muted/20 p-3">
-                <Input
-                  label="Supervisor Digital Signature (applied to PDF & Department Head Submission)"
-                  value={signatureName}
-                  disabled={isMutating}
-                  error={signatureError ?? undefined}
-                  onChange={(e) => {
-                    setSignatureName(e.target.value);
-                    if (e.target.value.trim().length >= 2) {
-                      setSignatureError(null);
-                    }
-                  }}
-                  placeholder="Type your full name to digitally sign..."
-                  className="h-9 bg-background"
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-muted-foreground">
-                {selectedServerMonth.submittedAt
-                  ? `Signed by ${selectedServerMonth.digitalSignature?.signedByName ?? detail.supervisorName} & sent to Head (PDF + JSON) on ${formatDate(selectedServerMonth.submittedAt)}`
-                  : selectedServerMonth.updatedAt
-                    ? `Draft saved ${formatDate(selectedServerMonth.updatedAt)}`
-                    : 'Not saved yet'}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {selectedServerMonth.status === 'SUBMITTED' && (
+          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/15 pt-4 print:hidden">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {selectedServerMonth.submittedAt ? (
+                <>
+                  <Badge variant="success">Signed &amp; Sent</Badge>
+                  <span>
+                    by{' '}
+                    <strong className="text-foreground">
+                      {selectedServerMonth.digitalSignature?.signedByName ??
+                        detail.supervisorName}
+                    </strong>{' '}
+                    on {formatDate(selectedServerMonth.submittedAt)}
+                  </span>
+                </>
+              ) : selectedServerMonth.updatedAt ? (
+                <span>
+                  Draft saved {formatDate(selectedServerMonth.updatedAt)}
+                </span>
+              ) : (
+                <span>Not saved yet</span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {selectedServerMonth.status === 'SUBMITTED' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPreviewMonthNumber(selectedMonthNumber)}
+                >
+                  View / Download Combined Report
+                </Button>
+              )}
+              {!isOverallLocked && (
+                <>
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setPreviewMonthNumber(selectedMonthNumber)}
+                    disabled={isMutating}
+                    onClick={() => void handleSaveMonth(false)}
                   >
-                    View / Download Combined Report
+                    Save Month {selectedMonthNumber} Draft
                   </Button>
-                )}
-                {!isOverallLocked && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isMutating}
-                      onClick={() => void handleSaveMonth(false)}
-                    >
-                      Save Month {selectedMonthNumber} Draft
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      isLoading={isMutating}
-                      onClick={() => void handleSaveMonth(true)}
-                    >
-                      {selectedServerMonth.status === 'SUBMITTED'
-                        ? `Resign & Resend Month ${selectedMonthNumber} to Head`
-                        : `Sign & Submit Month ${selectedMonthNumber} to Head`}
-                    </Button>
-                  </>
-                )}
-              </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    isLoading={isMutating}
+                    onClick={() => void handleSaveMonth(true)}
+                  >
+                    {selectedServerMonth.status === 'SUBMITTED'
+                      ? `Resign & Resend Month ${selectedMonthNumber} to Head`
+                      : `Sign & Submit Month ${selectedMonthNumber} to Head`}
+                  </Button>
+                </>
+              )}
             </div>
           </CardFooter>
         )}
@@ -999,26 +1254,55 @@ function EvaluationDetailContent({
 
       {/* Final Overall Evaluation Lock Section */}
       <Card className="print:hidden">
-        <CardHeader>
-          <CardTitle className="text-base">
-            Final Semester Evaluation Sign-Off
-          </CardTitle>
-          <CardDescription>
-            Submitting locks all monthly evaluations and publishes the overall{' '}
-            <strong>{detail.totalPercentage.toFixed(2)}%</strong> score to the
-            Academic Mentor, Defense Committee, and Student.
-          </CardDescription>
+        <CardHeader className="border-b border-border pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">
+                Final Semester Evaluation Sign-Off
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Locks all monthly evaluations and publishes the overall{' '}
+                <strong className="text-foreground">
+                  {detail.totalPercentage.toFixed(2)}%
+                </strong>{' '}
+                grade to the Academic Mentor, Defense Committee, and Student.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {detail.monthlyEvaluations.map((m) => (
+                <Badge
+                  key={m.monthNumber}
+                  variant={
+                    m.status === 'SUBMITTED'
+                      ? 'success'
+                      : m.status === 'DRAFT'
+                        ? 'warning'
+                        : 'outline'
+                  }
+                >
+                  M{m.monthNumber}{' '}
+                  {m.status === 'SUBMITTED'
+                    ? '✓'
+                    : m.status === 'DRAFT'
+                      ? '•'
+                      : '—'}
+                </Badge>
+              ))}
+            </div>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 pt-4">
           <textarea
             rows={3}
+            maxLength={SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax}
             disabled={isOverallLocked || isMutating}
             value={overallComment}
             onChange={(e) => {
               setOverallComment(e.target.value);
               setOverallCommentError(
-                e.target.value.trim().length > 2000
-                  ? 'Evaluation comment must not exceed 2000 characters.'
+                e.target.value.trim().length >
+                  SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax
+                  ? `Evaluation comment must not exceed ${SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax} characters.`
                   : null
               );
             }}
@@ -1030,9 +1314,15 @@ function EvaluationDetailContent({
                 : 'border-border focus:ring-ring'
             )}
           />
-          {overallCommentError && (
-            <p className="text-xs text-destructive">{overallCommentError}</p>
-          )}
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-destructive">
+              {overallCommentError ?? ''}
+            </span>
+            <span className="text-muted-foreground tabular-nums">
+              {overallComment.length} /{' '}
+              {SUPERVISOR_INPUT_LIMITS.evaluationOverallCommentMax}
+            </span>
+          </div>
           {detail.submitBlockedReason && !isOverallLocked && (
             <Alert variant="warning">{detail.submitBlockedReason}</Alert>
           )}
@@ -1083,36 +1373,53 @@ function EvaluationDetailContent({
       </Card>
 
       {/* Collapsible Live Tasks & Attendance Reference Evidence */}
-      <div className="space-y-4 print:hidden">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Live Tasks &amp; Attendance Evidence (
-            {detail.breakdown.attendance.presentDays} present,{' '}
-            {detail.breakdown.attendance.absentDays} absent)
-          </h2>
+      <Card className="print:hidden">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 py-4">
+          <div className="space-y-1">
+            <CardTitle className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              Live Tasks &amp; Attendance Evidence
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge variant="success" className="tabular-nums">
+                {detail.breakdown.attendance.presentDays} Present
+              </Badge>
+              <Badge
+                variant={
+                  detail.breakdown.attendance.absentDays >= 5
+                    ? 'destructive'
+                    : 'outline'
+                }
+                className="tabular-nums"
+              >
+                {detail.breakdown.attendance.absentDays} Absent
+              </Badge>
+            </div>
+          </div>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => setShowEvidence((prev) => !prev)}
           >
             {showEvidence ? 'Hide Evidence' : 'Show Live Tasks & Attendance'}
           </Button>
-        </div>
+        </CardHeader>
 
         {showEvidence && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <WeightedEvidenceSection
-              title="Project Deliverables"
-              component={detail.breakdown.finalProject}
-            />
-            <WeightedEvidenceSection
-              title="Daily Contributions & Tasks"
-              component={detail.breakdown.dailyContributions}
-            />
-          </div>
+          <CardContent className="border-t border-border pt-4">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <WeightedEvidenceSection
+                title="Project Deliverables"
+                component={detail.breakdown.finalProject}
+              />
+              <WeightedEvidenceSection
+                title="Daily Contributions & Tasks"
+                component={detail.breakdown.dailyContributions}
+              />
+            </div>
+          </CardContent>
         )}
-      </div>
+      </Card>
       </div>
 
       {previewMonthRecord && (

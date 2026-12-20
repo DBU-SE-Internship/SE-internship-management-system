@@ -60,22 +60,26 @@ export async function fetchDepartmentHeadReportSubmissions(
   return { data: response.data, pagination: response.pagination };
 }
 
-export async function fetchDepartmentHeadMentorReportAttachment(
+export async function fetchDepartmentHeadReportAttachment(
+  source: ReportSubmissionSource,
   reportId: string
 ): Promise<{ blob: Blob; fileName: string | null }> {
+  const segment = source === 'SUPERVISOR' ? 'supervisor' : 'mentor';
   return apiFetchBlob(
-    `/department-head/reports/submissions/mentor/${encodeURIComponent(reportId)}/file`
+    `/department-head/reports/submissions/${segment}/${encodeURIComponent(reportId)}/file`
   );
 }
 
-export async function fetchDepartmentHeadMentorReportArchive(
+export async function fetchDepartmentHeadReportArchive(
+  source: ReportSubmissionSource,
   academicYear: string,
   mentorId?: string,
   search?: string
 ): Promise<{ blob: Blob; fileName: string | null }> {
+  const segment = source === 'SUPERVISOR' ? 'supervisor' : 'mentor';
   const query = buildQuery({ academicYear, mentorId, search });
   return apiFetchBlob(
-    `/department-head/reports/submissions/mentor/archive?${query}`
+    `/department-head/reports/submissions/${segment}/archive?${query}`
   );
 }
 

@@ -188,7 +188,7 @@ export function SupervisorEvaluationsOverviewClient() {
         ) : (
           <Card>
             <CardHeader>
-              <CardTitle>DBU Performance Evaluation Summary (0–100%)</CardTitle>
+              <CardTitle>Performance Evaluation Summary </CardTitle>
               <CardDescription>
                 Open any student row to fill monthly DBU evaluation rubrics (Months
                 1–4), inspect live task/attendance evidence, and lock the final

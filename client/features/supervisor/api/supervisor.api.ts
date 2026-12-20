@@ -662,6 +662,18 @@ export async function submitSupervisorFinalReport(
   return response.data;
 }
 
+export async function downloadSupervisorFinalReportPdf(
+  studentId: string
+): Promise<{ blob: Blob; fileName: string }> {
+  const { blob, fileName } = await apiFetchBlob(
+    `/supervisor/final-reports/${encodeURIComponent(studentId)}/pdf?download=true`
+  );
+  return {
+    blob,
+    fileName: fileName ?? `DBU-Final-Internship-Report-${studentId}.pdf`,
+  };
+}
+
 export function getSupervisorNotificationsStreamUrl(): string {
   return `${RAW_SERVER_ORIGIN}/api/supervisor/notifications/stream`;
 }

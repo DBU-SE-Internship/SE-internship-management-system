@@ -300,7 +300,11 @@ test('buildCombinedMonthlyReportPdf creates valid PDF-1.4 with dynamic xref offs
   assert.ok(text.includes('87.00%'));
   assert.ok(text.includes('Late: 0  |  Excused: 0  |  Cumulative Absences: 1'));
   assert.ok(!text.includes('/5 (NORMAL)'));
-  assert.ok(text.includes('Digitally Signed By: Dawit Tadesse'));
+  assert.ok(text.includes('STUDENT INFORMATION'));
+  assert.ok(text.includes('COMPANY / ORGANIZATION'));
+  assert.ok(text.includes('SUPERVISOR INFORMATION'));
+  assert.ok(!text.includes('Digitally Signed By:'));
+  assert.ok(!text.includes('Submitted Timestamp:'));
 
   // Verify xref table byte offsets resolve exact PDF objects
   const xrefMatch = /xref\n0 7\n0000000000 65535 f \n((?:\d{10} 00000 n \n){6})/.exec(

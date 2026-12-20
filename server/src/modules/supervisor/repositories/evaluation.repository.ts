@@ -332,7 +332,6 @@ class PrismaSupervisorEvaluationRepository
       where: { id: { in: placementIds } },
       include: {
         ...PLACEMENT_WITH_RELATIONS_INCLUDE,
-        supervisor: { select: { name: true } },
         attendances: { orderBy: { date: 'asc' } },
       },
     });

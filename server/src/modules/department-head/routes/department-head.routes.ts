@@ -119,6 +119,8 @@ import { getDepartmentHeadDashboardAnalyticsHandler } from '../controllers/dashb
 import {
   downloadDepartmentHeadMentorReportArchiveHandler,
   downloadDepartmentHeadMentorReportAttachmentHandler,
+  downloadDepartmentHeadSupervisorReportArchiveHandler,
+  downloadDepartmentHeadSupervisorReportAttachmentHandler,
   listDepartmentHeadReportSubmissionsHandler,
 } from '../controllers/report-submissions.controller';
 import {
@@ -178,6 +180,16 @@ departmentHeadRoutes.get(
   '/reports/submissions/mentor/:reportId/file',
   validate({ params: reportSubmissionParamsSchema }),
   downloadDepartmentHeadMentorReportAttachmentHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/supervisor/archive',
+  validate({ query: reportSubmissionsArchiveQuerySchema }),
+  downloadDepartmentHeadSupervisorReportArchiveHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/supervisor/:reportId/file',
+  validate({ params: reportSubmissionParamsSchema }),
+  downloadDepartmentHeadSupervisorReportAttachmentHandler
 );
 departmentHeadRoutes.get(
   '/reports',
