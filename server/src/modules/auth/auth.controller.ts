@@ -49,7 +49,7 @@ export async function logoutHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const cookies = await logoutSession(req.headers);
+    const cookies = await logoutSession(req.headers, req.user?.id);
     applyCookies(res, cookies);
     ApiResponse.success(res, null, 'Signed out successfully');
   } catch (error) {
@@ -166,7 +166,7 @@ export async function revokeOtherSessionsHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    await revokeOtherUserSessions(req.headers);
+    await revokeOtherUserSessions(req.headers, req.user?.id);
     ApiResponse.success(
       res,
       null,

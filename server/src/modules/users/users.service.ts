@@ -41,6 +41,7 @@ const DEFAULT_ROLE_PASSWORDS: Record<Role, string> = {
   [ROLES.COMPANY_REP]: 'Company@1234',
   [ROLES.SUPERVISOR]: 'Supervisor@1234',
   [ROLES.DEFENSE_COMMITTEE]: 'Committee@1234',
+  [ROLES.SYSTEM_ADMIN]: 'SysAdmin@1234',
 };
 
 function getDefaultPasswordForRole(role: Role): string {

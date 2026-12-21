@@ -10,6 +10,7 @@ import {
   type UserStatus,
 } from '../../shared/constants/roles';
 import { AppError } from '../../shared/utils/AppError';
+import { recordSystemAuditLog } from '../../shared/utils/auditLogger';
 import { markCompanyRepActivatedIfApplicable } from '../companies';
 import { clearPendingSupervisorTemporaryPassword } from '../users';
 import {
@@ -47,6 +48,12 @@ export async function login(
   });
 
   if (!user) {
+    await recordSystemAuditLog({
+      action: 'LOGIN_FAILED',
+      outcome: 'FAILURE',
+      headers,
+      metadata: { reason: 'UNKNOWN_EMAIL' },
+    });
     throw new AppError('Invalid email or password.', 401, 'UNAUTHENTICATED');
   }
 
@@ -57,6 +64,13 @@ export async function login(
         data: { status: USER_STATUSES.INACTIVE },
       });
     }
+    await recordSystemAuditLog({
+      action: 'LOGIN_FAILED',
+      outcome: 'FAILURE',
+      actorId: user.id,
+      headers,
+      metadata: { reason: 'ACCESS_EXPIRED', role: user.role },
+    });
     throw new AppError(
       'Your defense evaluation access period has expired. Please contact the Department Head.',
       403,
@@ -65,6 +79,13 @@ export async function login(
   }
 
   if (user.status === USER_STATUSES.INACTIVE) {
+    await recordSystemAuditLog({
+      action: 'LOGIN_FAILED',
+      outcome: 'FAILURE',
+      actorId: user.id,
+      headers,
+      metadata: { reason: 'INACTIVE_ACCOUNT', role: user.role },
+    });
     throw new AppError(
       'Your account is inactive. Please contact the Department Head or Company Representative.',
       403,
@@ -82,12 +103,27 @@ export async function login(
   });
 
   if (!signInResponse.ok) {
+    await recordSystemAuditLog({
+      action: 'LOGIN_FAILED',
+      outcome: 'FAILURE',
+      actorId: user.id,
+      headers,
+      metadata: { reason: 'INVALID_PASSWORD', role: user.role },
+    });
     throw new AppError('Invalid email or password.', 401, 'UNAUTHENTICATED');
   }
 
   const cookies = signInResponse.headers.getSetCookie();
   const role = user.role as Role;
   const status = user.status as UserStatus;
+
+  await recordSystemAuditLog({
+    action: 'LOGIN_SUCCESS',
+    outcome: 'SUCCESS',
+    actorId: user.id,
+    headers,
+    metadata: { role, status },
+  });
 
   const redirectTo =
     status === USER_STATUSES.PENDING_PASSWORD_CHANGE
@@ -111,11 +147,19 @@ export async function login(
 }
 
 export async function logoutSession(
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  actorId?: string | null
 ): Promise<string[]> {
   const signOutResponse = await auth.api.signOut({
     headers: fromNodeHeaders(headers),
     asResponse: true,
+  });
+
+  await recordSystemAuditLog({
+    action: 'LOGOUT',
+    outcome: 'SUCCESS',
+    actorId: actorId ?? null,
+    headers,
   });
 
   return signOutResponse.headers.getSetCookie();
@@ -153,6 +197,15 @@ export async function changeUserPassword(
   await markCompanyRepActivatedIfApplicable(userId);
   await clearPendingSupervisorTemporaryPassword(userId);
 
+  await recordSystemAuditLog({
+    action: 'PASSWORD_CHANGED',
+    outcome: 'SUCCESS',
+    actorId: userId,
+    targetUserId: userId,
+    headers,
+    metadata: { role },
+  });
+
   return {
     redirectTo: ROLE_DASHBOARD_PATHS[role],
     cookies: changeResponse.headers.getSetCookie(),
@@ -169,6 +222,14 @@ export async function requestPasswordReset(
       redirectTo: `${env.CLIENT_URL}/reset-password`,
     },
     headers: fromNodeHeaders(headers),
+  });
+
+  const emailDomain = dto.email.split('@')[1] ?? 'unknown';
+  await recordSystemAuditLog({
+    action: 'PASSWORD_RESET_REQUESTED',
+    outcome: 'SUCCESS',
+    headers,
+    metadata: { emailDomain },
   });
 }
 
@@ -215,6 +276,14 @@ export async function resetUserPassword(
       await clearPendingSupervisorTemporaryPassword(userRecord.id);
     }
   }
+
+  await recordSystemAuditLog({
+    action: 'PASSWORD_RESET_COMPLETED',
+    outcome: 'SUCCESS',
+    actorId: verification?.value ?? null,
+    targetUserId: verification?.value ?? null,
+    headers,
+  });
 }
 
 export async function getUserProfile(userId: string): Promise<UserProfileData> {
@@ -353,9 +422,18 @@ export async function listUserSessions(
 }
 
 export async function revokeOtherUserSessions(
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  actorId?: string | null
 ): Promise<void> {
   await auth.api.revokeOtherSessions({
     headers: fromNodeHeaders(headers),
+  });
+
+  await recordSystemAuditLog({
+    action: 'SESSION_REVOKED_BY_USER',
+    outcome: 'SUCCESS',
+    actorId: actorId ?? null,
+    targetUserId: actorId ?? null,
+    headers,
   });
 }
