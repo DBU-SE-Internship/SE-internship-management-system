@@ -7,6 +7,7 @@ import type {
   SupervisorTaskRecord,
 } from '../types/supervisor.records';
 import {
+  parseStoredDbuAssessment,
   saveFinalReportDraftSchema,
   submitFinalReportSchema,
 } from '../validations/final-reports.validation';
@@ -332,4 +333,24 @@ test('FinalReportBuilder computes 4-month summaries and buildTwoPageFinalReportP
       `Object ${index + 1} offset mismatch`
     );
   });
+});
+
+test('parseStoredDbuAssessment safely parses valid JSON and rejects malformed payloads', () => {
+  assert.equal(parseStoredDbuAssessment(null), null);
+  assert.equal(parseStoredDbuAssessment('invalid'), null);
+  assert.equal(
+    parseStoredDbuAssessment({ overallExperienceRating: 'INVALID_ENUM' }),
+    null
+  );
+
+  const parsed = parseStoredDbuAssessment({
+    functionalArea: '  Backend Engineering  ',
+    overallExperienceRating: 'EXCELLENT',
+    wouldEmployAgain: 'YES',
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.functionalArea, 'Backend Engineering');
+  assert.equal(parsed.overallExperienceRating, 'EXCELLENT');
+  assert.equal(parsed.wouldEmployAgain, 'YES');
+  assert.equal(parsed.organizationBenefit, '');
 });

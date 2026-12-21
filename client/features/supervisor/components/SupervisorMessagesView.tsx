@@ -15,6 +15,7 @@ import { RoleGuard } from '@/components/auth/role-guard';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/lib/auth-client';
+import { cn } from '@/lib/utils';
 import {
   ALLOWED_FILE_ACCEPT,
   validateSelectedFile,
@@ -397,12 +398,13 @@ export function SupervisorMessagesView() {
                 >
                   <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                     {c.advisorName.charAt(0).toUpperCase()}
-                    {c.isOnline && (
-                      <span
-                        title="Online"
-                        className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card bg-green-500"
-                      />
-                    )}
+                    <span
+                      title={c.isOnline ? 'Online' : 'Offline'}
+                      className={cn(
+                        'absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card',
+                        c.isOnline ? 'bg-green-500' : 'bg-muted-foreground/40'
+                      )}
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
@@ -450,9 +452,15 @@ export function SupervisorMessagesView() {
                 <div className="flex items-center gap-3">
                   <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                     {activeContact.advisorName.charAt(0).toUpperCase()}
-                    {activeContact.isOnline && (
-                      <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card bg-green-500" />
-                    )}
+                    <span
+                      title={activeContact.isOnline ? 'Online' : 'Offline'}
+                      className={cn(
+                        'absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card',
+                        activeContact.isOnline
+                          ? 'bg-green-500'
+                          : 'bg-muted-foreground/40'
+                      )}
+                    />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
