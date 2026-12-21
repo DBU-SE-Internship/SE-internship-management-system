@@ -10,12 +10,12 @@ import {
   revokeAdminSession,
   updateAdminUserStatus,
 } from './system-admin.service';
-import type {
-  AuditLogsQueryDTO,
-  CreateDepartmentHeadDTO,
-  SessionsQueryDTO,
-  UpdateUserStatusDTO,
-  UsersQueryDTO,
+import {
+  auditLogsQuerySchema,
+  sessionsQuerySchema,
+  usersQuerySchema,
+  type CreateDepartmentHeadDTO,
+  type UpdateUserStatusDTO,
 } from './system-admin.validation';
 
 export async function getSystemHealthHandler(
@@ -54,7 +54,7 @@ export async function listAuditLogsHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const query = req.query as unknown as AuditLogsQueryDTO;
+    const query = auditLogsQuerySchema.parse(req.query);
     const result = await listAuditLogs(query);
     ApiResponse.paginated(res, result.items, result.pagination);
   } catch (error) {
@@ -68,7 +68,7 @@ export async function listAdminUsersHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const query = req.query as unknown as UsersQueryDTO;
+    const query = usersQuerySchema.parse(req.query);
     const result = await listAdminUsers(query);
     ApiResponse.paginated(res, result.items, result.pagination);
   } catch (error) {
@@ -123,7 +123,7 @@ export async function listActiveSessionsHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const query = req.query as unknown as SessionsQueryDTO;
+    const query = sessionsQuerySchema.parse(req.query);
     const result = await listActiveAdminSessions(req.session!.id, query);
     ApiResponse.paginated(res, result.items, result.pagination);
   } catch (error) {
