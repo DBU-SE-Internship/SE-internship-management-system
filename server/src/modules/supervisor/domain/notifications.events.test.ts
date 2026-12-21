@@ -155,4 +155,8 @@ test('listNotificationsQuerySchema parses category and unreadOnly flags cleanly'
     listNotificationsQuerySchema.safeParse({ category: 'UNKNOWN' }).success,
     false
   );
+
+  // Idempotent when re-parsed after validate() middleware transforms unreadOnly to boolean
+  const reparsed = listNotificationsQuerySchema.parse(parsedStudent);
+  assert.equal(reparsed.unreadOnly, false);
 });

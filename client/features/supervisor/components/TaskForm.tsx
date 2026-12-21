@@ -776,6 +776,7 @@ export function CreateSupervisorTaskClient() {
     setIsSubmitting(true);
     try {
       const result = await createSupervisorTask(payload);
+      setIsSubmitting(false);
       if (result.createdCount === 1 && result.tasks[0]) {
         router.replace(
           `/supervisor/tasks/${encodeURIComponent(result.tasks[0].id)}`

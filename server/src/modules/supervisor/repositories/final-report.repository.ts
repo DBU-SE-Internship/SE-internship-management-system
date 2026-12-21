@@ -8,10 +8,8 @@ import type {
   StoredFinalReportRecord,
 } from '../types/final-reports.types';
 import type { SupervisorPlacementRecord } from '../types/supervisor.records';
-import {
-  EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
-  finalReportAssessmentStore,
-} from './final-report-assessment.store';
+import { finalReportAssessmentStore } from './final-report-assessment.store';
+import { parseStoredDbuAssessment } from '../validations/final-reports.validation';
 import {
   PLACEMENT_WITH_RELATIONS_INCLUDE,
   formatStudentDisplayName,
@@ -55,18 +53,6 @@ type RawFinalReport = Prisma.SupervisorFinalReportGetPayload<{
   select: typeof REPORT_SELECT;
 }>;
 
-function parseStoredAssessment(
-  raw: Prisma.JsonValue | null | undefined
-): DbuFinalReportAssessmentDTO | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null;
-  }
-  return {
-    ...EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
-    ...(raw as Partial<DbuFinalReportAssessmentDTO>),
-  };
-}
-
 function mapReportRecord(row: RawFinalReport): StoredFinalReportRecord {
   return {
     id: row.id,
@@ -79,7 +65,7 @@ function mapReportRecord(row: RawFinalReport): StoredFinalReportRecord {
     strengths: row.strengths,
     areasForImprovement: row.areasForImprovement,
     recommendation: row.recommendation,
-    dbuAssessment: parseStoredAssessment(row.dbuAssessment),
+    dbuAssessment: parseStoredDbuAssessment(row.dbuAssessment),
     status: row.status,
     submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -248,7 +234,7 @@ class PrismaSupervisorFinalReportRepository
 
     const items: DepartmentHeadSubmittedReportDTO[] = await Promise.all(
       rows.map(async (row) => {
-        const dbAssessment = parseStoredAssessment(row.dbuAssessment);
+        const dbAssessment = parseStoredDbuAssessment(row.dbuAssessment);
         const assessment =
           dbAssessment ??
           (await finalReportAssessmentStore.findByPlacementId(row.placementId));
@@ -292,7 +278,8 @@ class PrismaSupervisorFinalReportRepository
         status: 'SUBMITTED',
       },
       orderBy: [{ submittedAt: 'desc' }, { updatedAt: 'desc' }],
-      include: {
+      select: {
+        ...REPORT_SELECT,
         supervisor: { select: { name: true } },
         placement: {
           include: PLACEMENT_WITH_RELATIONS_INCLUDE,

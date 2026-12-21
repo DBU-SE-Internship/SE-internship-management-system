@@ -4,7 +4,7 @@ import { AppError } from '../../../shared/utils/AppError';
 import { registerNotificationSseClient } from '../domain/notifications.events';
 import { supervisorNotificationsService } from '../services/notifications.service';
 import {
-  listNotificationsQuerySchema,
+  type ListNotificationsQueryInput,
   notificationIdParamsSchema,
 } from '../validations/notifications.validation';
 
@@ -48,7 +48,7 @@ export async function listSupervisorNotificationsHandler(
 ): Promise<void> {
   try {
     const supervisorId = getAuthenticatedUserId(req);
-    const query = listNotificationsQuerySchema.parse(req.query);
+    const query = req.query as unknown as ListNotificationsQueryInput;
     const feed = await supervisorNotificationsService.listNotifications(
       supervisorId,
       query

@@ -3,12 +3,15 @@ import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import {
-  EMPTY_DBU_SCORES,
   buildEmptyMonthlyEvaluations,
   computeDbuRubricTotals,
 } from '../domain/dbu-evaluation.policy';
+import {
+  parseStoredAttendanceSnapshot,
+  parseStoredDbuScores,
+  parseStoredDigitalSignature,
+} from '../validations/evaluations.validation';
 import type {
-  DbuCriterionScoresDTO,
   MonthlyAttendanceSnapshotDTO,
   MonthlyDigitalSignatureDTO,
   MonthlyEvaluationActionInput,
@@ -35,45 +38,28 @@ function resolveLegacyPlacementFilePath(placementId: string): string {
   return path.join(LEGACY_MONTHLY_EVAL_DIR, `${safeId}.json`);
 }
 
-function normalizeScores(raw: unknown): DbuCriterionScoresDTO {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ...EMPTY_DBU_SCORES };
-  }
-  return {
-    ...EMPTY_DBU_SCORES,
-    ...(raw as Partial<DbuCriterionScoresDTO>),
-  };
-}
-
-function normalizeDigitalSignature(
-  raw: unknown
-): MonthlyDigitalSignatureDTO | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null;
-  }
-  const obj = raw as Partial<MonthlyDigitalSignatureDTO>;
-  if (
-    typeof obj.signedByName === 'string' &&
-    typeof obj.signedByIdentifier === 'string' &&
-    typeof obj.signedAt === 'string'
-  ) {
-    return {
-      signedByName: obj.signedByName,
-      signedByIdentifier: obj.signedByIdentifier,
-      signedAt: obj.signedAt,
-    };
-  }
-  return null;
-}
-
-function normalizeAttendanceSnapshot(
-  raw: unknown
-): MonthlyAttendanceSnapshotDTO | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null;
-  }
-  return raw as MonthlyAttendanceSnapshotDTO;
-}
+const MONTHLY_REPORT_METADATA_SELECT = {
+  id: true,
+  placementId: true,
+  supervisorId: true,
+  studentId: true,
+  monthNumber: true,
+  monthLabel: true,
+  status: true,
+  scores: true,
+  generalSubtotal: true,
+  personalSubtotal: true,
+  professionalSubtotal: true,
+  totalPercentage: true,
+  remark: true,
+  submittedToHead: true,
+  digitalSignature: true,
+  attendanceSnapshot: true,
+  pdfFileName: true,
+  submittedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.SupervisorMonthlyReportSelect;
 
 async function readLegacyMonthsFromDisk(
   placementId: string
@@ -94,7 +80,7 @@ async function readLegacyMonthsFromDisk(
       if (!match || !match.scores) {
         return def;
       }
-      const scores = normalizeScores(match.scores);
+      const scores = parseStoredDbuScores(match.scores);
       const totals = computeDbuRubricTotals(scores);
       return {
         monthNumber: def.monthNumber,
@@ -121,11 +107,13 @@ async function readLegacyMonthsFromDisk(
           typeof match.submittedToHead === 'boolean'
             ? match.submittedToHead
             : match.status === 'SUBMITTED',
-        digitalSignature: normalizeDigitalSignature(match.digitalSignature),
+        digitalSignature: parseStoredDigitalSignature(match.digitalSignature),
         pdfFileName:
           typeof match.pdfFileName === 'string' ? match.pdfFileName : null,
         pdfUrl: typeof match.pdfUrl === 'string' ? match.pdfUrl : null,
-        attendanceSnapshot: normalizeAttendanceSnapshot(match.attendanceSnapshot),
+        attendanceSnapshot: parseStoredAttendanceSnapshot(
+          match.attendanceSnapshot
+        ),
       };
     });
   } catch {
@@ -161,6 +149,7 @@ class PrismaMonthlyEvaluationStore implements IMonthlyEvaluationStore {
       prisma.supervisorMonthlyReport.findMany({
         where: { placementId },
         orderBy: { monthNumber: 'asc' },
+        select: MONTHLY_REPORT_METADATA_SELECT,
       }),
       readLegacyMonthsFromDisk(placementId),
     ]);
@@ -177,7 +166,7 @@ class PrismaMonthlyEvaluationStore implements IMonthlyEvaluationStore {
       if (!row) {
         return fallback;
       }
-      const scores = normalizeScores(row.scores);
+      const scores = parseStoredDbuScores(row.scores);
       const totals = computeDbuRubricTotals(scores);
       return {
         monthNumber: fallback.monthNumber,
@@ -197,10 +186,10 @@ class PrismaMonthlyEvaluationStore implements IMonthlyEvaluationStore {
         updatedAt: row.updatedAt.toISOString(),
         submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
         submittedToHead: row.submittedToHead,
-        digitalSignature: normalizeDigitalSignature(row.digitalSignature),
+        digitalSignature: parseStoredDigitalSignature(row.digitalSignature),
         pdfFileName: row.pdfFileName,
         pdfUrl: null,
-        attendanceSnapshot: normalizeAttendanceSnapshot(row.attendanceSnapshot),
+        attendanceSnapshot: parseStoredAttendanceSnapshot(row.attendanceSnapshot),
       };
     });
   }

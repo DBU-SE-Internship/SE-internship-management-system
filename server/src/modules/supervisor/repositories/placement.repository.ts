@@ -114,6 +114,11 @@ class PrismaSupervisorPlacementRepository
     if (placementIds.length === 0) return [];
     const reports = await prisma.supervisorFinalReport.findMany({
       where: { placementId: { in: placementIds } },
+      select: {
+        placementId: true,
+        status: true,
+        submittedAt: true,
+      },
     });
     return reports.map((report) => ({
       placementId: report.placementId,

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { prisma } from '../../../config/prisma';
 import type { DbuFinalReportAssessmentDTO } from '../types/final-reports.types';
+import { parseStoredDbuAssessment } from '../validations/final-reports.validation';
 
 function resolveServerRoot(): string {
   const cwdBase = path.basename(process.cwd());
@@ -61,11 +62,8 @@ class FileFinalReportAssessmentStore implements IFinalReportAssessmentStore {
   ): Promise<DbuFinalReportAssessmentDTO | null> {
     try {
       const raw = await fs.readFile(resolvePlacementPath(placementId), 'utf8');
-      const parsed = JSON.parse(raw) as Partial<DbuFinalReportAssessmentDTO>;
-      return {
-        ...EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
-        ...parsed,
-      };
+      const parsedJson = JSON.parse(raw) as unknown;
+      return parseStoredDbuAssessment(parsedJson);
     } catch {
       return null;
     }
