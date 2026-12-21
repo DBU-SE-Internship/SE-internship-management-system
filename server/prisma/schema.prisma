@@ -22,6 +22,7 @@ enum Role {
   COMPANY_REP
   SUPERVISOR
   DEFENSE_COMMITTEE
+  SYSTEM_ADMIN
 }
 
 enum PortalType {
@@ -1816,4 +1817,26 @@ model IssuedRecommendationLetter {
   @@index([companyId, issuedAt])
   @@index([studentId, issuedAt])
   @@map("issued_recommendation_letters")
+}
+
+// -----------------------------------------------------------------------------
+// SYSTEM ADMINISTRATION & AUDIT LOGS
+// -----------------------------------------------------------------------------
+
+model SystemAuditLog {
+  id           String   @id @default(cuid())
+  action       String
+  outcome      String   @default("SUCCESS")
+  actorId      String?
+  targetUserId String?
+  ipAddress    String?
+  userAgent    String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([outcome, createdAt])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("system_audit_logs")
 }

@@ -11,6 +11,7 @@ const ROLE_LABELS: Record<Role, string> = {
   COMPANY_REP:       'Company Representative',
   SUPERVISOR:        'Workplace Supervisor',
   DEFENSE_COMMITTEE: 'Defense Committee',
+  SYSTEM_ADMIN:      'System Admin',
 };
 
 function getInitials(name: string): string {

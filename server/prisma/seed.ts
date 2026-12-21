@@ -344,7 +344,7 @@ async function main(): Promise<void> {
   const daysFromNow = (days: number) =>
     new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
 
-  // 1. Department Head
+  // 1. Department Head & System Admin
   const departmentHead = await ensureAccount(
     {
       id: 'user-dh-01',
@@ -355,6 +355,20 @@ async function main(): Promise<void> {
       name: process.env.SEED_DH_NAME || 'Department Head (SE)',
       portalType: PORTAL_TYPES.INSIDER,
       phoneNumber: '+251911000001',
+    },
+    null
+  );
+
+  await ensureAccount(
+    {
+      id: 'user-sa-01',
+      role: ROLES.SYSTEM_ADMIN,
+      email: process.env.SEED_SA_EMAIL || 'sysadmin@example.com',
+      password: process.env.SEED_SA_PASSWORD || 'Admin@12345',
+      identifier: process.env.SEED_SA_IDENTIFIER || 'SEED-DEMO-SA-001',
+      name: process.env.SEED_SA_NAME || 'System Administrator',
+      portalType: PORTAL_TYPES.INSIDER,
+      phoneNumber: '+251911000099',
     },
     null
   );

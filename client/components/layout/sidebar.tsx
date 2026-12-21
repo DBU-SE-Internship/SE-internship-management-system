@@ -214,6 +214,12 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Evaluations',   href: '/defense-committee/evaluations',   icon: Icons.star },
     { label: 'Notifications', href: '/defense-committee/notifications', icon: Icons.bell },
   ],
+  SYSTEM_ADMIN: [
+    { label: 'System Overview', href: '/admin',            icon: Icons.home },
+    { label: 'Audit Logs',      href: '/admin/audit-logs', icon: Icons.file },
+    { label: 'Users & Access',  href: '/admin/users',      icon: Icons.users },
+    { label: 'Active Sessions', href: '/admin/sessions',   icon: Icons.settings },
+  ],
 };
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -223,6 +229,7 @@ const ROLE_LABELS: Record<Role, string> = {
   COMPANY_REP:       'Company Rep',
   SUPERVISOR:        'Supervisor',
   DEFENSE_COMMITTEE: 'Defense Committee',
+  SYSTEM_ADMIN:      'System Admin',
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
