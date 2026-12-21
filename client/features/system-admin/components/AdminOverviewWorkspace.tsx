@@ -83,8 +83,20 @@ export function AdminOverviewWorkspace() {
       .finally(() => {
         if (active) setIsLoading(false);
       });
+    const interval = setInterval(() => {
+      Promise.all([getSystemHealth(), getPlatformAnalytics()])
+        .then(([healthRes, analyticsRes]) => {
+          if (active) {
+            setHealth(healthRes.data);
+            setAnalytics(analyticsRes.data);
+          }
+        })
+        .catch(() => undefined);
+    }, 30000);
+
     return () => {
       active = false;
+      clearInterval(interval);
     };
   }, []);
 
@@ -126,6 +138,25 @@ export function AdminOverviewWorkspace() {
               </Link>
             </div>
           </div>
+
+          {/* High-Severity Threat Banner */}
+          {analytics.securityAlerts.some((a) => a.severity === 'HIGH') && (
+            <Alert
+              variant="error"
+              title="Suspicious activity detected — immediate review recommended"
+            >
+              One or more high-severity security signals (such as DoS rate-limit
+              spikes, brute-force logins, or unauthorized endpoint probes) are
+              active.{' '}
+              <Link
+                href="/admin/audit-logs"
+                className="font-semibold underline"
+              >
+                Inspect Audit Logs
+              </Link>
+              .
+            </Alert>
+          )}
 
           {/* Infrastructure KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

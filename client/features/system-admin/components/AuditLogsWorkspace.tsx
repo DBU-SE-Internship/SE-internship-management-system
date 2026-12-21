@@ -34,6 +34,8 @@ const ACTION_OPTIONS = [
   { value: 'DEPT_HEAD_CREATED', label: 'Department Head Created' },
   { value: 'USER_ACTIVATED', label: 'User Activated' },
   { value: 'USER_DEACTIVATED', label: 'User Deactivated' },
+  { value: 'RATE_LIMIT_TRIGGERED', label: 'Rate Limit / DoS Block' },
+  { value: 'PERMISSION_DENIED_PROBE', label: 'Unauthorized Probe (403)' },
 ];
 
 const OUTCOME_OPTIONS = [

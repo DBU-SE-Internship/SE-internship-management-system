@@ -15,7 +15,9 @@ export type SystemAuditAction =
   | 'SESSION_REVOKED_BY_ADMIN'
   | 'DEPT_HEAD_CREATED'
   | 'USER_ACTIVATED'
-  | 'USER_DEACTIVATED';
+  | 'USER_DEACTIVATED'
+  | 'RATE_LIMIT_TRIGGERED'
+  | 'PERMISSION_DENIED_PROBE';
 
 export interface SystemAuditLogInput {
   action: SystemAuditAction | string;

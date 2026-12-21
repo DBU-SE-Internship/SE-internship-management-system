@@ -123,6 +123,7 @@ export async function getPlatformAnalytics(): Promise<PlatformAnalyticsData> {
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
 
   const [
     totalUsers,
@@ -138,6 +139,9 @@ export async function getPlatformAnalytics(): Promise<PlatformAnalyticsData> {
     failedLogins24h,
     expiredLoginProbes24h,
     stalePendingUsers,
+    rateLimitHits1h,
+    permissionDenied1h,
+    resetFlood1h,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.session.count({ where: { expiresAt: { gt: now } } }),
@@ -179,6 +183,24 @@ export async function getPlatformAnalytics(): Promise<PlatformAnalyticsData> {
       where: {
         status: USER_STATUSES.PENDING_PASSWORD_CHANGE,
         createdAt: { lt: sevenDaysAgo },
+      },
+    }),
+    prisma.systemAuditLog.count({
+      where: {
+        action: 'RATE_LIMIT_TRIGGERED',
+        createdAt: { gte: oneHourAgo },
+      },
+    }),
+    prisma.systemAuditLog.count({
+      where: {
+        action: 'PERMISSION_DENIED_PROBE',
+        createdAt: { gte: oneHourAgo },
+      },
+    }),
+    prisma.systemAuditLog.count({
+      where: {
+        action: 'PASSWORD_RESET_REQUESTED',
+        createdAt: { gte: oneHourAgo },
       },
     }),
   ]);
@@ -238,13 +260,40 @@ export async function getPlatformAnalytics(): Promise<PlatformAnalyticsData> {
   }
 
   const securityAlerts: SecurityAlertItem[] = [];
+  if (rateLimitHits1h >= 1) {
+    securityAlerts.push({
+      id: 'dos-rate-limit-1h',
+      severity: rateLimitHits1h >= 3 ? 'HIGH' : 'MEDIUM',
+      title: 'Potential DoS / Rate-limit spike detected',
+      description: `${rateLimitHits1h} rate-limit block event(s) triggered in the last hour. Review Audit Logs for offending IPs.`,
+      count: rateLimitHits1h,
+    });
+  }
+  if (permissionDenied1h >= 2) {
+    securityAlerts.push({
+      id: 'rbac-probe-1h',
+      severity: permissionDenied1h >= 5 ? 'HIGH' : 'MEDIUM',
+      title: 'Repeated unauthorized access probes (403)',
+      description: `${permissionDenied1h} permission-denied probe(s) recorded in the last hour.`,
+      count: permissionDenied1h,
+    });
+  }
   if (failedLogins24h >= 5) {
     securityAlerts.push({
       id: 'failed-logins-24h',
-      severity: failedLogins24h >= 20 ? 'HIGH' : 'MEDIUM',
+      severity: failedLogins24h >= 15 ? 'HIGH' : 'MEDIUM',
       title: 'Elevated failed login attempts',
       description: `${failedLogins24h} failed sign-in attempts recorded in the last 24 hours.`,
       count: failedLogins24h,
+    });
+  }
+  if (resetFlood1h >= 5) {
+    securityAlerts.push({
+      id: 'password-reset-flood-1h',
+      severity: 'MEDIUM',
+      title: 'Unusual password reset volume',
+      description: `${resetFlood1h} password reset requests submitted in the last hour.`,
+      count: resetFlood1h,
     });
   }
   if (expiredLoginProbes24h > 0) {

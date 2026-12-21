@@ -5,6 +5,7 @@ import { env } from './config/env';
 import { auth } from './lib/auth';
 import apiRoutes from './routes';
 import { errorHandler, notFoundHandler } from './shared/middleware/errorHandler';
+import { apiGlobalRateLimiter } from './shared/middleware/rateLimiter';
 
 const app: Application = express();
 
@@ -35,8 +36,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-// Central API Router
-app.use('/api', apiRoutes);
+// Central API Router (protected by global rate limiter)
+app.use('/api', apiGlobalRateLimiter, apiRoutes);
 
 // 404 & Centralized Error Handler
 app.use(notFoundHandler);
