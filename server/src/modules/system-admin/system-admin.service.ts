@@ -481,7 +481,8 @@ export async function listAdminUsers(query: UsersQueryDTO): Promise<{
 export async function createDepartmentHeadAccount(
   adminId: string,
   dto: CreateDepartmentHeadDTO,
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<CreateDepartmentHeadResult> {
   const existing = await prisma.user.findFirst({
     where: {
@@ -551,6 +552,7 @@ export async function createDepartmentHeadAccount(
     actorId: adminId,
     targetUserId: createdUser.id,
     headers,
+    ipAddress,
     metadata: {
       identifier: createdUser.identifier,
       role: createdUser.role,
@@ -580,7 +582,8 @@ export async function updateAdminUserStatus(
   adminId: string,
   targetUserId: string,
   nextStatus: 'ACTIVE' | 'INACTIVE',
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<AdminUserListItem> {
   if (adminId === targetUserId && nextStatus === USER_STATUSES.INACTIVE) {
     throw new AppError(
@@ -633,6 +636,7 @@ export async function updateAdminUserStatus(
     actorId: adminId,
     targetUserId,
     headers,
+    ipAddress,
     metadata: {
       previousStatus: target.status,
       newStatus: nextStatus,
@@ -727,7 +731,8 @@ export async function revokeAdminSession(
   adminId: string,
   sessionId: string,
   currentSessionId: string,
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<void> {
   if (sessionId === currentSessionId) {
     throw new AppError(
@@ -754,6 +759,7 @@ export async function revokeAdminSession(
     actorId: adminId,
     targetUserId: existing.userId,
     headers,
+    ipAddress,
     metadata: { revokedSessionId: sessionId },
   });
 }

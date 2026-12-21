@@ -34,6 +34,7 @@ import {
   markCompanyNotificationRead,
 } from '@/features/companies/api/placements.api';
 import { COMPANY_NOTIFICATIONS_UPDATED_EVENT } from '@/features/companies/hooks/useCompanyPlacements';
+import { getPlatformAnalytics } from '@/features/system-admin/api/system-admin.api';
 
 interface HeaderBellItem {
   id: string;
@@ -89,7 +90,8 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     activeRole === 'MENTOR' ||
     activeRole === 'STUDENT' ||
     activeRole === 'SUPERVISOR' ||
-    activeRole === 'COMPANY_REP';
+    activeRole === 'COMPANY_REP' ||
+    activeRole === 'SYSTEM_ADMIN';
 
   useEffect(() => {
     let active = true;
@@ -150,6 +152,19 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
             }))
           );
           setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'SYSTEM_ADMIN') {
+          const res = await getPlatformAnalytics();
+          if (!active) return;
+          setBellNotifications(
+            res.data.securityAlerts.map((alert) => ({
+              id: alert.id,
+              title: `[${alert.severity}] ${alert.title}`,
+              message: alert.description,
+              actionHref: '/admin/audit-logs',
+              isRead: false,
+            }))
+          );
+          setUnreadCount(res.data.securityAlerts.length);
         }
       } catch (error) {
         if (active) setBellError(getBellErrorMessage(error));
@@ -322,7 +337,9 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
           ? '/supervisor/notifications'
           : activeRole === 'COMPANY_REP'
             ? '/company-rep/notifications'
-            : '/mentor/notifications';
+            : activeRole === 'SYSTEM_ADMIN'
+              ? '/admin/audit-logs'
+              : '/mentor/notifications';
 
   return (
     /* Same bg-primary as the sidebar and landing page header */

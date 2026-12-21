@@ -30,7 +30,8 @@ import type {
 
 export async function login(
   dto: PortalLoginDTO,
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<PortalLoginResult> {
   const user = await prisma.user.findUnique({
     where: { email: dto.email },
@@ -52,6 +53,7 @@ export async function login(
       action: 'LOGIN_FAILED',
       outcome: 'FAILURE',
       headers,
+      ipAddress,
       metadata: { reason: 'UNKNOWN_EMAIL' },
     });
     throw new AppError('Invalid email or password.', 401, 'UNAUTHENTICATED');
@@ -69,6 +71,7 @@ export async function login(
       outcome: 'FAILURE',
       actorId: user.id,
       headers,
+      ipAddress,
       metadata: { reason: 'ACCESS_EXPIRED', role: user.role },
     });
     throw new AppError(
@@ -84,6 +87,7 @@ export async function login(
       outcome: 'FAILURE',
       actorId: user.id,
       headers,
+      ipAddress,
       metadata: { reason: 'INACTIVE_ACCOUNT', role: user.role },
     });
     throw new AppError(
@@ -108,6 +112,7 @@ export async function login(
       outcome: 'FAILURE',
       actorId: user.id,
       headers,
+      ipAddress,
       metadata: { reason: 'INVALID_PASSWORD', role: user.role },
     });
     throw new AppError('Invalid email or password.', 401, 'UNAUTHENTICATED');
@@ -122,6 +127,7 @@ export async function login(
     outcome: 'SUCCESS',
     actorId: user.id,
     headers,
+    ipAddress,
     metadata: { role, status },
   });
 
@@ -148,7 +154,8 @@ export async function login(
 
 export async function logoutSession(
   headers: IncomingHttpHeaders,
-  actorId?: string | null
+  actorId?: string | null,
+  ipAddress?: string | null
 ): Promise<string[]> {
   const signOutResponse = await auth.api.signOut({
     headers: fromNodeHeaders(headers),
@@ -160,6 +167,7 @@ export async function logoutSession(
     outcome: 'SUCCESS',
     actorId: actorId ?? null,
     headers,
+    ipAddress,
   });
 
   return signOutResponse.headers.getSetCookie();
@@ -169,7 +177,8 @@ export async function changeUserPassword(
   userId: string,
   role: Role,
   dto: ChangePasswordDTO,
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<ChangePasswordResult> {
   const changeResponse = await auth.api.changePassword({
     body: {
@@ -203,6 +212,7 @@ export async function changeUserPassword(
     actorId: userId,
     targetUserId: userId,
     headers,
+    ipAddress,
     metadata: { role },
   });
 
@@ -214,7 +224,8 @@ export async function changeUserPassword(
 
 export async function requestPasswordReset(
   dto: ForgotPasswordDTO,
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<void> {
   await auth.api.requestPasswordReset({
     body: {
@@ -229,13 +240,15 @@ export async function requestPasswordReset(
     action: 'PASSWORD_RESET_REQUESTED',
     outcome: 'SUCCESS',
     headers,
+    ipAddress,
     metadata: { emailDomain },
   });
 }
 
 export async function resetUserPassword(
   dto: ResetPasswordDTO,
-  headers: IncomingHttpHeaders
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
 ): Promise<void> {
   const verification = await prisma.verification.findFirst({
     where: { identifier: `reset-password:${dto.token}` },
@@ -283,6 +296,7 @@ export async function resetUserPassword(
     actorId: verification?.value ?? null,
     targetUserId: verification?.value ?? null,
     headers,
+    ipAddress,
   });
 }
 
@@ -423,7 +437,8 @@ export async function listUserSessions(
 
 export async function revokeOtherUserSessions(
   headers: IncomingHttpHeaders,
-  actorId?: string | null
+  actorId?: string | null,
+  ipAddress?: string | null
 ): Promise<void> {
   await auth.api.revokeOtherSessions({
     headers: fromNodeHeaders(headers),
@@ -435,5 +450,6 @@ export async function revokeOtherUserSessions(
     actorId: actorId ?? null,
     targetUserId: actorId ?? null,
     headers,
+    ipAddress,
   });
 }

@@ -85,7 +85,8 @@ export async function createDepartmentHeadHandler(
     const result = await createDepartmentHeadAccount(
       req.user!.id,
       req.body as CreateDepartmentHeadDTO,
-      req.headers
+      req.headers,
+      req.ip || req.socket.remoteAddress || null
     );
     ApiResponse.created(
       res,
@@ -109,7 +110,8 @@ export async function updateAdminUserStatusHandler(
       req.user!.id,
       userId,
       status,
-      req.headers
+      req.headers,
+      req.ip || req.socket.remoteAddress || null
     );
     ApiResponse.success(res, updated, 'User account status updated successfully');
   } catch (error) {
@@ -142,7 +144,8 @@ export async function revokeAdminSessionHandler(
       req.user!.id,
       sessionId,
       req.session!.id,
-      req.headers
+      req.headers,
+      req.ip || req.socket.remoteAddress || null
     );
     ApiResponse.success(res, null, 'Session revoked successfully');
   } catch (error) {

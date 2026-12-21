@@ -306,7 +306,10 @@ export function Sidebar({
     role === 'STUDENT' && !canBrowseInternshipOpportunities
       ? roleItems.filter((item) => item.href !== '/student/companies')
       : roleItems;
-  const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
+  const roleBase =
+    role === 'SYSTEM_ADMIN'
+      ? '/admin'
+      : `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {
     await signOut();

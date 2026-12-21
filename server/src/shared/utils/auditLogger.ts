@@ -60,15 +60,24 @@ function sanitizeMetadata(
   return String(value);
 }
 
+function normalizeIp(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  const trimmed = ip.trim();
+  if (!trimmed) return null;
+  if (trimmed === '::1') return '127.0.0.1';
+  if (trimmed.startsWith('::ffff:')) return trimmed.slice(7);
+  return trimmed;
+}
+
 function extractIpFromHeaders(headers?: IncomingHttpHeaders): string | null {
   if (!headers) return null;
   const forwarded = headers['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
-    return forwarded.split(',')[0].trim();
+    return normalizeIp(forwarded.split(',')[0]);
   }
   const realIp = headers['x-real-ip'];
   if (typeof realIp === 'string' && realIp.trim().length > 0) {
-    return realIp.trim();
+    return normalizeIp(realIp);
   }
   return null;
 }
@@ -101,7 +110,8 @@ export async function recordSystemAuditLog(
         outcome: input.outcome ?? 'SUCCESS',
         actorId: input.actorId ?? null,
         targetUserId: input.targetUserId ?? null,
-        ipAddress: input.ipAddress ?? extractIpFromHeaders(input.headers),
+        ipAddress:
+          normalizeIp(input.ipAddress) ?? extractIpFromHeaders(input.headers),
         userAgent:
           input.userAgent ?? extractUserAgentFromHeaders(input.headers),
         metadata: sanitizedMetadata,
