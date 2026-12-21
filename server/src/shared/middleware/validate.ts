@@ -19,7 +19,12 @@ export function validate(schemas: ValidationSchemas) {
       }
       if (schemas.query) {
         const parsedQuery = await schemas.query.parseAsync(req.query);
-        Object.assign(req.query, parsedQuery);
+        Object.defineProperty(req, 'query', {
+          value: parsedQuery,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
       }
       if (schemas.params) {
         const parsedParams = await schemas.params.parseAsync(req.params);
