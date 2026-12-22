@@ -122,6 +122,36 @@ The **System Administration Module** provides technical and security oversight f
 
 ---
 
+### SA-FR-08: End-of-Year Academic Cycle Rollover & Batch Archival
+- **Actor:** `SYSTEM_ADMIN`
+- **User Story:** As a System Admin, I want a controlled end-of-year rollover action that archives completed internship operations by batch/academic year and prepares the platform for the next batch without deleting historical records.
+- **Detailed Description:**
+  - **Pre-Flight Readiness Preview (Dry Run):** Before executing rollover for a closing `batch` / `academicYear`, the system calculates and displays:
+    - Count of active placements (`ASSIGNED` / `ACTIVE`) to be marked `COMPLETED`.
+    - Count of active mentor and supervisor assignments to be closed (`endedAt = now`).
+    - Count of `ACTIVE` students in the closing batch who completed the internship cycle.
+    - Count of active company capacities to be closed/archived for the closing year.
+    - Count of temporary `DEFENSE_COMMITTEE` accounts to be deactivated.
+    - **Warning indicators** if any active placements still have unpublished `DepartmentalGrade` records or pending appeals.
+  - **Atomic Rollover Execution:** Inside a single `prisma.$transaction`:
+    1. Mark closing `Placement` records (`ASSIGNED` / `ACTIVE`) as `COMPLETED` (`endDate = now`).
+    2. Close active `StudentMentorAssignment` and `StudentSupervisorAssignment` records for those students/placements (`endedAt = now`, non-`ACTIVE` status).
+    3. Keep closing-batch `StudentProfile.enrollmentStatus` as `ACTIVE` (students still have another academic year before graduation), while advancing `InternshipApplicationCycleSetting.eligibleBatches` to `[nextBatch]` so only the new batch is eligible to apply.
+    4. Close/archive closing-cycle `CompanyCapacity` records while keeping `Company`, `CompanyRepProfile`, and `IndustrySupervisorProfile` accounts active.
+    5. Deactivate expired/temporary `DEFENSE_COMMITTEE` accounts and reset `InternshipApplicationCycleSetting` (`isOpen = false`, `eligibleBatches = [nextBatch]`).
+    6. Record an immutable `ACADEMIC_CYCLE_ROLLED_OVER` entry in `SystemAuditLog` with summary counts.
+  - **Historical Preservation:** All `Report`, `Task`, `Attendance`, `DepartmentalGrade`, `PlacementHistory`, and `IssuedRecommendationLetter` records remain intact and queryable by `batch` / `academicYear`.
+- **Safety Guardrails:**
+  - Requires explicit confirmation (typing the closing batch/academic year) before execution.
+  - Protected strictly by `authenticateSession` + `requireRole([ROLES.SYSTEM_ADMIN])`.
+- **Acceptance Criteria (QA):**
+  - [ ] No historical placements, reports, attendance, or grades are deleted during rollover.
+  - [ ] Mentors and supervisors start the next cycle with 0 active student assignments.
+  - [ ] Companies remain registered while old capacities are closed for fresh next-batch submissions.
+  - [ ] An `ACADEMIC_CYCLE_ROLLED_OVER` audit entry is persisted.
+
+---
+
 ## 3. Security, Access Control & Architectural Constraints
 
 1. **Strict RBAC & Route Isolation:**

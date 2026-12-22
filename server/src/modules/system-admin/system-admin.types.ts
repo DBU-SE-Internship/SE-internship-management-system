@@ -114,3 +114,36 @@ export interface AdminSessionListItem {
   expiresAt: string;
   isCurrent: boolean;
 }
+
+export interface CycleRolloverPreviewData {
+  closingBatch: string;
+  academicYear: string;
+  counts: {
+    activePlacements: number;
+    activeMentorAssignments: number;
+    activeSupervisorAssignments: number;
+    activeBatchStudents: number;
+    openCapacities: number;
+    activeDefenseCommitteeAccounts: number;
+  };
+  warnings: {
+    unpublishedGradesCount: number;
+    openAppealsCount: number;
+  };
+}
+
+export interface CycleRolloverExecuteResult {
+  closingBatch: string;
+  academicYear: string;
+  nextBatch: string;
+  rolledOverAt: string;
+  archivedCounts: {
+    placementsCompleted: number;
+    mentorAssignmentsEnded: number;
+    supervisorAssignmentsEnded: number;
+    closingBatchStudentsAffected: number;
+    studentAccountsDeactivated: number;
+    capacitiesClosed: number;
+    defenseCommitteeDeactivated: number;
+  };
+}

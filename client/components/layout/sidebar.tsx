@@ -215,10 +215,11 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Notifications', href: '/defense-committee/notifications', icon: Icons.bell },
   ],
   SYSTEM_ADMIN: [
-    { label: 'System Overview', href: '/admin',            icon: Icons.home },
-    { label: 'Audit Logs',      href: '/admin/audit-logs', icon: Icons.file },
-    { label: 'Users & Access',  href: '/admin/users',      icon: Icons.users },
-    { label: 'Active Sessions', href: '/admin/sessions',   icon: Icons.settings },
+    { label: 'System Overview', href: '/admin',                icon: Icons.home },
+    { label: 'Audit Logs',      href: '/admin/audit-logs',     icon: Icons.file },
+    { label: 'Users & Access',  href: '/admin/users',          icon: Icons.users },
+    { label: 'Active Sessions', href: '/admin/sessions',       icon: Icons.settings },
+    { label: 'Cycle Rollover',  href: '/admin/cycle-rollover', icon: Icons.calendar },
   ],
 };
 

@@ -75,5 +75,6 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Audit Logs', href: '/admin/audit-logs' },
     { label: 'Users & Access', href: '/admin/users' },
     { label: 'Active Sessions', href: '/admin/sessions' },
+    { label: 'Cycle Rollover', href: '/admin/cycle-rollover' },
   ],
 };

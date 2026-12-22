@@ -49,3 +49,45 @@ export const createDepartmentHeadSchema = z.object({
 export type CreateDepartmentHeadFormValues = z.infer<
   typeof createDepartmentHeadSchema
 >;
+
+const BATCH_YEAR_REGEX = /^\d{4}$/;
+
+export const executeRolloverSchema = z
+  .object({
+    closingBatch: z
+      .string()
+      .trim()
+      .regex(
+        BATCH_YEAR_REGEX,
+        'Closing batch must be a 4-digit year (e.g., 2022)'
+      ),
+    academicYear: z
+      .string()
+      .trim()
+      .min(4, 'Academic year is required')
+      .max(20, 'Academic year cannot exceed 20 characters'),
+    nextBatch: z
+      .string()
+      .trim()
+      .regex(
+        BATCH_YEAR_REGEX,
+        'Next batch must be a 4-digit year (e.g., 2023)'
+      ),
+    confirmText: z
+      .string()
+      .trim()
+      .min(1, 'Type the closing batch or academic year to confirm'),
+    deactivateClosingBatchStudents: z.boolean(),
+  })
+  .refine(
+    (data) =>
+      data.confirmText === data.closingBatch ||
+      data.confirmText === data.academicYear,
+    {
+      message:
+        'Confirmation text must match the closing batch or academic year',
+      path: ['confirmText'],
+    }
+  );
+
+export type ExecuteRolloverFormValues = z.infer<typeof executeRolloverSchema>;

@@ -7,6 +7,9 @@ import type {
   AuditLogItem,
   CreateDepartmentHeadPayload,
   CreateDepartmentHeadResult,
+  CycleRolloverExecuteResult,
+  CycleRolloverPreviewData,
+  ExecuteRolloverPayload,
   PlatformAnalyticsData,
   SystemHealthData,
 } from '../types/system-admin.types';
@@ -98,5 +101,24 @@ export async function revokeAdminSession(
 ): Promise<ApiResponse<null>> {
   return apiClient<null>(`/admin/sessions/${sessionId}/revoke`, {
     method: 'POST',
+  });
+}
+
+export async function getCycleRolloverPreview(params: {
+  closingBatch: string;
+  academicYear: string;
+}): Promise<ApiResponse<CycleRolloverPreviewData>> {
+  return apiClient<CycleRolloverPreviewData>(
+    `/admin/cycle-rollover/preview${buildQuery(params)}`,
+    { method: 'GET' }
+  );
+}
+
+export async function executeCycleRollover(
+  payload: ExecuteRolloverPayload
+): Promise<ApiResponse<CycleRolloverExecuteResult>> {
+  return apiClient<CycleRolloverExecuteResult>('/admin/cycle-rollover/execute', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }

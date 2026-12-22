@@ -36,6 +36,7 @@ const ACTION_OPTIONS = [
   { value: 'USER_DEACTIVATED', label: 'User Deactivated' },
   { value: 'RATE_LIMIT_TRIGGERED', label: 'Rate Limit / DoS Block' },
   { value: 'PERMISSION_DENIED_PROBE', label: 'Unauthorized Probe (403)' },
+  { value: 'ACADEMIC_CYCLE_ROLLED_OVER', label: 'Academic Cycle Rolled Over' },
 ];
 
 const OUTCOME_OPTIONS = [

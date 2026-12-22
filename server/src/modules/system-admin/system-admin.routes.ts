@@ -5,6 +5,8 @@ import { requireRole } from '../../shared/middleware/rbac.middleware';
 import { validate } from '../../shared/middleware/validate';
 import {
   createDepartmentHeadHandler,
+  executeCycleRolloverHandler,
+  getCycleRolloverPreviewHandler,
   getPlatformAnalyticsHandler,
   getSystemHealthHandler,
   listActiveSessionsHandler,
@@ -16,6 +18,8 @@ import {
 import {
   auditLogsQuerySchema,
   createDepartmentHeadSchema,
+  executeRolloverSchema,
+  rolloverPreviewQuerySchema,
   sessionIdParamSchema,
   sessionsQuerySchema,
   updateUserStatusSchema,
@@ -58,6 +62,16 @@ router.post(
   '/sessions/:sessionId/revoke',
   validate({ params: sessionIdParamSchema }),
   revokeAdminSessionHandler
+);
+router.get(
+  '/cycle-rollover/preview',
+  validate({ query: rolloverPreviewQuerySchema }),
+  getCycleRolloverPreviewHandler
+);
+router.post(
+  '/cycle-rollover/execute',
+  validate({ body: executeRolloverSchema }),
+  executeCycleRolloverHandler
 );
 
 export default router;
