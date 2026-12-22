@@ -77,6 +77,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/audit-logs':               'Audit & Security Logs',
   '/admin/users':                    'Users & Access',
   '/admin/sessions':                 'Active Sessions',
+  '/admin/cycle-rollover':           'Academic Cycle Rollover',
   // Shared
   '/settings':                       'Account Settings',
 };
