@@ -116,7 +116,6 @@ export const auth = betterAuth({
       path: '/',
     },
   },
-  trustedOrigins: [env.CLIENT_URL],
 });
 
 export type Session = typeof auth.$Infer.Session;

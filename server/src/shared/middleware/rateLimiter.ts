@@ -30,6 +30,15 @@ export function createRateLimiter(options: RateLimitOptions) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const key = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
+
+    if (store.size > 1000) {
+      for (const [entryKey, entry] of store.entries()) {
+        if (now >= entry.resetAt) {
+          store.delete(entryKey);
+        }
+      }
+    }
+
     const existing = store.get(key);
 
     if (!existing || now >= existing.resetAt) {
