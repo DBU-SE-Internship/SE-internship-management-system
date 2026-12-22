@@ -945,19 +945,8 @@ export async function executeCycleRollover(
           })
         : { count: 0 };
 
-    const studentsResult =
-      batchStudentUserIds.length > 0
-        ? await tx.studentProfile.updateMany({
-            where: {
-              userId: { in: batchStudentUserIds },
-              enrollmentStatus: 'ACTIVE',
-            },
-            data: { enrollmentStatus: 'GRADUATED' },
-          })
-        : { count: 0 };
-
     let studentAccountsDeactivated = 0;
-    if (dto.deactivateGraduatedStudents && batchStudentUserIds.length > 0) {
+    if (dto.deactivateClosingBatchStudents && batchStudentUserIds.length > 0) {
       const deactivated = await tx.user.updateMany({
         where: {
           id: { in: batchStudentUserIds },
@@ -1021,7 +1010,7 @@ export async function executeCycleRollover(
       placementsCompleted: placementsResult.count,
       mentorAssignmentsEnded: mentorAssignmentsResult.count,
       supervisorAssignmentsEnded: supervisorAssignmentsResult.count,
-      studentsGraduated: studentsResult.count,
+      closingBatchStudentsAffected: batchStudentUserIds.length,
       studentAccountsDeactivated,
       capacitiesClosed: capacitiesResult.count,
       defenseCommitteeDeactivated: defenseResult.count,
@@ -1038,7 +1027,7 @@ export async function executeCycleRollover(
       closingBatch: dto.closingBatch,
       academicYear: dto.academicYear,
       nextBatch: dto.nextBatch,
-      deactivateGraduatedStudents: dto.deactivateGraduatedStudents,
+      deactivateClosingBatchStudents: dto.deactivateClosingBatchStudents,
       archivedCounts,
     },
   });

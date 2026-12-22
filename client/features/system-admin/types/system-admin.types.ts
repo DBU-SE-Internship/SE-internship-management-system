@@ -146,7 +146,7 @@ export interface ExecuteRolloverPayload {
   academicYear: string;
   nextBatch: string;
   confirmText: string;
-  deactivateGraduatedStudents: boolean;
+  deactivateClosingBatchStudents: boolean;
 }
 
 export interface CycleRolloverExecuteResult {
@@ -158,7 +158,7 @@ export interface CycleRolloverExecuteResult {
     placementsCompleted: number;
     mentorAssignmentsEnded: number;
     supervisorAssignmentsEnded: number;
-    studentsGraduated: number;
+    closingBatchStudentsAffected: number;
     studentAccountsDeactivated: number;
     capacitiesClosed: number;
     defenseCommitteeDeactivated: number;

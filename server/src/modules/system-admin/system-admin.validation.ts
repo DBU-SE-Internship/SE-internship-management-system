@@ -135,7 +135,7 @@ export const executeRolloverSchema = z
       .trim()
       .regex(BATCH_YEAR_REGEX, 'Next batch must be a 4-digit year (e.g., 2023)'),
     confirmText: z.string().trim().min(1, 'Confirmation text is required'),
-    deactivateGraduatedStudents: z.boolean().default(false),
+    deactivateClosingBatchStudents: z.boolean().default(false),
   })
   .refine(
     (data) =>

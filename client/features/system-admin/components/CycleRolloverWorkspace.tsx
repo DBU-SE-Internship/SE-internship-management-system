@@ -51,7 +51,7 @@ export function CycleRolloverWorkspace() {
       academicYear: '2025/2026',
       nextBatch: '2023',
       confirmText: '',
-      deactivateGraduatedStudents: false,
+      deactivateClosingBatchStudents: false,
     },
   });
 
@@ -89,7 +89,7 @@ export function CycleRolloverWorkspace() {
         academicYear: values.academicYear.trim(),
         nextBatch: values.nextBatch.trim(),
         confirmText: values.confirmText.trim(),
-        deactivateGraduatedStudents: values.deactivateGraduatedStudents,
+        deactivateClosingBatchStudents: values.deactivateClosingBatchStudents,
       });
       setExecuteResult(res.data);
       setPreview(null);
@@ -132,10 +132,11 @@ export function CycleRolloverWorkspace() {
                 placement(s), ended{' '}
                 {executeResult.archivedCounts.mentorAssignmentsEnded} mentor and{' '}
                 {executeResult.archivedCounts.supervisorAssignmentsEnded}{' '}
-                supervisor assignment(s), graduated{' '}
-                {executeResult.archivedCounts.studentsGraduated} student(s),
-                and closed {executeResult.archivedCounts.capacitiesClosed}{' '}
-                company capacity slot(s).
+                supervisor assignment(s), processed{' '}
+                {executeResult.archivedCounts.closingBatchStudentsAffected}{' '}
+                closing-batch student(s) (enrollment status kept active), and
+                closed {executeResult.archivedCounts.capacitiesClosed} company
+                capacity slot(s).
               </p>
             </div>
           </Alert>
@@ -194,12 +195,12 @@ export function CycleRolloverWorkspace() {
                 <input
                   type="checkbox"
                   className="mt-1 h-4 w-4 rounded border-border"
-                  {...register('deactivateGraduatedStudents')}
+                  {...register('deactivateClosingBatchStudents')}
                 />
                 <span>
-                  Also deactivate graduated student login accounts (leave
-                  unchecked if graduated students should retain read-only access
-                  to grades and recommendation letters).
+                  Also deactivate closing-batch student login accounts (leave
+                  unchecked so students retain access to their internship grades
+                  and recommendation letters during their final academic year).
                 </span>
               </label>
 
@@ -251,7 +252,7 @@ export function CycleRolloverWorkspace() {
                     </div>
                     <div className="rounded-md border border-border bg-card p-3">
                       <p className="text-xs text-muted-foreground">
-                        Students to Graduate
+                        Closing Batch Students
                       </p>
                       <p className="text-lg font-bold text-foreground">
                         {preview.counts.activeBatchStudents}

@@ -77,7 +77,7 @@ export const executeRolloverSchema = z
       .string()
       .trim()
       .min(1, 'Type the closing batch or academic year to confirm'),
-    deactivateGraduatedStudents: z.boolean(),
+    deactivateClosingBatchStudents: z.boolean(),
   })
   .refine(
     (data) =>

@@ -318,7 +318,7 @@ describe('System Administration Module (/api/admin)', () => {
           academicYear: '2097/2098',
           nextBatch: '2099',
           confirmText: 'WRONG',
-          deactivateGraduatedStudents: false,
+          deactivateClosingBatchStudents: false,
         }),
       }
     );
@@ -337,23 +337,23 @@ describe('System Administration Module (/api/admin)', () => {
           academicYear: '2097/2098',
           nextBatch: '2099',
           confirmText: '2098',
-          deactivateGraduatedStudents: false,
+          deactivateClosingBatchStudents: false,
         }),
       }
     );
     assert.equal(execRes.status, 200);
     const execBody = (await execRes.json()) as {
       success: boolean;
-      data: { archivedCounts: { studentsGraduated: number } };
+      data: { archivedCounts: { closingBatchStudentsAffected: number } };
     };
     assert.equal(execBody.success, true);
-    assert.ok(execBody.data.archivedCounts.studentsGraduated >= 1);
+    assert.ok(execBody.data.archivedCounts.closingBatchStudentsAffected >= 1);
 
     const updatedStudent = await prisma.studentProfile.findUnique({
       where: { userId: studentUserId },
       select: { enrollmentStatus: true },
     });
-    assert.equal(updatedStudent?.enrollmentStatus, 'GRADUATED');
+    assert.equal(updatedStudent?.enrollmentStatus, 'ACTIVE');
 
     if (previousCycle) {
       await prisma.internshipApplicationCycleSetting.update({

@@ -141,7 +141,7 @@ export interface CycleRolloverExecuteResult {
     placementsCompleted: number;
     mentorAssignmentsEnded: number;
     supervisorAssignmentsEnded: number;
-    studentsGraduated: number;
+    closingBatchStudentsAffected: number;
     studentAccountsDeactivated: number;
     capacitiesClosed: number;
     defenseCommitteeDeactivated: number;
