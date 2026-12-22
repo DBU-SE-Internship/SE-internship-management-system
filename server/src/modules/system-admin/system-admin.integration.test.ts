@@ -269,4 +269,100 @@ describe('System Administration Module (/api/admin)', () => {
     assert.equal(logsBody.success, true);
     assert.ok(logsBody.pagination.totalItems >= 1);
   });
+
+  it('previews and executes academic cycle rollover transactionally without deleting history', async () => {
+    const previousCycle = await prisma.internshipApplicationCycleSetting.findUnique({
+      where: { id: 'global' },
+    });
+
+    await prisma.studentProfile.upsert({
+      where: { userId: studentUserId },
+      create: {
+        userId: studentUserId,
+        studentId: NON_ADMIN_IDENTIFIER,
+        firstName: 'Test',
+        lastName: 'Student',
+        department: 'SE',
+        program: 'REGULAR',
+        batch: '2098',
+        enrollmentStatus: 'ACTIVE',
+      },
+      update: {
+        batch: '2098',
+        enrollmentStatus: 'ACTIVE',
+      },
+    });
+
+    const previewRes = await fetch(
+      `${baseUrl}/api/admin/cycle-rollover/preview?closingBatch=2098&academicYear=2097%2F2098`,
+      { headers: { Cookie: adminCookie } }
+    );
+    assert.equal(previewRes.status, 200);
+    const previewBody = (await previewRes.json()) as {
+      success: boolean;
+      data: { counts: { activeBatchStudents: number } };
+    };
+    assert.equal(previewBody.success, true);
+    assert.ok(previewBody.data.counts.activeBatchStudents >= 1);
+
+    const badConfirmRes = await fetch(
+      `${baseUrl}/api/admin/cycle-rollover/execute`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({
+          closingBatch: '2098',
+          academicYear: '2097/2098',
+          nextBatch: '2099',
+          confirmText: 'WRONG',
+          deactivateGraduatedStudents: false,
+        }),
+      }
+    );
+    assert.equal(badConfirmRes.status, 422);
+
+    const execRes = await fetch(
+      `${baseUrl}/api/admin/cycle-rollover/execute`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({
+          closingBatch: '2098',
+          academicYear: '2097/2098',
+          nextBatch: '2099',
+          confirmText: '2098',
+          deactivateGraduatedStudents: false,
+        }),
+      }
+    );
+    assert.equal(execRes.status, 200);
+    const execBody = (await execRes.json()) as {
+      success: boolean;
+      data: { archivedCounts: { studentsGraduated: number } };
+    };
+    assert.equal(execBody.success, true);
+    assert.ok(execBody.data.archivedCounts.studentsGraduated >= 1);
+
+    const updatedStudent = await prisma.studentProfile.findUnique({
+      where: { userId: studentUserId },
+      select: { enrollmentStatus: true },
+    });
+    assert.equal(updatedStudent?.enrollmentStatus, 'GRADUATED');
+
+    if (previousCycle) {
+      await prisma.internshipApplicationCycleSetting.update({
+        where: { id: 'global' },
+        data: {
+          isOpen: previousCycle.isOpen,
+          eligibleBatches: previousCycle.eligibleBatches,
+        },
+      });
+    }
+  });
 });
