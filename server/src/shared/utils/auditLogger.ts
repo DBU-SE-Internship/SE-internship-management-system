@@ -17,7 +17,8 @@ export type SystemAuditAction =
   | 'USER_ACTIVATED'
   | 'USER_DEACTIVATED'
   | 'RATE_LIMIT_TRIGGERED'
-  | 'PERMISSION_DENIED_PROBE';
+  | 'PERMISSION_DENIED_PROBE'
+  | 'ACADEMIC_CYCLE_ROLLED_OVER';
 
 export interface SystemAuditLogInput {
   action: SystemAuditAction | string;
