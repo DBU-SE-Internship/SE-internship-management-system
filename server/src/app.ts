@@ -5,8 +5,21 @@ import { env } from './config/env';
 import { auth } from './lib/auth';
 import apiRoutes from './routes';
 import { errorHandler, notFoundHandler } from './shared/middleware/errorHandler';
+import { apiGlobalRateLimiter } from './shared/middleware/rateLimiter';
 
 const app: Application = express();
+app.disable('x-powered-by');
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader(
+    'Permissions-Policy',
+    'camera=(), microphone=(), geolocation=()'
+  );
+  next();
+});
 
 // Global CORS Middleware
 app.use(
@@ -16,8 +29,8 @@ app.use(
   })
 );
 
-// Better Auth Wildcard Route Handler (Handles /api/auth/*)
-app.all('/api/auth/*', toNodeHandler(auth));
+// Better Auth Wildcard Route Handler (Express v5 requires named splat parameter)
+app.all('/api/auth/*splat', toNodeHandler(auth));
 
 // Body Parsing Middlewares (Mounted after Better Auth handler)
 app.use(express.json());
@@ -35,8 +48,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-// Central API Router
-app.use('/api', apiRoutes);
+// Central API Router (protected by global rate limiter)
+app.use('/api', apiGlobalRateLimiter, apiRoutes);
 
 // 404 & Centralized Error Handler
 app.use(notFoundHandler);

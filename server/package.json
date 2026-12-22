@@ -6,11 +6,23 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js",
+    "start": "node dist/src/server.js",
+    "lint": "eslint .",
     "type-check": "tsc --noEmit",
+    "test": "tsx --test src/modules/auth/auth.integration.test.ts src/modules/users/users.integration.test.ts src/modules/companies/companies.integration.test.ts src/modules/companies/capacity.integration.test.ts src/modules/companies/criteria.integration.test.ts src/modules/companies/placements.integration.test.ts src/modules/companies/supervisors.integration.test.ts src/modules/companies/reports-settings.integration.test.ts src/modules/companies/assignments.integration.test.ts src/modules/companies/recommendations.integration.test.ts",
+    "test:student": "tsx --test src/modules/student/test/student-auth.integration.test.ts src/modules/student/test/student.integration.test.ts src/modules/student/test/student-placement.integration.test.ts src/modules/student/test/student-reports.integration.test.ts src/modules/student/test/student-tasks.integration.test.ts src/modules/student/test/student-placement-tasks.integration.test.ts src/modules/student/test/student-schedule.integration.test.ts src/modules/student/test/student-appeals.integration.test.ts src/modules/student/test/student-grades.integration.test.ts src/modules/student/test/student-notifications.integration.test.ts",
+    "test:student:reports": "tsx --test src/modules/student/test/student-reports.integration.test.ts",
+    "test:student:tasks": "tsx --test src/modules/student/test/student-tasks.integration.test.ts",
+    "test:student:placement-tasks": "tsx --test src/modules/student/test/student-placement-tasks.integration.test.ts",
+    "test:student:schedule": "tsx --test src/modules/student/test/student-schedule.integration.test.ts",
+    "test:student:appeals": "tsx --test src/modules/student/test/student-appeals.integration.test.ts",
+    "test:student:grades": "tsx --test src/modules/student/test/student-grades.integration.test.ts",
+    "test:student:notifications": "tsx --test src/modules/student/test/student-notifications.integration.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed:company-rep": "tsx prisma/seed-company-rep.ts",
+    "prisma:seed:supervisor": "tsx prisma/seed-supervisor.ts",
     "prisma:studio": "prisma studio"
   },
   "prisma": {
@@ -28,11 +40,14 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
-    "@types/node": "^22.10.0",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
     "prisma": "^6.0.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.74.0"
   }
 }
