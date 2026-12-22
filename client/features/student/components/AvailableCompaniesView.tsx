@@ -16,7 +16,6 @@ import type {
 import { ApplicationSubmitModal } from './ApplicationSubmitModal';
 import { CompanyCapacityCard } from './CompanyCapacityCard';
 import { CompanyFiltersBar } from './CompanyFiltersBar';
-import { EligibilityBanner } from './EligibilityBanner';
 import { MyApplicationsPanel } from './MyApplicationsPanel';
 import { SubmittedApplicationsTable } from './SubmittedApplicationsTable';
 
@@ -50,6 +49,7 @@ export function AvailableCompaniesView() {
   } = useStudentCompanies();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('browse');
+  const [expandedCapacityId, setExpandedCapacityId] = useState<string | null>(null);
   const [selectedCompany, setSelectedCompany] =
     useState<AvailableCompanyCapacityItem | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
@@ -122,10 +122,6 @@ export function AvailableCompaniesView() {
             </Button>
           }
         />
-      )}
-
-      {eligibility && !eligibility.hasActivePlacement && (
-        <EligibilityBanner eligibility={eligibility} />
       )}
 
       {successBanner && (
@@ -217,13 +213,19 @@ export function AvailableCompaniesView() {
             />
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-sm">
                 {companies.map((company) => (
                   <CompanyCapacityCard
                     key={company.capacityId}
                     company={company}
                     canApply={Boolean(eligibility?.canApply)}
                     studentCgpa={eligibility?.cgpa ?? null}
+                    isExpanded={expandedCapacityId === company.capacityId}
+                    onToggleDetails={() =>
+                      setExpandedCapacityId((current) =>
+                        current === company.capacityId ? null : company.capacityId
+                      )
+                    }
                     onSelectApply={(item) => {
                       setSuccessBanner(null);
                       setSelectedCompany(item);

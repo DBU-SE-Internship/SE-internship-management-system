@@ -17,7 +17,7 @@ const studentTasksRoutes = Router();
 
 studentTasksRoutes.post(
   '/tasks/attachments',
-  express.raw({ type: () => true, limit: '6mb' }),
+  express.raw({ type: () => true, limit: '11mb' }),
   uploadTaskAttachmentHandler
 );
 

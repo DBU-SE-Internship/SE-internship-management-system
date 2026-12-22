@@ -5,6 +5,7 @@ export const ROLES = {
   COMPANY_REP: 'COMPANY_REP',
   SUPERVISOR: 'SUPERVISOR',
   DEFENSE_COMMITTEE: 'DEFENSE_COMMITTEE',
+  SYSTEM_ADMIN: 'SYSTEM_ADMIN',
 } as const;
 
 export type Role = (typeof ROLES)[keyof typeof ROLES];
@@ -29,6 +30,7 @@ export const INSIDER_ROLES: readonly Role[] = [
   ROLES.STUDENT,
   ROLES.MENTOR,
   ROLES.DEFENSE_COMMITTEE,
+  ROLES.SYSTEM_ADMIN,
 ];
 
 export const OUTSIDER_ROLES: readonly Role[] = [

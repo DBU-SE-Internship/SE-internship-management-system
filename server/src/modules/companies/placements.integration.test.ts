@@ -291,7 +291,6 @@ describe('Company Rep Student Placement & Assignment Management (#391–#403)', 
         capacityId: capA.id,
         priority: 1,
         preferredPosition: 'Full-Stack Engineering',
-        preferredLocation: 'Addis Ababa',
         status: 'APPROVED',
       },
     });
@@ -302,7 +301,6 @@ describe('Company Rep Student Placement & Assignment Management (#391–#403)', 
         capacityId: capB.id,
         priority: 1,
         preferredPosition: 'Android Engineering',
-        preferredLocation: 'Addis Ababa',
         status: 'APPROVED',
       },
     });
@@ -391,6 +389,37 @@ describe('Company Rep Student Placement & Assignment Management (#391–#403)', 
     const searchBody = (await searchRes.json()) as { data: Array<{ id: string }> };
     assert.equal(searchRes.status, 200);
     assert.equal(searchBody.data.length, 1);
+
+    // Dynamic academic year filter options & supervisor assignment filter
+    const filterOptsRes = await fetch(
+      `${baseUrl}/api/companies/me/placements/filter-options`,
+      { headers: { Cookie: repACookie } }
+    );
+    const filterOptsBody = (await filterOptsRes.json()) as {
+      data: { academicYears: string[] };
+    };
+    assert.equal(filterOptsRes.status, 200);
+    assert.deepEqual(filterOptsBody.data.academicYears, ['2026/27']);
+
+    const unassignedRes = await fetch(
+      `${baseUrl}/api/companies/me/placements?supervisorAssignment=UNASSIGNED`,
+      { headers: { Cookie: repACookie } }
+    );
+    const unassignedBody = (await unassignedRes.json()) as {
+      data: Array<{ id: string }>;
+    };
+    assert.equal(unassignedRes.status, 200);
+    assert.equal(unassignedBody.data.length, 1);
+
+    const assignedRes = await fetch(
+      `${baseUrl}/api/companies/me/placements?supervisorAssignment=ASSIGNED`,
+      { headers: { Cookie: repACookie } }
+    );
+    const assignedBody = (await assignedRes.json()) as {
+      data: Array<{ id: string }>;
+    };
+    assert.equal(assignedRes.status, 200);
+    assert.equal(assignedBody.data.length, 0);
   });
 
   it('retrieves placement details and history for own student, and blocks cross-company access (#393, #396, #399)', async () => {

@@ -8,7 +8,9 @@ import { PageLoader } from '@/components/feedback/loading-spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { requestPasswordReset } from '@/features/auth';
 import { formatEnum } from '@/lib/utils';
+import { updateStudentAccountStatus } from '../api/student-management.api';
 import { useDepartmentHeadStudent } from '../hooks/useStudentManagement';
 import type { DepartmentHeadStudentProfile } from '../types/student-management.types';
 import { AssignMentorDialog } from './AssignMentorDialog';
@@ -53,6 +55,13 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
     useDepartmentHeadStudent(studentId);
   const [isAssignmentDialogOpen, setIsAssignmentDialogOpen] = useState(false);
   const [assignmentNotice, setAssignmentNotice] = useState<string | null>(null);
+  const [accountActionFeedback, setAccountActionFeedback] = useState<{
+    variant: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [pendingAccountAction, setPendingAccountAction] = useState<
+    'status' | 'password' | null
+  >(null);
 
   function handleAssignmentComplete() {
     setAssignmentNotice(
@@ -62,6 +71,70 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
     );
     setIsAssignmentDialogOpen(false);
     refresh();
+  }
+
+  async function handleAccountStatusChange() {
+    if (
+      !student ||
+      (student.accountStatus !== 'ACTIVE' &&
+        student.accountStatus !== 'INACTIVE')
+    ) {
+      return;
+    }
+
+    const status = student.accountStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const action = status === 'INACTIVE' ? 'suspend' : 'activate';
+    if (!window.confirm(`Are you sure you want to ${action} ${student.fullName}'s account?`)) {
+      return;
+    }
+
+    setAccountActionFeedback(null);
+    setPendingAccountAction('status');
+    try {
+      await updateStudentAccountStatus(student.studentId, status);
+      setAccountActionFeedback({
+        variant: 'success',
+        message: `${student.fullName}'s account is now ${status.toLowerCase()}.`,
+      });
+      refresh();
+    } catch (error: unknown) {
+      setAccountActionFeedback({
+        variant: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Unable to update the student account status.',
+      });
+    } finally {
+      setPendingAccountAction(null);
+    }
+  }
+
+  async function handlePasswordResetRequest() {
+    if (!student) return;
+    if (!window.confirm(`Send password reset instructions to ${student.email}?`)) {
+      return;
+    }
+
+    setAccountActionFeedback(null);
+    setPendingAccountAction('password');
+    try {
+      await requestPasswordReset(student.email);
+      setAccountActionFeedback({
+        variant: 'success',
+        message: `If an account exists for ${student.email}, password reset instructions will be sent.`,
+      });
+    } catch (error: unknown) {
+      setAccountActionFeedback({
+        variant: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Unable to request password reset instructions.',
+      });
+    } finally {
+      setPendingAccountAction(null);
+    }
   }
 
   return (
@@ -97,6 +170,18 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
               {assignmentNotice}
             </Alert>
           )}
+          {accountActionFeedback && (
+            <Alert
+              variant={accountActionFeedback.variant}
+              title={
+                accountActionFeedback.variant === 'success'
+                  ? 'Account action completed'
+                  : 'Account action failed'
+              }
+            >
+              {accountActionFeedback.message}
+            </Alert>
+          )}
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -106,11 +191,52 @@ export function StudentDetailsPage({ studentId }: { studentId: string }) {
                     Student ID: {student.studentId}
                   </p>
                 </div>
-                <Badge
-                  variant={student.studentStatus === 'ACTIVE' ? 'success' : 'warning'}
-                >
-                  {formatEnum(student.studentStatus)}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant={student.studentStatus === 'ACTIVE' ? 'success' : 'warning'}
+                  >
+                    {formatEnum(student.studentStatus)}
+                  </Badge>
+                  <Badge
+                    variant={
+                      student.accountStatus === 'ACTIVE'
+                        ? 'success'
+                        : student.accountStatus === 'INACTIVE'
+                          ? 'warning'
+                          : 'outline'
+                    }
+                  >
+                    {formatEnum(student.accountStatus)}
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={student.accountStatus === 'ACTIVE' ? 'destructive' : 'outline'}
+                    disabled={
+                      pendingAccountAction !== null ||
+                      (student.accountStatus !== 'ACTIVE' &&
+                        student.accountStatus !== 'INACTIVE')
+                    }
+                    isLoading={pendingAccountAction === 'status'}
+                    onClick={() => void handleAccountStatusChange()}
+                  >
+                    {student.accountStatus === 'ACTIVE'
+                      ? 'Suspend account'
+                      : student.accountStatus === 'INACTIVE'
+                        ? 'Activate account'
+                        : 'Account pending setup'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pendingAccountAction !== null}
+                    isLoading={pendingAccountAction === 'password'}
+                    onClick={() => void handlePasswordResetRequest()}
+                  >
+                    Reset password
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>

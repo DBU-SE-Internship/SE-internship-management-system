@@ -5,6 +5,9 @@ import {
   listDepartmentHeadMonthlyReportsQuerySchema,
   monthlyEvaluationActionSchema,
   monthlyEvaluationParamsSchema,
+  parseStoredAttendanceSnapshot,
+  parseStoredDbuScores,
+  parseStoredDigitalSignature,
 } from '../validations/evaluations.validation';
 import {
   DBU_EVALUATION_CRITERIA,
@@ -300,7 +303,11 @@ test('buildCombinedMonthlyReportPdf creates valid PDF-1.4 with dynamic xref offs
   assert.ok(text.includes('87.00%'));
   assert.ok(text.includes('Late: 0  |  Excused: 0  |  Cumulative Absences: 1'));
   assert.ok(!text.includes('/5 (NORMAL)'));
-  assert.ok(text.includes('Digitally Signed By: Dawit Tadesse'));
+  assert.ok(text.includes('STUDENT INFORMATION'));
+  assert.ok(text.includes('COMPANY / ORGANIZATION'));
+  assert.ok(text.includes('SUPERVISOR INFORMATION'));
+  assert.ok(!text.includes('Digitally Signed By:'));
+  assert.ok(!text.includes('Submitted Timestamp:'));
 
   // Verify xref table byte offsets resolve exact PDF objects
   const xrefMatch = /xref\n0 7\n0000000000 65535 f \n((?:\d{10} 00000 n \n){6})/.exec(
@@ -334,4 +341,41 @@ test('monthlyEvaluationActionSchema validates optional signatureName length', ()
     }).success,
     false
   );
+});
+
+test('read-side Zod parsers safely normalize valid and malformed monthly JSON payloads', () => {
+  const validScores = { ...EMPTY_DBU_SCORES, ethicalBehavior: 4.5, projectQuality: 22 };
+  assert.deepEqual(parseStoredDbuScores(validScores), validScores);
+  assert.deepEqual(
+    parseStoredDbuScores({ ethicalBehavior: 999 }),
+    EMPTY_DBU_SCORES
+  );
+  assert.deepEqual(
+    parseStoredDbuScores({ ethicalBehavior: 4 }),
+    { ...EMPTY_DBU_SCORES, ethicalBehavior: 4 }
+  );
+
+  assert.deepEqual(
+    parseStoredDigitalSignature({
+      signedByName: 'Dawit Tadesse',
+      signedByIdentifier: 'SUP-01',
+      signedAt: '2026-12-21T10:00:00.000Z',
+    }),
+    {
+      signedByName: 'Dawit Tadesse',
+      signedByIdentifier: 'SUP-01',
+      signedAt: '2026-12-21T10:00:00.000Z',
+    }
+  );
+  assert.equal(parseStoredDigitalSignature({ signedByName: 123 }), null);
+
+  assert.equal(parseStoredAttendanceSnapshot({ periodNumber: 99 }), null);
+  const validSnapshot = buildMonthlyAttendanceSnapshot(
+    '2026-11-01',
+    '2027-02-28',
+    [],
+    1,
+    '2026-12-01'
+  );
+  assert.deepEqual(parseStoredAttendanceSnapshot(validSnapshot), validSnapshot);
 });

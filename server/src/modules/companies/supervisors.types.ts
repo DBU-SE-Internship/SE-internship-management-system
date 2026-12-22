@@ -35,6 +35,7 @@ export interface CompanySupervisorSummary {
 export interface CompanySupervisorDetail extends CompanySupervisorSummary {
   role: Role;
   portalType: PortalType;
+  pendingTemporaryPassword: string | null;
   assignedPlacements: SupervisorAssignedPlacementSummary[];
 }
 

@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import { EMPTY_DBU_SCORES } from '../domain/dbu-evaluation.policy';
+import type {
+  DbuCriterionScoresDTO,
+  MonthlyAttendanceSnapshotDTO,
+  MonthlyDigitalSignatureDTO,
+} from '../types/evaluations.types';
 
 function weightSchema(label: string) {
   return z
@@ -121,3 +127,81 @@ export const listDepartmentHeadMonthlyReportsQuerySchema = z.object({
     .optional() as z.ZodType<1 | 2 | 3 | 4 | undefined>,
   studentId: z.string().trim().min(1).optional(),
 });
+
+export const monthlyDigitalSignatureSchema = z.object({
+  signedByName: z.string(),
+  signedByIdentifier: z.string(),
+  signedAt: z.string(),
+});
+
+const monthlySheetDayCellSchema = z.object({
+  date: z.string().nullable(),
+  dayOfMonth: z.number().int().nullable(),
+  displayDate: z.string().nullable(),
+  status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']).nullable(),
+  remark: z.string().nullable(),
+  recordId: z.string().nullable(),
+});
+
+const monthlySheetWeekRowSchema = z.object({
+  weekNumber: z.number().int(),
+  weekLabel: z.string(),
+  dateRangeLabel: z.string(),
+  monday: monthlySheetDayCellSchema,
+  tuesday: monthlySheetDayCellSchema,
+  wednesday: monthlySheetDayCellSchema,
+  thursday: monthlySheetDayCellSchema,
+  friday: monthlySheetDayCellSchema,
+});
+
+export const monthlyAttendanceSnapshotSchema = z.object({
+  periodNumber: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+  ]),
+  periodStartDate: z.string(),
+  periodEndDate: z.string(),
+  isPeriodComplete: z.boolean(),
+  totalPresentInMonth: z.number().int().nonnegative(),
+  totalAbsentInMonth: z.number().int().nonnegative(),
+  totalLateInMonth: z.number().int().nonnegative(),
+  totalExcusedInMonth: z.number().int().nonnegative(),
+  cumulativeAbsentDays: z.number().int().nonnegative(),
+  absenceStatus: z.enum(['NORMAL', 'WARNING', 'FAIL']),
+  weeks: z.array(monthlySheetWeekRowSchema),
+});
+
+const partialDbuCriterionScoresSchema = dbuCriterionScoresSchema.partial();
+
+export function parseStoredDbuScores(raw: unknown): DbuCriterionScoresDTO {
+  const strictResult = dbuCriterionScoresSchema.safeParse(raw);
+  if (strictResult.success) {
+    return strictResult.data;
+  }
+
+  const partialResult = partialDbuCriterionScoresSchema.safeParse(raw);
+  if (partialResult.success) {
+    return {
+      ...EMPTY_DBU_SCORES,
+      ...partialResult.data,
+    };
+  }
+
+  return { ...EMPTY_DBU_SCORES };
+}
+
+export function parseStoredDigitalSignature(
+  raw: unknown
+): MonthlyDigitalSignatureDTO | null {
+  const parsed = monthlyDigitalSignatureSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseStoredAttendanceSnapshot(
+  raw: unknown
+): MonthlyAttendanceSnapshotDTO | null {
+  const parsed = monthlyAttendanceSnapshotSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}

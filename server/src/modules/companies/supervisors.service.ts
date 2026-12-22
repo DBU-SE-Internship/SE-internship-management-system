@@ -10,7 +10,9 @@ import type { PaginationMeta } from '../../shared/types/common.types';
 import type { AuthenticatedUser } from '../../shared/types/express';
 import { AppError } from '../../shared/utils/AppError';
 import {
+  getPendingSupervisorTemporaryPassword,
   provisionSupervisorAccountInTx,
+  resetSupervisorPasswordInTx,
   setSupervisorAccountStatusInTx,
   syncSupervisorIdentityInTx,
 } from '../users';
@@ -167,14 +169,27 @@ function mapSupervisorSummary(
 }
 
 function mapSupervisorDetail(
-  record: SupervisorProfileRecord
+  record: SupervisorProfileRecord,
+  pendingTemporaryPassword: string | null = null
 ): CompanySupervisorDetail {
   return {
     ...mapSupervisorSummary(record),
     role: record.user.role as Role,
     portalType: record.user.portalType as PortalType,
+    pendingTemporaryPassword,
     assignedPlacements: mapCompanyPlacements(record),
   };
+}
+
+async function toSupervisorDetailWithPendingCredential(
+  record: SupervisorProfileRecord
+): Promise<CompanySupervisorDetail> {
+  const pendingTemporaryPassword =
+    record.user.status === USER_STATUSES.PENDING_PASSWORD_CHANGE
+      ? await getPendingSupervisorTemporaryPassword(record.userId)
+      : null;
+
+  return mapSupervisorDetail(record, pendingTemporaryPassword);
 }
 
 async function assertOwnedSupervisor(
@@ -347,7 +362,7 @@ export async function getMyCompanySupervisorById(
   supervisorId: string
 ): Promise<CompanySupervisorDetail> {
   const record = await assertOwnedSupervisor(user, supervisorId);
-  return mapSupervisorDetail(record);
+  return toSupervisorDetailWithPendingCredential(record);
 }
 
 /**
@@ -413,7 +428,7 @@ export async function updateMyCompanySupervisor(
   }
 
   if (changedFields.length === 0) {
-    return mapSupervisorDetail(existing);
+    return toSupervisorDetailWithPendingCredential(existing);
   }
 
   const updated = await prisma.$transaction(async (tx: TxClient) => {
@@ -448,7 +463,7 @@ export async function updateMyCompanySupervisor(
     return record;
   });
 
-  return mapSupervisorDetail(updated);
+  return toSupervisorDetailWithPendingCredential(updated);
 }
 
 /**
@@ -504,7 +519,7 @@ export async function deactivateMyCompanySupervisor(
     return record;
   });
 
-  return mapSupervisorDetail(updated);
+  return toSupervisorDetailWithPendingCredential(updated);
 }
 
 /**
@@ -560,7 +575,52 @@ export async function reactivateMyCompanySupervisor(
     return record;
   });
 
-  return mapSupervisorDetail(updated);
+  return toSupervisorDetailWithPendingCredential(updated);
+}
+
+/**
+ * FR-05: Generates a fresh random temporary password for an active industry supervisor
+ * owned by the representative's company and marks the account as PENDING_PASSWORD_CHANGE.
+ */
+export async function resetMyCompanySupervisorPassword(
+  user: AuthenticatedUser,
+  supervisorId: string
+): Promise<CompanySupervisorDetail> {
+  const existing = await assertOwnedSupervisor(user, supervisorId);
+
+  if (existing.serviceStatus !== 'ACTIVE') {
+    throw new AppError(
+      'Deactivated supervisors must be reactivated before resetting their password.',
+      400,
+      'BAD_REQUEST'
+    );
+  }
+
+  const result = await prisma.$transaction(async (tx: TxClient) => {
+    const resetInfo = await resetSupervisorPasswordInTx(tx, {
+      userId: existing.userId,
+      companyId: existing.companyId,
+    });
+
+    const record = await tx.industrySupervisorProfile.findUniqueOrThrow({
+      where: { id: existing.id },
+      include: SUPERVISOR_INCLUDE,
+    });
+
+    await tx.companyAuditLog.create({
+      data: {
+        companyId: existing.companyId,
+        actorId: user.id,
+        action: 'PROFILE_UPDATED',
+        changedFields: ['supervisorPassword'],
+        note: `Reset temporary password for industry supervisor ${record.fullName} (${record.corporateEmail}).`,
+      },
+    });
+
+    return { record, temporaryPassword: resetInfo.temporaryPassword };
+  });
+
+  return mapSupervisorDetail(result.record, result.temporaryPassword);
 }
 
 /**

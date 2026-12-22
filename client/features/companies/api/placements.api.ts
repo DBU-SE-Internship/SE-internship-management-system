@@ -2,9 +2,11 @@ import { apiClient, apiFetchBlob } from '@/lib/api-client';
 import type { PaginatedResponse, PaginationMeta } from '@/types/api.types';
 import type {
   CompanyPlacementDetail,
+  CompanyPlacementFilterOptions,
   CompanyPlacementNotificationItem,
   CompanyPlacementStatus,
   CompanyPlacementSummary,
+  SupervisorAssignmentFilter,
 } from '../types/placements.types';
 
 interface ListPlacementsParams {
@@ -12,6 +14,7 @@ interface ListPlacementsParams {
   limit?: number;
   academicYear?: string;
   status?: CompanyPlacementStatus;
+  supervisorAssignment?: SupervisorAssignmentFilter;
   search?: string;
 }
 
@@ -35,6 +38,9 @@ export async function listMyCompanyPlacements(
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.academicYear) qs.set('academicYear', params.academicYear);
   if (params.status) qs.set('status', params.status);
+  if (params.supervisorAssignment) {
+    qs.set('supervisorAssignment', params.supervisorAssignment);
+  }
   if (params.search) qs.set('search', params.search);
 
   const query = qs.toString();
@@ -42,6 +48,13 @@ export async function listMyCompanyPlacements(
     CompanyPlacementSummary[],
     PaginatedResponse<CompanyPlacementSummary>
   >(`/companies/me/placements${query ? `?${query}` : ''}`);
+}
+
+export async function getMyCompanyPlacementFilterOptions(): Promise<CompanyPlacementFilterOptions> {
+  const response = await apiClient<CompanyPlacementFilterOptions>(
+    '/companies/me/placements/filter-options'
+  );
+  return response.data;
 }
 
 export async function getMyCompanyPlacementById(

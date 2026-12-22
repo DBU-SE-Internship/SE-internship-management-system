@@ -9,6 +9,7 @@ import { supervisorRoutes } from './modules/supervisor';
 import { userRoutes } from './modules/users';
 import { defenseCommitteeRoutes } from './modules/defense-committee';
 import { gradingRoutes } from './modules/grading';
+import { systemAdminRoutes } from './modules/system-admin';
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.use('/supervisor', supervisorRoutes);
 router.use('/defense-committee', defenseCommitteeRoutes);
 router.use('/grading', gradingRoutes);
 router.use('/student', studentRoutes);
+router.use('/admin', systemAdminRoutes);
 
 export default router;

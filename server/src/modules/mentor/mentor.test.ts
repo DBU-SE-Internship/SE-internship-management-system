@@ -153,7 +153,7 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
           purpose: 'Midterm check',
           location: 'CBE Tech Hub',
           status: 'CONFIRMED',
-          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          student: { id: 'stu-02', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
           placement: { company: { name: 'CBE' } },
           supervisor: { name: 'Tigist Hailu' },
         },
@@ -164,7 +164,7 @@ describe('Mentor Dashboard Data Accuracy & Authorization (#73)', () => {
       const nextVisit = await getNextSupervisionVisit('mentor-test-1');
       assert.ok(nextVisit);
       assert.equal(nextVisit.id, 'vis-302');
-      assert.equal(nextVisit.studentName, 'Sara Mekonnen');
+      assert.equal(nextVisit.studentName, 'Hanna Bekele');
       assert.equal(nextVisit.status, 'CONFIRMED');
       assert.ok(new Date(nextVisit.scheduledAt).getTime() > Date.now());
     } finally {
@@ -497,7 +497,7 @@ describe('Mentor Attendance Monitoring (FR-5)', () => {
       findMany: async () => [
         {
           id: 'plc-2',
-          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          student: { id: 'stu-02', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
           company: { name: 'Commercial Bank of Ethiopia - Tech Hub' },
           supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
         },
@@ -512,7 +512,7 @@ describe('Mentor Attendance Monitoring (FR-5)', () => {
           date: today,
           status: 'ABSENT',
           remark: 'Unexcused absence',
-          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          student: { id: 'stu-02', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
           placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
           supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
         },
@@ -523,7 +523,7 @@ describe('Mentor Attendance Monitoring (FR-5)', () => {
           date: today,
           status: 'ABSENT',
           remark: null,
-          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          student: { id: 'stu-02', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
           placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
           supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
         },
@@ -534,7 +534,7 @@ describe('Mentor Attendance Monitoring (FR-5)', () => {
           date: today,
           status: 'ABSENT',
           remark: null,
-          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          student: { id: 'stu-02', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
           placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
           supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
         },
@@ -545,7 +545,7 @@ describe('Mentor Attendance Monitoring (FR-5)', () => {
           date: today,
           status: 'PRESENT',
           remark: null,
-          student: { id: 'stu-02', name: 'Sara Mekonnen', identifier: 'UGR/1428/14' },
+          student: { id: 'stu-02', name: 'Hanna Bekele', identifier: 'UGR/1428/14' },
           placement: { company: { name: 'Commercial Bank of Ethiopia - Tech Hub' } },
           supervisor: { id: 'sup-02', name: 'Tigist Hailu' },
         },

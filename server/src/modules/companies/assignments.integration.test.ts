@@ -270,8 +270,11 @@ async function provisionStudent(
     }),
   });
   assert.equal(res.status, 201);
-  const body = (await res.json()) as { data: { userId: string } };
-  return body.data.userId;
+  const studentUser = await prisma.user.findUniqueOrThrow({
+    where: { email },
+    select: { id: true },
+  });
+  return studentUser.id;
 }
 
 describe('FR-06 Student–Supervisor Assignment Management (#421–#435)', () => {
@@ -630,13 +633,13 @@ describe('FR-06 Student–Supervisor Assignment Management (#421–#435)', () =>
     });
     assert.equal(supStudentsRes.status, 200);
     const supStudentsBody = (await supStudentsRes.json()) as {
-      data: Array<{ id: string }>;
+      data: Array<{ studentId: string }>;
     };
-    assert.ok(supStudentsBody.data.some((s) => s.id === student1UserId));
+    assert.ok(supStudentsBody.data.some((s) => s.studentId === student1UserId));
 
     // Student 1 sees assigned supervisor on student dashboard
     const studPlacementRes = await fetch(
-      `${baseUrl}/api/student/placements/me`,
+      `${baseUrl}/api/student/placement`,
       { headers: { Cookie: student1Cookie } }
     );
     assert.equal(studPlacementRes.status, 200);
@@ -838,7 +841,7 @@ describe('FR-06 Student–Supervisor Assignment Management (#421–#435)', () =>
 
     // Student 1 dashboard immediately shows Supervisor A2 instead of Supervisor A1
     const studUpdatedRes = await fetch(
-      `${baseUrl}/api/student/placements/me`,
+      `${baseUrl}/api/student/placement`,
       { headers: { Cookie: student1Cookie } }
     );
     assert.equal(studUpdatedRes.status, 200);
@@ -847,6 +850,16 @@ describe('FR-06 Student–Supervisor Assignment Management (#421–#435)', () =>
     };
     assert.equal(studUpdatedBody.data.supervisor?.id, supA2UserId);
     assert.equal(studUpdatedBody.data.supervisor?.fullName, 'Yonas Alemu');
+
+    const studSupRes = await fetch(
+      `${baseUrl}/api/student/placement/supervisor`,
+      { headers: { Cookie: student1Cookie } }
+    );
+    assert.equal(studSupRes.status, 200);
+    const studSupBody = (await studSupRes.json()) as {
+      data: { supervisor: { id: string; fullName: string } | null };
+    };
+    assert.equal(studSupBody.data.supervisor?.id, supA2UserId);
 
     // Supervisor A2 sees Student 1; Supervisor A1 no longer sees Student 1 actively
     const [supA1StudentsRes, supA2StudentsRes] = await Promise.all([
@@ -858,17 +871,17 @@ describe('FR-06 Student–Supervisor Assignment Management (#421–#435)', () =>
       }),
     ]);
     const supA1Students = (await supA1StudentsRes.json()) as {
-      data: Array<{ id: string }>;
+      data: Array<{ studentId: string }>;
     };
     const supA2Students = (await supA2StudentsRes.json()) as {
-      data: Array<{ id: string }>;
+      data: Array<{ studentId: string }>;
     };
     assert.equal(
-      supA1Students.data.some((s) => s.id === student1UserId),
+      supA1Students.data.some((s) => s.studentId === student1UserId),
       false
     );
     assert.equal(
-      supA2Students.data.some((s) => s.id === student1UserId),
+      supA2Students.data.some((s) => s.studentId === student1UserId),
       true
     );
   });

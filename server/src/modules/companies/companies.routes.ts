@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import { PORTAL_TYPES, ROLES } from '../../shared/constants/roles';
 import { authenticateSession } from '../../shared/middleware/auth.middleware';
 import { requirePortal, requireRole } from '../../shared/middleware/rbac.middleware';
@@ -87,6 +87,7 @@ import {
 import {
   downloadMyCompanyPlacementLetterHandler,
   getMyCompanyPlacementByIdHandler,
+  getMyCompanyPlacementFilterOptionsHandler,
   getMyCompanyPlacementHistoryHandler,
   getMyCompanyPlacementLetterMetaHandler,
   listMyCompanyPlacementNotificationsHandler,
@@ -106,6 +107,7 @@ import {
   listMyCompanySupervisorsHandler,
   reactivateMyCompanySupervisorHandler,
   registerMyCompanySupervisorHandler,
+  resetMyCompanySupervisorPasswordHandler,
   updateMyCompanySupervisorHandler,
 } from './supervisors.controller';
 import {
@@ -114,15 +116,8 @@ import {
   supervisorIdParamsSchema,
   updateSupervisorSchema,
 } from './supervisors.validation';
-import {
-  getMyCompanyRepSettingsHandler,
-  getMyCompanyReportsHandler,
-  updateMyCompanyRepSettingsHandler,
-} from './reports-settings.controller';
-import {
-  getCompanyReportsQuerySchema,
-  updateCompanyRepSettingsSchema,
-} from './reports-settings.validation';
+import { getMyCompanyReportsHandler } from './reports-settings.controller';
+import { getCompanyReportsQuerySchema } from './reports-settings.validation';
 import {
   assignStudentToSupervisorHandler,
   assignStudentsGroupHandler,
@@ -141,6 +136,23 @@ import {
   listAssignmentsQuerySchema,
   reassignStudentSupervisorSchema,
 } from './assignments.validation';
+import {
+  downloadMyCompanyIssuedRecommendationPdfHandler,
+  getIssuedRecommendationAssetHandler,
+  getMyCompanyRecommendationTemplateAssetFileHandler,
+  getMyCompanyRecommendationTemplateHandler,
+  getMyCompanyRecommendationWorkspaceHandler,
+  issueMyCompanyRecommendationLetterHandler,
+  listEligibleCompletedPlacementsHandler,
+  removeMyCompanyRecommendationAssetHandler,
+  updateMyCompanyRecommendationTemplateHandler,
+  uploadMyCompanyRecommendationAssetHandler,
+} from './recommendations.controller';
+import {
+  assetKindParamsSchema,
+  issueRecommendationLetterSchema,
+  updateRecommendationTemplateSchema,
+} from './recommendations.validation';
 
 const router = Router();
 
@@ -214,7 +226,7 @@ router.get(
 );
 
 // ---------------------------------------------------------------------------
-// Company Representative Reports & Settings
+// Company Representative Reports
 // ---------------------------------------------------------------------------
 
 router.get(
@@ -225,23 +237,6 @@ router.get(
   requireVerifiedCompanyAccess,
   validate({ query: getCompanyReportsQuerySchema }),
   getMyCompanyReportsHandler
-);
-
-router.get(
-  '/me/settings',
-  authenticateSession,
-  requirePortal(PORTAL_TYPES.OUTSIDER),
-  requireRole([ROLES.COMPANY_REP]),
-  getMyCompanyRepSettingsHandler
-);
-
-router.patch(
-  '/me/settings',
-  authenticateSession,
-  requirePortal(PORTAL_TYPES.OUTSIDER),
-  requireRole([ROLES.COMPANY_REP]),
-  validate({ body: updateCompanyRepSettingsSchema }),
-  updateMyCompanyRepSettingsHandler
 );
 
 // ---------------------------------------------------------------------------
@@ -510,6 +505,126 @@ router.get(
 );
 
 router.get(
+  '/me/placements/filter-options',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  getMyCompanyPlacementFilterOptionsHandler
+);
+
+// ---------------------------------------------------------------------------
+// Company Representative Recommendation Letter Management
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/me/recommendations/template',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  getMyCompanyRecommendationTemplateHandler
+);
+
+router.patch(
+  '/me/recommendations/template',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ body: updateRecommendationTemplateSchema }),
+  updateMyCompanyRecommendationTemplateHandler
+);
+
+router.post(
+  '/me/recommendations/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assetKindParamsSchema }),
+  express.raw({
+    type: () => true,
+    limit: '10mb',
+  }),
+  uploadMyCompanyRecommendationAssetHandler
+);
+
+router.delete(
+  '/me/recommendations/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assetKindParamsSchema }),
+  removeMyCompanyRecommendationAssetHandler
+);
+
+router.get(
+  '/me/recommendations/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: assetKindParamsSchema }),
+  getMyCompanyRecommendationTemplateAssetFileHandler
+);
+
+router.get(
+  '/me/recommendations/eligible-students',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  listEligibleCompletedPlacementsHandler
+);
+
+router.get(
+  '/me/recommendations/:placementId',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  getMyCompanyRecommendationWorkspaceHandler
+);
+
+router.post(
+  '/me/recommendations/:placementId/issue',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: placementIdParamsSchema,
+    body: issueRecommendationLetterSchema,
+  }),
+  issueMyCompanyRecommendationLetterHandler
+);
+
+router.get(
+  '/me/recommendations/:placementId/download',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: placementIdParamsSchema }),
+  downloadMyCompanyIssuedRecommendationPdfHandler
+);
+
+router.get(
+  '/me/recommendations/:placementId/assets/:assetKind',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({
+    params: placementIdParamsSchema.merge(assetKindParamsSchema),
+  }),
+  getIssuedRecommendationAssetHandler
+);
+
+router.get(
   '/me/placements/:placementId',
   authenticateSession,
   requirePortal(PORTAL_TYPES.OUTSIDER),
@@ -643,6 +758,16 @@ router.patch(
   requireVerifiedCompanyAccess,
   validate({ params: supervisorIdParamsSchema }),
   reactivateMyCompanySupervisorHandler
+);
+
+router.post(
+  '/me/supervisors/:supervisorId/reset-password',
+  authenticateSession,
+  requirePortal(PORTAL_TYPES.OUTSIDER),
+  requireRole([ROLES.COMPANY_REP]),
+  requireVerifiedCompanyAccess,
+  validate({ params: supervisorIdParamsSchema }),
+  resetMyCompanySupervisorPasswordHandler
 );
 
 // ---------------------------------------------------------------------------

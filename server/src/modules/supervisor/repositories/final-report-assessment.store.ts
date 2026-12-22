@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { prisma } from '../../../config/prisma';
 import type { DbuFinalReportAssessmentDTO } from '../types/final-reports.types';
+import { parseStoredDbuAssessment } from '../validations/final-reports.validation';
 
 function resolveServerRoot(): string {
   const cwdBase = path.basename(process.cwd());
@@ -20,6 +22,13 @@ function resolvePlacementPath(placementId: string): string {
     path.basename(placementId.trim()).replace(/[^a-zA-Z0-9_-]/g, '_') ||
     'unknown';
   return path.join(FINAL_REPORTS_DIR, `${safeId}.json`);
+}
+
+function resolvePlacementPdfPath(placementId: string): string {
+  const safeId =
+    path.basename(placementId.trim()).replace(/[^a-zA-Z0-9_-]/g, '_') ||
+    'unknown';
+  return path.join(FINAL_REPORTS_DIR, `${safeId}.pdf`);
 }
 
 export const EMPTY_DBU_FINAL_REPORT_ASSESSMENT: DbuFinalReportAssessmentDTO =
@@ -43,6 +52,8 @@ export interface IFinalReportAssessmentStore {
     placementId: string,
     assessment: Partial<DbuFinalReportAssessmentDTO>
   ): Promise<DbuFinalReportAssessmentDTO>;
+  savePdf(placementId: string, buffer: Buffer, fileName?: string): Promise<void>;
+  readPdf(placementId: string): Promise<Buffer | null>;
 }
 
 class FileFinalReportAssessmentStore implements IFinalReportAssessmentStore {
@@ -51,11 +62,8 @@ class FileFinalReportAssessmentStore implements IFinalReportAssessmentStore {
   ): Promise<DbuFinalReportAssessmentDTO | null> {
     try {
       const raw = await fs.readFile(resolvePlacementPath(placementId), 'utf8');
-      const parsed = JSON.parse(raw) as Partial<DbuFinalReportAssessmentDTO>;
-      return {
-        ...EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
-        ...parsed,
-      };
+      const parsedJson = JSON.parse(raw) as unknown;
+      return parseStoredDbuAssessment(parsedJson);
     } catch {
       return null;
     }
@@ -103,6 +111,39 @@ class FileFinalReportAssessmentStore implements IFinalReportAssessmentStore {
     );
 
     return merged;
+  }
+
+  async savePdf(
+    placementId: string,
+    buffer: Buffer,
+    fileName?: string
+  ): Promise<void> {
+    await prisma.supervisorFinalReport.updateMany({
+      where: { placementId },
+      data: {
+        pdfContent: Uint8Array.from(buffer),
+        ...(fileName ? { pdfFileName: fileName } : {}),
+      },
+    });
+
+    await fs.mkdir(FINAL_REPORTS_DIR, { recursive: true });
+    await fs.writeFile(resolvePlacementPdfPath(placementId), buffer);
+  }
+
+  async readPdf(placementId: string): Promise<Buffer | null> {
+    const row = await prisma.supervisorFinalReport.findUnique({
+      where: { placementId },
+      select: { pdfContent: true },
+    });
+    if (row?.pdfContent) {
+      return Buffer.from(row.pdfContent);
+    }
+
+    try {
+      return await fs.readFile(resolvePlacementPdfPath(placementId));
+    } catch {
+      return null;
+    }
   }
 }
 

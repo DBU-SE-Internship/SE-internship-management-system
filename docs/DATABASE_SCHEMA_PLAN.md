@@ -18,11 +18,11 @@ To support every functional requirement across all 6 system roles while keeping 
 | **3. Companies & Partnerships** *(Initialized in `schema.prisma`)* | 2 | `companies`, `company_capacities` |
 | **4. Placements & Applications** | 2 | `placement_applications`, `placements` |
 | **5. Projects, Tasks & Submissions** | 5 | `supervisor_projects`, `supervisor_tasks`, `task_submissions`, `task_evaluations`, `tasks` |
-| **6. Reports & Feedback** | 3 | `reports`, `report_comments`, `supervisor_final_reports` |
+| **6. Reports & Feedback** | 4 | `reports`, `report_comments`, `supervisor_final_reports`, `supervisor_monthly_reports` |
 | **7. Attendance** | 1 | `attendances` |
 | **8. Supervision, Defense & Evaluation** | 8 | `supervision_visits`, `supervisor_evaluations`, `defense_rooms`, `defense_room_members`, `defense_schedules`, `rubric_criteria`, `defense_evaluations`, `criterion_scores` |
 | **9. Messaging, Appeals & Notifications** | 4 | `conversations`, `direct_messages`, `appeals`, `notifications` |
-| **Total** | **31** | |
+| **Total** | **32** | |
 
 ---
 
@@ -53,6 +53,7 @@ erDiagram
     Placement ||--o{ Report : "collects"
     Report ||--o{ ReportComment : "receives"
     Placement ||--o| SupervisorFinalReport : "generates"
+    Placement ||--o{ SupervisorMonthlyReport : "tracks monthly"
     Placement ||--o{ Attendance : "records"
     Placement ||--o{ SupervisionVisit : "schedules"
     Placement ||--o| SupervisorEvaluation : "evaluated by supervisor"
@@ -292,10 +293,31 @@ erDiagram
       - `studentId` (FK -> `users.id`)
       - `completionSummary` (Text)
       - `tasksOverview` (Text, nullable), `attendanceOverview` (Text, nullable), `strengths` (Text, nullable), `areasForImprovement` (Text, nullable), `recommendation` (Text, nullable)
+      - `dbuAssessment` (Json, nullable — structured DBU 7-question final assessment)
+      - `pdfFileName` (String, nullable), `pdfContent` (Bytes, nullable — generated 2-page Final Internship Report PDF stored in PostgreSQL)
       - `status` (Enum `FinalReportStatus`: `DRAFT`, `SUBMITTED` — UI shows `NOT_STARTED` when no row exists yet)
       - `submittedAt` (DateTime, nullable)
       - `createdAt`, `updatedAt`
-    - **Indexes:** `placementId`, `supervisorId`, `status`.
+    - **Indexes:** `supervisorId`, `status` (plus unique `placementId`).
+
+18b. **`supervisor_monthly_reports`** (`SupervisorMonthlyReport`) *(Initialized in `schema.prisma`)*
+    - *Stores DBU monthly evaluation scores, attendance snapshot, digital sign-off, and generated combined monthly PDF per placement month (Month 1–4).*
+    - **Columns:**
+      - `id` (PK, cuid)
+      - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
+      - `supervisorId` (FK -> `users.id`)
+      - `studentId` (FK -> `users.id`)
+      - `monthNumber` (Int — `1..4`), `monthLabel` (String)
+      - `status` (String, default `"DRAFT"`)
+      - `scores` (Json — DBU 14-criterion monthly scores)
+      - `generalSubtotal` (Float), `personalSubtotal` (Float), `professionalSubtotal` (Float), `totalPercentage` (Float)
+      - `remark` (Text, nullable)
+      - `submittedToHead` (Boolean, default `false`)
+      - `digitalSignature` (Json, nullable), `attendanceSnapshot` (Json, nullable)
+      - `pdfFileName` (String, nullable), `pdfContent` (Bytes, nullable — generated combined Monthly Report PDF stored in PostgreSQL)
+      - `submittedAt` (DateTime, nullable)
+      - `createdAt`, `updatedAt`
+    - **Constraints & Indexes:** `@@unique([placementId, monthNumber])`; indexes on `supervisorId`, `[studentId, monthNumber]`, `status`.
 
 ---
 
@@ -335,24 +357,27 @@ erDiagram
       - `respondedAt` (DateTime, nullable)
       - `observations` (Text, nullable)
       - `recommendations` (Text, nullable)
+      - `externalVisitorName` (String, nullable), `externalVisitorEmail` (String, nullable)
       - `createdAt`, `updatedAt`
-    - **Indexes:** `placementId`, `mentorId`, `supervisorId`, `status`.
+    - **Indexes:** `placementId`, `[supervisorId, status]`, `[mentorId, scheduledAt]`, `studentId`.
 
 21. **`supervisor_evaluations`** (`SupervisorEvaluation`) *(Initialized in `schema.prisma`)*
     - *Supports Supervisor final workplace evaluation (`FR-SP-04` & Sprint 2 student evaluation status summary).*
     - **Columns:**
       - `id` (PK, cuid)
-      - `placementId` (FK -> `placements.id`, Unique per placement, `onDelete: Cascade`)
+      - `placementId` (FK -> `placements.id`, `onDelete: Cascade`)
       - `supervisorId` (FK -> `users.id`)
       - `studentId` (FK -> `users.id`)
+      - `finalProjectWeight` (Float, default `50`), `dailyContributionsWeight` (Float, default `40`), `attendanceWeight` (Float, default `10`)
+      - `finalProjectScore` (Float, nullable), `dailyContributionsScore` (Float, nullable), `attendanceScore` (Float, nullable)
       - `totalMaxScore` (Float)
       - `totalAwardedScore` (Float)
-      - `percentage` (Float — `0.00` to `100.00`)
+      - `percentage` (Float, nullable — `0.00` to `100.00`)
       - `comment` (Text, nullable)
       - `status` (Enum `EvaluationStatus`: `DRAFT`, `SUBMITTED`)
       - `submittedAt` (DateTime, nullable)
       - `createdAt`, `updatedAt`
-    - **Constraints:** `@@unique([placementId, supervisorId])`.
+    - **Constraints & Indexes:** `@@unique([placementId, supervisorId])`; indexes on `placementId`, `studentId`, `supervisorId`.
 
 22. **`defense_rooms`** (`DefenseRoom`)
     - *Supports `FR-DH-07` and `DC-FR-01`.*

@@ -44,10 +44,10 @@ No existing Prisma model or database table was removed. The database change is a
 | :--- | :--- |
 | Save Draft | `DRAFT` |
 | Department Head publishes | `APPROVED` |
-| Company Representative publishes | `SUBMITTED` |
+| Company Representative publishes under an active pre-approved partnership | `APPROVED` |
 | Department Head status management | Can set an existing status: `DRAFT`, `SUBMITTED`, `APPROVED`, `REVISION_REQUESTED`, or `CLOSED` |
 
-`APPROVED` opportunities are the approved/published opportunities intended for student visibility. `SUBMITTED` means a Company Representative has sent the opportunity for Department Head review.
+`APPROVED` opportunities are published and intended for student visibility. New Company Representative opportunities are approved immediately because the university–company partnership has already been manually approved. Legacy `SUBMITTED` opportunities remain available for Department Head review.
 
 ---
 

@@ -6,7 +6,8 @@ export type Role =
   | 'MENTOR'
   | 'COMPANY_REP'
   | 'SUPERVISOR'
-  | 'DEFENSE_COMMITTEE';
+  | 'DEFENSE_COMMITTEE'
+  | 'SYSTEM_ADMIN';
 
 export type PortalType = 'INSIDER' | 'OUTSIDER';
 

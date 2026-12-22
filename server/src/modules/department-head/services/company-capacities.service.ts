@@ -87,11 +87,10 @@ async function ensureCompanyCanReceiveCapacity(
 }
 
 function getInitialStatus(
-  action: CapacityCreationAction,
-  user: AuthenticatedUser
+  action: CapacityCreationAction
 ): PrismaCapacityStatus {
   if (action === 'SAVE_DRAFT') return 'DRAFT';
-  return user.role === ROLES.DEPARTMENT_HEAD ? 'APPROVED' : 'SUBMITTED';
+  return 'APPROVED';
 }
 
 export async function listCompanyCapacities(
@@ -174,7 +173,7 @@ export async function createCompanyCapacity(
 ): Promise<CompanyCapacityDTO> {
   await ensureCompanyCanReceiveCapacity(companyId, user);
 
-  const status = getInitialStatus(dto.action, user);
+  const status = getInitialStatus(dto.action);
   const isPublished = dto.action === 'PUBLISH';
   const capacity = await prisma.companyCapacity.create({
     data: {
@@ -199,7 +198,10 @@ export async function createCompanyCapacity(
       status,
       createdById: user.id,
       publishedById: isPublished ? user.id : null,
-      approvedById: status === 'APPROVED' ? user.id : null,
+      approvedById:
+        status === 'APPROVED' && user.role === ROLES.DEPARTMENT_HEAD
+          ? user.id
+          : null,
       approvedAt: status === 'APPROVED' ? new Date() : null,
     },
   });

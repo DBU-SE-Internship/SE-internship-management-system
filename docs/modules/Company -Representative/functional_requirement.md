@@ -24,11 +24,11 @@ The following functional requirements describe the operations that the SEIMS sys
 
 - The system shall allow the Company Representative to create an internship capacity announcement for each academic year or semester.
 - The system shall allow the Company Representative to specify the total number of students the company can accommodate during an internship cycle.
-- The system shall allow the Company Representative to save capacity announcements as drafts before submission.
-- The system shall allow the Company Representative to submit capacity announcements to the Department Head for review and approval.
-- The system shall allow the Company Representative to view the status of submitted announcements, including:
+- The system shall allow the Company Representative to save capacity announcements as drafts before publication.
+- Publishing a capacity announcement from a verified, active company shall make it `APPROVED` immediately, based on the partnership's prior manual approval; a second Department Head approval is not required.
+- The system shall allow the Company Representative to manage selection criteria on draft, approved, and revision-requested announcements.
+- The system shall allow the Company Representative to view announcement statuses, including:
   - `DRAFT`
-  - `SUBMITTED`
   - `APPROVED`
   - `REVISION_REQUESTED`
 

@@ -16,6 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/department-head/mentors':    'Mentors',
   '/department-head/companies':  'Companies',
   '/department-head/placements': 'Placements',
+  '/department-head/visits':     'Supervision Visits',
   '/department-head/application-cycle': 'Application Cycle',
   '/department-head/defense':    'Defense Management',
   '/department-head/attendance': 'Attendance',
@@ -50,10 +51,10 @@ const PAGE_TITLES: Record<string, string> = {
   '/company-rep/register':       'Register Supervisor',
   '/company-rep/supervisors':    'Supervisors',
   '/company-rep/students':       'Assigned Students',
+  '/company-rep/students/recommendation-template': 'Recommendation Template',
   '/company-rep/assignments':    'Student–Supervisor Assignments',
   '/company-rep/reports':        'Reports',
   '/company-rep/notifications':  'Notifications',
-  '/company-rep/settings':       'Settings',
   // Supervisor
   '/supervisor':                 'Overview',
   '/supervisor/students':        'My Students',
@@ -71,6 +72,14 @@ const PAGE_TITLES: Record<string, string> = {
   '/defense-committee/candidates':   'Candidates',
   '/defense-committee/evaluations':  'Evaluations',
   '/defense-committee/notifications':'Notifications',
+  // System Admin
+  '/admin':                          'System Overview',
+  '/admin/audit-logs':               'Audit & Security Logs',
+  '/admin/users':                    'Users & Access',
+  '/admin/sessions':                 'Active Sessions',
+  '/admin/cycle-rollover':           'Academic Cycle Rollover',
+  // Shared
+  '/settings':                       'Account Settings',
 };
 
 interface SessionUserShape {
@@ -87,6 +96,9 @@ function isPathAllowedForRole(
   role: Role,
   hasDefenseAccess = false
 ): boolean {
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) {
+    return true;
+  }
   if (
     role === 'MENTOR' &&
     hasDefenseAccess &&
@@ -223,11 +235,16 @@ export function DashboardShell({ children }: DashboardShellProps) {
       : pathname.startsWith('/company-rep/capacities/') &&
           pathname !== '/company-rep/capacities/new'
         ? 'Capacity & Selection Criteria'
-        : pathname.startsWith('/company-rep/students/')
-          ? 'Placement Details'
-          : pathname.startsWith('/company-rep/supervisors/')
-            ? 'Supervisor Details'
-            : PAGE_TITLES[pathname] ?? 'Dashboard';
+        : pathname === '/company-rep/students/recommendation-template'
+          ? 'Recommendation Template'
+          : pathname.startsWith('/company-rep/students/') &&
+              pathname.endsWith('/recommendation')
+            ? 'Recommendation Letter'
+            : pathname.startsWith('/company-rep/students/')
+              ? 'Placement Details'
+              : pathname.startsWith('/company-rep/supervisors/')
+                ? 'Supervisor Details'
+                : PAGE_TITLES[pathname] ?? 'Dashboard';
 
   return (
     <DashboardLayout

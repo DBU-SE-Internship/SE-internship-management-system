@@ -22,7 +22,14 @@ export const listNotificationsQuerySchema = z.object({
     ])
     .optional(),
   unreadOnly: z
-    .enum(['true', 'false'])
+    .union([
+      z.boolean(),
+      z.enum(['true', 'false']).transform((value) => value === 'true'),
+    ])
     .optional()
-    .transform((value) => value === 'true'),
+    .transform((value) => value === true),
 });
+
+export type ListNotificationsQueryInput = z.infer<
+  typeof listNotificationsQuerySchema
+>;

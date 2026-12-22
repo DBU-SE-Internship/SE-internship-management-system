@@ -117,6 +117,9 @@ async function cleanupTestData() {
         OR: [{ studentId: { in: userIds } }, { mentorId: { in: userIds } }],
       },
     });
+    await prisma.notification.deleteMany({
+      where: { recipientId: { in: userIds } },
+    });
     await prisma.user.deleteMany({
       where: { id: { in: userIds } },
     });
@@ -323,6 +326,16 @@ describe('Defense Committee End-to-End Integration & RBAC', () => {
       }
     );
     assert.equal(validPanelRes.status, 200);
+
+    const mentorNotification = await prisma.notification.findFirst({
+      where: {
+        recipientId: otherMentorId,
+        type: 'DEFENSE',
+        entityType: 'DefenseRoom',
+        entityId: createdRoomId,
+      },
+    });
+    assert.ok(mentorNotification, 'Assigned mentor should receive an in-app DEFENSE notification');
   });
 
   it('enforces panel isolation for unassigned mentors vs assigned evaluators', async () => {

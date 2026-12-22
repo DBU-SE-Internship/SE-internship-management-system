@@ -9,7 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { updateMentorCapacity } from '../api/mentor-management.api';
+import { requestPasswordReset } from '@/features/auth';
+import {
+  updateMentorAccountStatus,
+  updateMentorCapacity,
+} from '../api/mentor-management.api';
 import {
   useMentorAssignedStudents,
   useMentorDetails,
@@ -90,6 +94,13 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
     string | null
   >(null);
   const [capacitySaving, setCapacitySaving] = useState(false);
+  const [accountActionFeedback, setAccountActionFeedback] = useState<{
+    variant: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [pendingAccountAction, setPendingAccountAction] = useState<
+    'status' | 'password' | null
+  >(null);
   const [capacityFeedback, setCapacityFeedback] = useState<{
     variant: 'success' | 'error';
     message: string;
@@ -189,6 +200,69 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
     setPage(1);
   }
 
+  async function handleAccountStatusChange() {
+    if (
+      !mentor ||
+      (mentor.status !== 'ACTIVE' && mentor.status !== 'INACTIVE')
+    ) {
+      return;
+    }
+
+    const status = mentor.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const action = status === 'INACTIVE' ? 'suspend' : 'activate';
+    if (!window.confirm(`Are you sure you want to ${action} ${mentor.name}'s account?`)) {
+      return;
+    }
+
+    setAccountActionFeedback(null);
+    setPendingAccountAction('status');
+    try {
+      await updateMentorAccountStatus(mentor.id, status);
+      setAccountActionFeedback({
+        variant: 'success',
+        message: `${mentor.name}'s account is now ${status.toLowerCase()}.`,
+      });
+      refreshMentor();
+    } catch (error: unknown) {
+      setAccountActionFeedback({
+        variant: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Unable to update the mentor account status.',
+      });
+    } finally {
+      setPendingAccountAction(null);
+    }
+  }
+
+  async function handlePasswordResetRequest() {
+    if (!mentor) return;
+    if (!window.confirm(`Send password reset instructions to ${mentor.email}?`)) {
+      return;
+    }
+
+    setAccountActionFeedback(null);
+    setPendingAccountAction('password');
+    try {
+      await requestPasswordReset(mentor.email);
+      setAccountActionFeedback({
+        variant: 'success',
+        message: `If an account exists for ${mentor.email}, password reset instructions will be sent.`,
+      });
+    } catch (error: unknown) {
+      setAccountActionFeedback({
+        variant: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Unable to request password reset instructions.',
+      });
+    } finally {
+      setPendingAccountAction(null);
+    }
+  }
+
   if (isMentorLoading) {
     return <PageLoader message="Loading mentor details..." />;
   }
@@ -220,11 +294,53 @@ export function MentorDetailsPage({ mentorId }: MentorDetailsPageProps) {
               Academic mentor profile and assigned student overview.
             </p>
           </div>
-          <Badge variant={accountStatusVariant(mentor.status)}>
-            {accountStatusLabel(mentor.status)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={accountStatusVariant(mentor.status)}>
+              {accountStatusLabel(mentor.status)}
+            </Badge>
+            <Button
+              type="button"
+              size="sm"
+              variant={mentor.status === 'ACTIVE' ? 'destructive' : 'outline'}
+              disabled={
+                pendingAccountAction !== null ||
+                (mentor.status !== 'ACTIVE' && mentor.status !== 'INACTIVE')
+              }
+              isLoading={pendingAccountAction === 'status'}
+              onClick={() => void handleAccountStatusChange()}
+            >
+              {mentor.status === 'ACTIVE'
+                ? 'Suspend account'
+                : mentor.status === 'INACTIVE'
+                  ? 'Activate account'
+                  : 'Account pending setup'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pendingAccountAction !== null}
+              isLoading={pendingAccountAction === 'password'}
+              onClick={() => void handlePasswordResetRequest()}
+            >
+              Reset password
+            </Button>
+          </div>
         </div>
       </header>
+
+      {accountActionFeedback && (
+        <Alert
+          variant={accountActionFeedback.variant}
+          title={
+            accountActionFeedback.variant === 'success'
+              ? 'Account action completed'
+              : 'Account action failed'
+          }
+        >
+          {accountActionFeedback.message}
+        </Alert>
+      )}
 
       {mentorError && (
         <Alert variant="warning" title="Workload information unavailable">

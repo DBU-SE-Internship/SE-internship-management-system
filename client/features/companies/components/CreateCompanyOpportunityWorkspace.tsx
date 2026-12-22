@@ -70,7 +70,7 @@ export function CreateCompanyOpportunityWorkspace() {
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Create an internship opportunity under {profile.name}. Save as a draft
-              or publish to submit for Department Head review.
+              or publish it immediately under your pre-approved university partnership.
             </p>
           </div>
 

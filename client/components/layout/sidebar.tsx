@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Role } from '@/types/auth.types';
@@ -153,6 +154,7 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Mentors',              href: '/department-head/mentors',    icon: Icons.users },
     { label: 'Companies',            href: '/department-head/companies',  icon: Icons.building },
     { label: 'Placements', href: '/department-head/placements', icon: Icons.clipboard },
+    { label: 'Supervision Visits', href: '/department-head/visits', icon: Icons.map },
     { label: 'Application Cycle',    href: '/department-head/application-cycle', icon: Icons.chart },
     { label: 'Defense',              href: '/department-head/defense',    icon: Icons.shield },
     { label: 'Attendance',           href: '/department-head/attendance', icon: Icons.calendar },
@@ -192,7 +194,6 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Assignments',         href: '/company-rep/assignments',   icon: Icons.check },
     { label: 'Reports',             href: '/company-rep/reports',       icon: Icons.chart },
     { label: 'Notifications',       href: '/company-rep/notifications', icon: Icons.bell },
-    { label: 'Settings',            href: '/company-rep/settings',      icon: Icons.settings },
   ],
   SUPERVISOR: [
     { label: 'Dashboard',     href: '/supervisor',               icon: Icons.home },
@@ -213,6 +214,13 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Evaluations',   href: '/defense-committee/evaluations',   icon: Icons.star },
     { label: 'Notifications', href: '/defense-committee/notifications', icon: Icons.bell },
   ],
+  SYSTEM_ADMIN: [
+    { label: 'System Overview', href: '/admin',                icon: Icons.home },
+    { label: 'Audit Logs',      href: '/admin/audit-logs',     icon: Icons.file },
+    { label: 'Users & Access',  href: '/admin/users',          icon: Icons.users },
+    { label: 'Active Sessions', href: '/admin/sessions',       icon: Icons.settings },
+    { label: 'Cycle Rollover',  href: '/admin/cycle-rollover', icon: Icons.calendar },
+  ],
 };
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -222,6 +230,7 @@ const ROLE_LABELS: Record<Role, string> = {
   COMPANY_REP:       'Company Rep',
   SUPERVISOR:        'Supervisor',
   DEFENSE_COMMITTEE: 'Defense Committee',
+  SYSTEM_ADMIN:      'System Admin',
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -298,7 +307,10 @@ export function Sidebar({
     role === 'STUDENT' && !canBrowseInternshipOpportunities
       ? roleItems.filter((item) => item.href !== '/student/companies')
       : roleItems;
-  const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
+  const roleBase =
+    role === 'SYSTEM_ADMIN'
+      ? '/admin'
+      : `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {
     await signOut();
@@ -326,9 +338,15 @@ export function Sidebar({
         {/* ── Brand — matches landing page header exactly ── */}
         <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-white/10 px-3">
           <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
-            {/* Gold DBU badge */}
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground text-[11px] font-extrabold tracking-tight">
-              DBU
+            {/* Official DBU crest */}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-0.5">
+              <Image
+                src="/images/dbu-logo.png"
+                alt="Debre Birhan University logo"
+                width={32}
+                height={32}
+                className="h-full w-full object-contain"
+              />
             </div>
             {!collapsed && (
               <div className="min-w-0">

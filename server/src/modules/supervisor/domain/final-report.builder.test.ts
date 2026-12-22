@@ -7,13 +7,19 @@ import type {
   SupervisorTaskRecord,
 } from '../types/supervisor.records';
 import {
+  parseStoredDbuAssessment,
   saveFinalReportDraftSchema,
   submitFinalReportSchema,
 } from '../validations/final-reports.validation';
 import {
+  buildEmptyMonthlyEvaluations,
+  computeDbuRubricTotals,
+} from './dbu-evaluation.policy';
+import {
   FINAL_REPORT_POLICY,
   FinalReportBuilder,
 } from './final-report.builder';
+import { buildTwoPageFinalReportPdf } from './final-report.pdf';
 
 const SAMPLE_PLACEMENT: SupervisorPlacementRecord = {
   id: 'plc-1',
@@ -230,4 +236,121 @@ test('final report validation schemas differentiate flexible drafts from strict 
     }).success,
     true
   );
+});
+
+test('FinalReportBuilder computes 4-month summaries and buildTwoPageFinalReportPdf produces valid 2-page PDF-1.4', () => {
+  const months = buildEmptyMonthlyEvaluations();
+  const sampleScores = {
+    ethicalBehavior: 4.5,
+    reliability: 4.5,
+    dedication: 4,
+    effectiveCommunication: 4,
+    teamCooperation: 4,
+    professionalTools: 4,
+    taskCompletion: 4.5,
+    problemSolving: 4,
+    professionalDevelopment: 4,
+    innovationAwareness: 4,
+    technicalSkills: 4.5,
+    organizationalSkills: 4,
+    timelyProjectDelivery: 13.5,
+    projectQuality: 22.5,
+  };
+  const totals = computeDbuRubricTotals(sampleScores);
+  months[0] = {
+    ...months[0],
+    status: 'SUBMITTED',
+    scores: sampleScores,
+    ...totals,
+  };
+
+  const detail = new FinalReportBuilder()
+    .withPlacement(SAMPLE_PLACEMENT)
+    .withSupervisorName('Dawit Tadesse')
+    .withTasks(SAMPLE_TASKS, { status: 'SUBMITTED', percentage: 86 })
+    .withAttendance(SAMPLE_ATTENDANCE)
+    .withMonthlyEvaluations(months)
+    .withExistingReport({
+      id: 'fr-1',
+      placementId: 'plc-1',
+      supervisorId: 'sup-1',
+      studentId: 'stu-1',
+      completionSummary: 'Successfully completed 16-week placement.',
+      tasksOverview: 'Completed core engineering tasks.',
+      attendanceOverview: 'Strong attendance record.',
+      strengths: 'Quick learner and strong TypeScript skills.',
+      areasForImprovement: 'More production monitoring practice.',
+      recommendation: 'Recommended for academic defense.',
+      dbuAssessment: {
+        organizationBenefit: 'Accelerated API delivery.',
+        functionalArea: 'Backend Engineering',
+        functionalAreaStrengths: 'Solid SQL and REST design.',
+        overallExperienceRating: 'EXCELLENT',
+        observedDevelopment: 'Grew in testing and reviews.',
+        completedProjectsSummary: 'Customer Portal API.',
+        projectRating: 'VERY_GOOD',
+        wouldEmployAgain: 'YES',
+        employAgainReason: 'Great team fit.',
+      },
+      status: 'SUBMITTED',
+      submittedAt: '2026-10-28T10:00:00.000Z',
+      createdAt: '2026-10-20T10:00:00.000Z',
+      updatedAt: '2026-10-28T10:00:00.000Z',
+    })
+    .buildDetail();
+
+  assert.equal(detail.attendanceSummary.months.length, 4);
+  assert.equal(detail.attendanceSummary.totalAbsentWithoutPermission, 1);
+  assert.equal(detail.performanceSummary.criteria[0].maxWeight, 5);
+  assert.equal(detail.performanceSummary.criteria[0].monthScores[0], 4.5);
+  assert.equal(detail.performanceSummary.criteria[0].averageScore, 4.5);
+  assert.equal(detail.performanceSummary.monthTotals[0], 86);
+  assert.equal(detail.performanceSummary.totalWeightedScore, 86);
+  assert.equal(detail.performanceSummary.overallPercentage, 86);
+  assert.equal(detail.performanceSummary.gradeLabel, 'VERY GOOD');
+  assert.equal(detail.pdfUrl, '/api/supervisor/final-reports/stu-1/pdf');
+
+  const pdf = buildTwoPageFinalReportPdf(detail);
+  assert.equal(pdf.fileName, 'DBU-Final-Internship-Report-DBU-1001.pdf');
+
+  const pdfText = pdf.buffer.toString('latin1');
+  assert.ok(pdfText.startsWith('%PDF-1.4'));
+  assert.ok(pdfText.includes('/Count 2'));
+  assert.ok(pdfText.includes('Page 1 of 2'));
+  assert.ok(pdfText.includes('Page 2 of 2'));
+  assert.ok(pdfText.includes('OVERALL PERFORMANCE SUMMARY'));
+  assert.ok(pdfText.includes('OVERALL COMMENTS & RECOMMENDATIONS'));
+
+  const xrefMatch = /xref\n0 (\d+)\n([\s\S]+?)\ntrailer/.exec(pdfText);
+  assert.ok(xrefMatch, 'xref table must exist');
+  const objCount = Number(xrefMatch[1]) - 1;
+  const offsetLines = xrefMatch[2].split('\n').slice(1);
+  assert.equal(offsetLines.length, objCount);
+  offsetLines.forEach((line, index) => {
+    const offset = Number(line.slice(0, 10));
+    assert.ok(
+      pdfText.slice(offset, offset + 10).startsWith(`${index + 1} 0 obj`),
+      `Object ${index + 1} offset mismatch`
+    );
+  });
+});
+
+test('parseStoredDbuAssessment safely parses valid JSON and rejects malformed payloads', () => {
+  assert.equal(parseStoredDbuAssessment(null), null);
+  assert.equal(parseStoredDbuAssessment('invalid'), null);
+  assert.equal(
+    parseStoredDbuAssessment({ overallExperienceRating: 'INVALID_ENUM' }),
+    null
+  );
+
+  const parsed = parseStoredDbuAssessment({
+    functionalArea: '  Backend Engineering  ',
+    overallExperienceRating: 'EXCELLENT',
+    wouldEmployAgain: 'YES',
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.functionalArea, 'Backend Engineering');
+  assert.equal(parsed.overallExperienceRating, 'EXCELLENT');
+  assert.equal(parsed.wouldEmployAgain, 'YES');
+  assert.equal(parsed.organizationBenefit, '');
 });

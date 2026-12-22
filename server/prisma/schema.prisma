@@ -22,6 +22,7 @@ enum Role {
   COMPANY_REP
   SUPERVISOR
   DEFENSE_COMMITTEE
+  SYSTEM_ADMIN
 }
 
 enum PortalType {
@@ -421,6 +422,9 @@ model User {
   studentFinalMentorEvaluations MentorEvaluation[]      @relation("StudentFinalMentorEvaluations")
   notifications                 Notification[]          @relation("RecipientNotifications")
   dismissedNotifications        StudentDismissedNotification[] @relation("StudentDismissedNotifications")
+  updatedRecommendationTemplates CompanyRecommendationTemplate[] @relation("RecommendationTemplateUpdater")
+  studentRecommendationLetters   IssuedRecommendationLetter[]    @relation("StudentRecommendationLetters")
+  issuedRecommendationLetters    IssuedRecommendationLetter[]    @relation("IssuedRecommendationLetterActor")
 
   // Better Auth Core Relations
   sessions Session[]
@@ -603,6 +607,8 @@ model Company {
   industrySupervisors    IndustrySupervisorProfile[]
   supervisorAssignments  StudentSupervisorAssignment[]
   supervisorNotifications SupervisorAssignmentNotification[]
+  recommendationTemplate CompanyRecommendationTemplate?
+  issuedRecommendations  IssuedRecommendationLetter[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -840,6 +846,7 @@ model Placement {
   companyNotification   CompanyPlacementNotification?
   supervisorAssignments StudentSupervisorAssignment[]
   supervisorNotifications SupervisorAssignmentNotification[]
+  recommendationLetter  IssuedRecommendationLetter?
 
   @@index([studentId])
   @@index([companyId])
@@ -852,30 +859,22 @@ model Placement {
 }
 
 model InternshipApplication {
-  id                  String                      @id @default(cuid())
-  studentId           String
-  student             User                        @relation("InternshipApplicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
-  capacityId          String
-  capacity            CompanyCapacity             @relation(fields: [capacityId], references: [id], onDelete: Restrict)
-  priority            Int
-  preferredPosition   String?
-  preferredLocation   String
-  skills              String[]                    @default([])
-  cgpaSnapshot        Float?
-  resumeUrl           String?
-  resumeFileName      String?
-  previousExperience  String?
-  certificateUrl      String?
-  certificateFileName String?
-  coverNote           String?                     @db.Text
-  status              InternshipApplicationStatus @default(PENDING)
-  reviewedById        String?
-  reviewedBy          User?                       @relation("InternshipApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedAt          DateTime?
-  reviewNote          String?                     @db.Text
-  createdAt           DateTime                    @default(now())
-  updatedAt           DateTime                    @updatedAt
-  placement           Placement?
+  id                String                      @id @default(cuid())
+  studentId         String
+  student           User                        @relation("InternshipApplicationStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  capacityId        String
+  capacity          CompanyCapacity             @relation(fields: [capacityId], references: [id], onDelete: Restrict)
+  priority          Int
+  preferredPosition String?
+  cgpaSnapshot      Float?
+  status            InternshipApplicationStatus @default(PENDING)
+  reviewedById      String?
+  reviewedBy        User?                       @relation("InternshipApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime?
+  reviewNote        String?                     @db.Text
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+  placement         Placement?
 
   @@unique([studentId, capacityId])
   @@index([studentId, status])
@@ -1083,6 +1082,8 @@ model SupervisorFinalReport {
   areasForImprovement String?           @db.Text
   recommendation      String?           @db.Text
   dbuAssessment       Json?
+  pdfFileName         String?
+  pdfContent          Bytes?
   status              FinalReportStatus @default(DRAFT)
   submittedAt         DateTime?
   createdAt           DateTime          @default(now())
@@ -1146,6 +1147,8 @@ model SupervisionVisit {
   respondedAt          DateTime?
   observations         String?                @db.Text
   recommendations      String?                @db.Text
+  externalVisitorName  String?
+  externalVisitorEmail String?
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
@@ -1749,4 +1752,91 @@ model StudentDismissedNotification {
   @@unique([recipientId, entityType, entityId])
   @@index([recipientId])
   @@map("student_dismissed_notifications")
+}
+
+// -----------------------------------------------------------------------------
+// COMPANY RECOMMENDATION LETTER TEMPLATES & ISSUED LETTERS
+// -----------------------------------------------------------------------------
+
+model CompanyRecommendationTemplate {
+  id                    String   @id @default(cuid())
+  companyId             String   @unique
+  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  templateFilePath      String?
+  templateFileName      String?
+  templateMimeType      String?
+  logoFilePath          String?
+  logoFileName          String?
+  logoMimeType          String?
+  signatureFilePath     String?
+  signatureFileName     String?
+  signatureMimeType     String?
+  signerName            String?
+  signerTitle           String?
+  defaultRecommendation String   @default("") @db.Text
+  fieldLayout           Json
+  updatedById           String?
+  updatedBy             User?    @relation("RecommendationTemplateUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("company_recommendation_templates")
+}
+
+model IssuedRecommendationLetter {
+  id                      String    @id @default(cuid())
+  placementId             String    @unique
+  placement               Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  companyId               String
+  company                 Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  studentId               String
+  student                 User      @relation("StudentRecommendationLetters", fields: [studentId], references: [id], onDelete: Cascade)
+  issuedById              String
+  issuedBy                User      @relation("IssuedRecommendationLetterActor", fields: [issuedById], references: [id], onDelete: Restrict)
+  studentName             String
+  studentIdentifier       String?
+  companyName             String
+  internshipDetails       String    @db.Text
+  performanceSummary      String    @db.Text
+  recommendationStatement String    @db.Text
+  issueDateText           String
+  signerName              String?
+  signerTitle             String?
+  templateFilePath        String?
+  templateFileName        String?
+  templateMimeType        String?
+  logoFilePath            String?
+  logoMimeType            String?
+  signatureFilePath       String?
+  signatureMimeType       String?
+  renderedPdfFilePath     String?
+  fieldLayout             Json
+  issuedAt                DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([companyId, issuedAt])
+  @@index([studentId, issuedAt])
+  @@map("issued_recommendation_letters")
+}
+
+// -----------------------------------------------------------------------------
+// SYSTEM ADMINISTRATION & AUDIT LOGS
+// -----------------------------------------------------------------------------
+
+model SystemAuditLog {
+  id           String   @id @default(cuid())
+  action       String
+  outcome      String   @default("SUCCESS")
+  actorId      String?
+  targetUserId String?
+  ipAddress    String?
+  userAgent    String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([outcome, createdAt])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("system_audit_logs")
 }

@@ -1,4 +1,8 @@
 import path from 'node:path';
+import {
+  ALLOWED_FILE_DESCRIPTION,
+  ALLOWED_FILE_MIME_MAP,
+} from '../../../shared/constants/fileTypes';
 import { AppError } from '../../../shared/utils/AppError';
 
 export const MAX_STUDENT_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -14,13 +18,8 @@ export interface AllowedDocumentPolicy {
 }
 
 export const STUDENT_DOCUMENT_POLICY: AllowedDocumentPolicy = {
-  extensions: {
-    '.pdf': [PDF_MIME],
-    '.png': [PNG_MIME],
-    '.jpg': [JPEG_MIME, 'image/jpg'],
-    '.jpeg': [JPEG_MIME, 'image/jpg'],
-  },
-  description: 'PDF (.pdf), PNG (.png), and JPEG (.jpg, .jpeg)',
+  extensions: ALLOWED_FILE_MIME_MAP,
+  description: ALLOWED_FILE_DESCRIPTION,
 };
 
 export const APPEAL_EVIDENCE_DOCUMENT_POLICY: AllowedDocumentPolicy =

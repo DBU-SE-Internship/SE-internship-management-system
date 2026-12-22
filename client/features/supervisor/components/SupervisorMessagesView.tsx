@@ -15,10 +15,19 @@ import { RoleGuard } from '@/components/auth/role-guard';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/lib/auth-client';
+import { cn } from '@/lib/utils';
+import {
+  ALLOWED_FILE_ACCEPT,
+  validateSelectedFile,
+} from '@/lib/file-validation';
 import {
   getSupervisorChatAttachmentDownloadUrl,
   getSupervisorErrorMessage,
 } from '../api/supervisor.api';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateTextLength,
+} from '../constants/supervisor-input-limits';
 import { useSupervisorMessages } from '../hooks/useSupervisorMessages';
 import type {
   ChatContactItem,
@@ -164,6 +173,15 @@ export function SupervisorMessagesView() {
   };
 
   const handleFileUpload = async (file: File) => {
+    const validationError = validateSelectedFile(
+      file,
+      SUPERVISOR_INPUT_LIMITS.messageAttachmentMaxBytes
+    );
+    if (validationError) {
+      setActionError(validationError);
+      return;
+    }
+
     setIsUploading(true);
     setActionError(null);
     try {
@@ -192,9 +210,21 @@ export function SupervisorMessagesView() {
     e.preventDefault();
     if (!activeConversationId) return;
 
+    const lengthError = validateTextLength(draft, {
+      label: 'Message',
+      max: SUPERVISOR_INPUT_LIMITS.messageContentMax,
+    });
+    if (lengthError) {
+      setActionError(lengthError);
+      return;
+    }
+
     if (editingMsg) {
       const trimmed = draft.trim();
-      if (!trimmed) return;
+      if (!trimmed) {
+        setActionError('Message cannot be empty.');
+        return;
+      }
       setIsSending(true);
       setActionError(null);
       try {
@@ -307,6 +337,7 @@ export function SupervisorMessagesView() {
               </svg>
               <input
                 type="search"
+                maxLength={SUPERVISOR_INPUT_LIMITS.messageSearchMax}
                 value={contactSearch}
                 onChange={(e) => setContactSearch(e.target.value)}
                 placeholder="Search advisors or interns..."
@@ -367,12 +398,13 @@ export function SupervisorMessagesView() {
                 >
                   <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                     {c.advisorName.charAt(0).toUpperCase()}
-                    {c.isOnline && (
-                      <span
-                        title="Online"
-                        className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card bg-green-500"
-                      />
-                    )}
+                    <span
+                      title={c.isOnline ? 'Online' : 'Offline'}
+                      className={cn(
+                        'absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card',
+                        c.isOnline ? 'bg-green-500' : 'bg-muted-foreground/40'
+                      )}
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
@@ -420,9 +452,15 @@ export function SupervisorMessagesView() {
                 <div className="flex items-center gap-3">
                   <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                     {activeContact.advisorName.charAt(0).toUpperCase()}
-                    {activeContact.isOnline && (
-                      <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card bg-green-500" />
-                    )}
+                    <span
+                      title={activeContact.isOnline ? 'Online' : 'Offline'}
+                      className={cn(
+                        'absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card',
+                        activeContact.isOnline
+                          ? 'bg-green-500'
+                          : 'bg-muted-foreground/40'
+                      )}
+                    />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -702,7 +740,7 @@ export function SupervisorMessagesView() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.txt,.zip"
+                    accept={ALLOWED_FILE_ACCEPT}
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -732,6 +770,7 @@ export function SupervisorMessagesView() {
 
                   <textarea
                     rows={1}
+                    maxLength={SUPERVISOR_INPUT_LIMITS.messageContentMax}
                     value={draft}
                     onChange={(e) => handleDraftChange(e.target.value)}
                     onPaste={(e) => void handlePaste(e)}

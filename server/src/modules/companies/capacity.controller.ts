@@ -37,8 +37,8 @@ export async function createCapacityHandler(
     ApiResponse.created(
       res,
       result,
-      result.status === 'SUBMITTED'
-        ? 'Capacity announcement created and submitted for review'
+      result.status === 'APPROVED'
+        ? 'Capacity announcement created and published'
         : 'Capacity announcement saved as draft'
     );
   } catch (error) {
@@ -121,7 +121,7 @@ export async function submitMyCapacityHandler(
     ApiResponse.success(
       res,
       result,
-      'Capacity announcement submitted to Department Head for review'
+      'Capacity announcement published and approved'
     );
   } catch (error) {
     next(error);
@@ -144,7 +144,7 @@ export async function resubmitMyCapacityHandler(
     ApiResponse.success(
       res,
       result,
-      'Revised capacity announcement resubmitted to Department Head for review'
+      'Revised capacity announcement published and approved'
     );
   } catch (error) {
     next(error);

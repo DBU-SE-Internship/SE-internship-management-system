@@ -18,8 +18,8 @@ import { Select } from '@/components/ui/select';
 import { YearPicker } from '@/components/ui/year-picker';
 import type { PaginationMeta } from '@/types/api.types';
 import {
-  fetchDepartmentHeadMentorReportArchive,
-  fetchDepartmentHeadMentorReportAttachment,
+  fetchDepartmentHeadReportArchive,
+  fetchDepartmentHeadReportAttachment,
   fetchDepartmentHeadReportSubmissions,
 } from '../api/reports.api';
 import { fetchMentors } from '../api/mentor-management.api';
@@ -256,13 +256,14 @@ export function ReportSubmissionTrackingPanel() {
   async function downloadArchive() {
     const selectedYearStart = draftAcademicYear.trim();
     const selectedSearch = draftSearch.trim();
-    if (!selectedYearStart || source !== 'MENTOR') return;
+    if (!selectedYearStart) return;
     const selectedAcademicYear = formatAcademicYear(selectedYearStart);
     applyFilters();
     setArchiveError(null);
     setIsDownloadingArchive(true);
     try {
-      const { blob, fileName } = await fetchDepartmentHeadMentorReportArchive(
+      const { blob, fileName } = await fetchDepartmentHeadReportArchive(
+        source,
         selectedAcademicYear,
         draftMentorId || undefined,
         selectedSearch || undefined
@@ -270,9 +271,10 @@ export function ReportSubmissionTrackingPanel() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
+      const sourcePrefix = source === 'SUPERVISOR' ? 'supervisor' : 'mentor';
       link.download =
         fileName ??
-        `SEIMS-mentor-final-reports-${selectedAcademicYear.replace('/', '-')}.zip`;
+        `SEIMS-${sourcePrefix}-final-reports-${selectedAcademicYear.replace('/', '-')}.zip`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause: unknown) {
@@ -290,12 +292,13 @@ export function ReportSubmissionTrackingPanel() {
     setSelectedReportId(submission.reportId);
     clearAttachmentPreview();
 
-    if (submission.source !== 'MENTOR' || !submission.hasAttachment) return;
+    if (!submission.hasAttachment) return;
 
     const currentRequest = requestVersion.current;
     setAttachmentLoading(true);
     try {
-      const { blob } = await fetchDepartmentHeadMentorReportAttachment(
+      const { blob } = await fetchDepartmentHeadReportAttachment(
+        submission.source,
         submission.reportId
       );
       if (currentRequest !== requestVersion.current) return;
@@ -320,7 +323,8 @@ export function ReportSubmissionTrackingPanel() {
   async function downloadAttachment(submission: DepartmentHeadReportSubmission) {
     setAttachmentError(null);
     try {
-      const { blob, fileName } = await fetchDepartmentHeadMentorReportAttachment(
+      const { blob, fileName } = await fetchDepartmentHeadReportAttachment(
+        submission.source,
         submission.reportId
       );
       const url = URL.createObjectURL(blob);
@@ -435,27 +439,21 @@ export function ReportSubmissionTrackingPanel() {
               {archiveError}
             </Alert>
           )}
-          {source === 'MENTOR' ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3">
-              <p className="text-sm text-muted-foreground">
-                Download uploaded mentor reports for the selected year and
-                filters as one ZIP file.
-              </p>
-              <Button
-                type="button"
-                disabled={!draftAcademicYear || isDownloadingArchive}
-                isLoading={isDownloadingArchive}
-                onClick={() => void downloadArchive()}
-              >
-                Download batch files (.zip)
-              </Button>
-            </div>
-          ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3">
             <p className="text-sm text-muted-foreground">
-              Supervisor submissions are stored as report details and do not
-              include uploaded files to bundle.
+              {source === 'MENTOR'
+                ? 'Download uploaded mentor reports for the selected year and filters as one ZIP file.'
+                : 'Download submitted supervisor final report PDFs for the selected year and filters as one ZIP file.'}
             </p>
-          )}
+            <Button
+              type="button"
+              disabled={!draftAcademicYear || isDownloadingArchive}
+              isLoading={isDownloadingArchive}
+              onClick={() => void downloadArchive()}
+            >
+              Download batch files (.zip)
+            </Button>
+          </div>
 
           {attachmentError && (
             <Alert variant="error" title="Report file unavailable">
@@ -557,18 +555,17 @@ export function ReportSubmissionTrackingPanel() {
                             >
                               View
                             </Button>
-                            {submission.source === 'MENTOR' &&
-                              submission.hasAttachment && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() =>
-                                    void downloadAttachment(submission)
-                                  }
-                                >
-                                  Download
-                                </Button>
-                              )}
+                            {submission.hasAttachment && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                  void downloadAttachment(submission)
+                                }
+                              >
+                                Download
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -632,9 +629,23 @@ export function ReportSubmissionTrackingPanel() {
               </CardDescription>
             </div>
             {selectedReport.source === 'SUPERVISOR' && (
-              <Button type="button" onClick={printSupervisorReport}>
-                Print / Save PDF
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {selectedReport.hasAttachment && (
+                  <Button
+                    type="button"
+                    onClick={() => void downloadAttachment(selectedReport)}
+                  >
+                    Download PDF
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={selectedReport.hasAttachment ? 'outline' : 'primary'}
+                  onClick={printSupervisorReport}
+                >
+                  Print / Save PDF
+                </Button>
+              </div>
             )}
           </CardHeader>
           <CardContent className="space-y-5">
@@ -686,6 +697,16 @@ export function ReportSubmissionTrackingPanel() {
                     value={selectedReport.recommendation}
                   />
                 </dl>
+                {selectedReport.hasAttachment &&
+                  (attachmentLoading ? (
+                    <PageLoader message="Opening supervisor final report PDF..." />
+                  ) : attachmentState?.reportId === selectedReport.reportId ? (
+                    <iframe
+                      title={`${selectedReport.studentName} final report PDF`}
+                      src={attachmentState.url}
+                      className="h-[70vh] min-h-[420px] w-full rounded-lg border border-border"
+                    />
+                  ) : null)}
                 <style>{`
                   @media print {
                     body * { visibility: hidden !important; }

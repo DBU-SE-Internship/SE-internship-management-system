@@ -56,7 +56,7 @@ export interface CreateCapacityDTO {
   academicYear: string;
   semester: Semester;
   totalCapacity: number;
-  status: 'DRAFT' | 'SUBMITTED';
+  status: 'DRAFT' | 'APPROVED';
 }
 
 export interface UpdateCapacityDraftDTO {

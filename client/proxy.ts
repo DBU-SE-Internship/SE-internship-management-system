@@ -7,6 +7,8 @@ const PROTECTED_PREFIXES = [
   '/company-rep',
   '/supervisor',
   '/defense-committee',
+  '/admin',
+  '/settings',
 ];
 
 export function proxy(request: NextRequest) {
@@ -41,5 +43,7 @@ export const config = {
     '/company-rep/:path*',
     '/supervisor/:path*',
     '/defense-committee/:path*',
+    '/admin/:path*',
+    '/settings/:path*',
   ],
 };

@@ -17,11 +17,24 @@ import {
 } from '@/features/student/api/student.api';
 import { STUDENT_NOTIFICATIONS_UPDATED_EVENT } from '@/features/student/hooks/useStudentNotifications';
 import {
+  DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+  fetchDepartmentHeadNotifications,
+  markAllDepartmentHeadNotificationsAsRead,
+  markDepartmentHeadNotificationAsRead,
+} from '@/features/department-head';
+import {
   fetchSupervisorNotifications,
   getSupervisorNotificationsStreamUrl,
   markAllSupervisorNotificationsRead,
   markSupervisorNotificationRead,
 } from '@/features/supervisor/api/supervisor.api';
+import {
+  listMyCompanyNotifications,
+  markAllCompanyNotificationsRead,
+  markCompanyNotificationRead,
+} from '@/features/companies/api/placements.api';
+import { COMPANY_NOTIFICATIONS_UPDATED_EVENT } from '@/features/companies/hooks/useCompanyPlacements';
+import { getPlatformAnalytics } from '@/features/system-admin/api/system-admin.api';
 
 interface HeaderBellItem {
   id: string;
@@ -31,6 +44,12 @@ interface HeaderBellItem {
   isRead: boolean;
 }
 
+function getBellErrorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'Unable to update notifications.';
+}
+
 const ROLE_LABELS: Record<Role, string> = {
   DEPARTMENT_HEAD:   'Department Head',
   STUDENT:           'Student',
@@ -38,6 +57,7 @@ const ROLE_LABELS: Record<Role, string> = {
   COMPANY_REP:       'Company Representative',
   SUPERVISOR:        'Workplace Supervisor',
   DEFENSE_COMMITTEE: 'Defense Committee',
+  SYSTEM_ADMIN:      'System Admin',
 };
 
 interface HeaderProps {
@@ -55,6 +75,8 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
   );
   const [unreadCount, setUnreadCount] = useState(0);
   const [bellRefreshNonce, setBellRefreshNonce] = useState(0);
+  const [bellLoading, setBellLoading] = useState(true);
+  const [bellError, setBellError] = useState<string | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -64,17 +86,35 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
 
   const activeRole = user?.role;
   const hasBellDrawer =
+    activeRole === 'DEPARTMENT_HEAD' ||
     activeRole === 'MENTOR' ||
     activeRole === 'STUDENT' ||
-    activeRole === 'SUPERVISOR';
+    activeRole === 'SUPERVISOR' ||
+    activeRole === 'COMPANY_REP' ||
+    activeRole === 'SYSTEM_ADMIN';
 
   useEffect(() => {
     let active = true;
 
     async function fetchBellData() {
       if (!activeRole) return;
+      setBellLoading(true);
+      setBellError(null);
       try {
-        if (activeRole === 'MENTOR') {
+        if (activeRole === 'DEPARTMENT_HEAD') {
+          const data = await fetchDepartmentHeadNotifications();
+          if (!active) return;
+          setBellNotifications(
+            data.items.slice(0, 5).map((item) => ({
+              id: item.id,
+              title: item.title,
+              message: item.message,
+              actionHref: item.actionUrl,
+              isRead: item.isRead,
+            }))
+          );
+          setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'MENTOR') {
           const data = await fetchMentorNotifications();
           if (!active) return;
           setBellNotifications(data.items.slice(0, 5));
@@ -99,9 +139,37 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
             }))
           );
           setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'COMPANY_REP') {
+          const data = await listMyCompanyNotifications({ limit: 5 });
+          if (!active) return;
+          setBellNotifications(
+            data.items.map((item) => ({
+              id: item.id,
+              title: item.title,
+              message: item.message,
+              actionHref: `/company-rep/students/${encodeURIComponent(item.placementId)}`,
+              isRead: item.isRead,
+            }))
+          );
+          setUnreadCount(data.unreadCount);
+        } else if (activeRole === 'SYSTEM_ADMIN') {
+          const res = await getPlatformAnalytics();
+          if (!active) return;
+          setBellNotifications(
+            res.data.securityAlerts.map((alert) => ({
+              id: alert.id,
+              title: `[${alert.severity}] ${alert.title}`,
+              message: alert.description,
+              actionHref: '/admin/audit-logs',
+              isRead: false,
+            }))
+          );
+          setUnreadCount(res.data.securityAlerts.length);
         }
-      } catch {
-        // Ignore transient bell fetch errors
+      } catch (error) {
+        if (active) setBellError(getBellErrorMessage(error));
+      } finally {
+        if (active) setBellLoading(false);
       }
     }
 
@@ -117,7 +185,12 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     };
 
     window.addEventListener(STUDENT_NOTIFICATIONS_UPDATED_EVENT, handleSync);
+    window.addEventListener(
+      DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+      handleSync
+    );
     window.addEventListener('supervisor:notifications-updated', handleSync);
+    window.addEventListener(COMPANY_NOTIFICATIONS_UPDATED_EVENT, handleSync);
     window.addEventListener('focus', handleSync);
 
     let source: EventSource | null = null;
@@ -137,7 +210,15 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
         handleSync
       );
       window.removeEventListener(
+        DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT,
+        handleSync
+      );
+      window.removeEventListener(
         'supervisor:notifications-updated',
+        handleSync
+      );
+      window.removeEventListener(
+        COMPANY_NOTIFICATIONS_UPDATED_EVENT,
         handleSync
       );
       window.removeEventListener('focus', handleSync);
@@ -165,19 +246,100 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
     return null;
   }
 
+  const role = user.role;
+
   async function handleLogout() {
     setProfileOpen(false);
     await signOut();
     window.location.assign('/login');
   }
 
+  async function handleMarkAllNotificationsRead() {
+    try {
+      if (role === 'DEPARTMENT_HEAD') {
+        await markAllDepartmentHeadNotificationsAsRead();
+        window.dispatchEvent(
+          new CustomEvent(DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT)
+        );
+      } else if (role === 'MENTOR') {
+        await markAllMentorNotificationsRead();
+      } else if (role === 'STUDENT') {
+        await markAllStudentNotificationsRead();
+        window.dispatchEvent(
+          new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+        );
+      } else if (role === 'SUPERVISOR') {
+        await markAllSupervisorNotificationsRead();
+      } else if (role === 'COMPANY_REP') {
+        await markAllCompanyNotificationsRead();
+        window.dispatchEvent(new Event(COMPANY_NOTIFICATIONS_UPDATED_EVENT));
+      }
+
+      setBellError(null);
+      setUnreadCount(0);
+      setBellNotifications((prev) =>
+        prev.map((item) => ({ ...item, isRead: true }))
+      );
+    } catch (error) {
+      setBellError(getBellErrorMessage(error));
+      setBellRefreshNonce((prev) => prev + 1);
+    }
+  }
+
+  function handleBellItemClick(item: HeaderBellItem) {
+    setNotificationsOpen(false);
+    if (item.isRead) return;
+
+    setUnreadCount((count) => Math.max(0, count - 1));
+    setBellNotifications((prev) =>
+      prev.map((notification) =>
+        notification.id === item.id
+          ? { ...notification, isRead: true }
+          : notification
+      )
+    );
+
+    void (async () => {
+      try {
+        if (role === 'DEPARTMENT_HEAD') {
+          await markDepartmentHeadNotificationAsRead(item.id);
+          window.dispatchEvent(
+            new CustomEvent(DEPARTMENT_HEAD_NOTIFICATIONS_UPDATED_EVENT)
+          );
+        } else if (role === 'MENTOR') {
+          await markMentorNotificationRead(item.id);
+        } else if (role === 'STUDENT') {
+          await markStudentNotificationRead(item.id);
+          window.dispatchEvent(
+            new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
+          );
+        } else if (role === 'SUPERVISOR') {
+          await markSupervisorNotificationRead(item.id);
+        } else if (role === 'COMPANY_REP') {
+          await markCompanyNotificationRead(item.id);
+          window.dispatchEvent(new Event(COMPANY_NOTIFICATIONS_UPDATED_EVENT));
+        }
+        setBellError(null);
+      } catch (error) {
+        setBellError(getBellErrorMessage(error));
+        setBellRefreshNonce((prev) => prev + 1);
+      }
+    })();
+  }
+
   const initial = user.name?.charAt(0)?.toUpperCase() ?? 'U';
   const notificationsPageHref =
-    activeRole === 'STUDENT'
-      ? '/student/notifications'
-      : activeRole === 'SUPERVISOR'
-        ? '/supervisor/notifications'
-        : '/mentor/notifications';
+    activeRole === 'DEPARTMENT_HEAD'
+      ? '/department-head/notifications'
+      : activeRole === 'STUDENT'
+        ? '/student/notifications'
+        : activeRole === 'SUPERVISOR'
+          ? '/supervisor/notifications'
+          : activeRole === 'COMPANY_REP'
+            ? '/company-rep/notifications'
+            : activeRole === 'SYSTEM_ADMIN'
+              ? '/admin/audit-logs'
+              : '/mentor/notifications';
 
   return (
     /* Same bg-primary as the sidebar and landing page header */
@@ -243,22 +405,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                 {unreadCount > 0 && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (user.role === 'MENTOR') {
-                        await markAllMentorNotificationsRead();
-                      } else if (user.role === 'STUDENT') {
-                        await markAllStudentNotificationsRead();
-                        window.dispatchEvent(
-                          new CustomEvent(STUDENT_NOTIFICATIONS_UPDATED_EVENT)
-                        );
-                      } else if (user.role === 'SUPERVISOR') {
-                        await markAllSupervisorNotificationsRead();
-                      }
-                      setUnreadCount(0);
-                      setBellNotifications((prev) =>
-                        prev.map((n) => ({ ...n, isRead: true }))
-                      );
-                    }}
+                    onClick={() => void handleMarkAllNotificationsRead()}
                     className="text-xs font-medium text-primary hover:underline"
                   >
                     Mark all read
@@ -266,8 +413,27 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                 )}
               </div>
 
+              {bellError && (
+                <div className="flex items-center justify-between gap-3 border-b border-border bg-destructive/5 px-4 py-2">
+                  <p className="text-xs text-destructive" role="alert">
+                    {bellError}
+                  </p>
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium text-primary hover:underline"
+                    onClick={() => setBellRefreshNonce((prev) => prev + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
               <div className="max-h-80 divide-y divide-border/60 overflow-y-auto">
-                {bellNotifications.length === 0 ? (
+                {bellLoading ? (
+                  <p className="p-4 text-center text-xs text-muted-foreground">
+                    Loading recent notifications...
+                  </p>
+                ) : bellNotifications.length === 0 ? (
                   <p className="p-4 text-center text-xs text-muted-foreground">
                     No notifications yet.
                   </p>
@@ -276,30 +442,7 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
                     <Link
                       key={item.id}
                       href={item.actionHref}
-                      onClick={() => {
-                        setNotificationsOpen(false);
-                        if (!item.isRead) {
-                          if (user.role === 'MENTOR') {
-                            void markMentorNotificationRead(item.id);
-                          } else if (user.role === 'STUDENT') {
-                            void markStudentNotificationRead(item.id).then(() => {
-                              window.dispatchEvent(
-                                new CustomEvent(
-                                  STUDENT_NOTIFICATIONS_UPDATED_EVENT
-                                )
-                              );
-                            });
-                          } else if (user.role === 'SUPERVISOR') {
-                            void markSupervisorNotificationRead(item.id);
-                          }
-                          setUnreadCount((c) => Math.max(0, c - 1));
-                          setBellNotifications((prev) =>
-                            prev.map((n) =>
-                              n.id === item.id ? { ...n, isRead: true } : n
-                            )
-                          );
-                        }
-                      }}
+                      onClick={() => handleBellItemClick(item)}
                       className={`block px-4 py-3 transition hover:bg-muted/50 ${
                         item.isRead ? 'opacity-75' : 'bg-primary/[0.03]'
                       }`}
@@ -383,21 +526,36 @@ export function Header({ pageTitle, onMenuToggle }: HeaderProps) {
               </div>
 
               <div className="space-y-0.5">
-                <button
-                  onClick={() => setProfileOpen(false)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
-                  My Profile
-                </button>
+                {user.role !== 'COMPANY_REP' && (
+                  <Link
+                    href="/settings?tab=profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+                    My Profile
+                  </Link>
+                )}
 
-                <button
+                {user.role === 'COMPANY_REP' && (
+                  <Link
+                    href="/company-rep/profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                    Company Profile
+                  </Link>
+                )}
+
+                <Link
+                  href="/settings?tab=security"
                   onClick={() => setProfileOpen(false)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg>
                   Settings
-                </button>
+                </Link>
 
                 <div className="border-t border-border pt-1 mt-1">
                   <button

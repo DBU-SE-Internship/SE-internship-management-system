@@ -1,5 +1,13 @@
 import { hashPassword } from 'better-auth/crypto';
-import { randomUUID } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  randomInt,
+  randomUUID,
+} from 'node:crypto';
+import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 
 type TxClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -33,10 +41,104 @@ const DEFAULT_ROLE_PASSWORDS: Record<Role, string> = {
   [ROLES.COMPANY_REP]: 'Company@1234',
   [ROLES.SUPERVISOR]: 'Supervisor@1234',
   [ROLES.DEFENSE_COMMITTEE]: 'Committee@1234',
+  [ROLES.SYSTEM_ADMIN]: 'SysAdmin@1234',
 };
 
 function getDefaultPasswordForRole(role: Role): string {
   return DEFAULT_ROLE_PASSWORDS[role];
+}
+
+const SUPERVISOR_TEMP_CREDENTIAL_PREFIX = 'supervisor-temp-credential:';
+const TEMP_CREDENTIAL_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function supervisorTempCredentialIdentifier(userId: string): string {
+  return `${SUPERVISOR_TEMP_CREDENTIAL_PREFIX}${userId}`;
+}
+
+function generateSupervisorTemporaryPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#$%&*!';
+  const all = `${upper}${lower}${digits}${symbols}`;
+
+  const chars = [
+    upper[randomInt(upper.length)],
+    lower[randomInt(lower.length)],
+    digits[randomInt(digits.length)],
+    symbols[randomInt(symbols.length)],
+  ];
+
+  while (chars.length < 12) {
+    chars.push(all[randomInt(all.length)]);
+  }
+
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+
+  return chars.join('');
+}
+
+function deriveTempCredentialKey(): Buffer {
+  return createHash('sha256')
+    .update(`${env.BETTER_AUTH_SECRET}:supervisor-temp-credential`)
+    .digest();
+}
+
+function encryptTemporaryPassword(plainText: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', deriveTempCredentialKey(), iv);
+  const encrypted = Buffer.concat([
+    cipher.update(plainText, 'utf8'),
+    cipher.final(),
+  ]);
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptTemporaryPassword(payload: string): string | null {
+  const parts = payload.split(':');
+  if (parts.length !== 3) return null;
+
+  try {
+    const iv = Buffer.from(parts[0], 'hex');
+    const authTag = Buffer.from(parts[1], 'hex');
+    const encrypted = Buffer.from(parts[2], 'hex');
+    if (iv.length !== 12 || authTag.length !== 16) return null;
+
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      deriveTempCredentialKey(),
+      iv
+    );
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([
+      decipher.update(encrypted),
+      decipher.final(),
+    ]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+async function storePendingSupervisorTempPasswordInTx(
+  tx: TxClient,
+  userId: string,
+  temporaryPassword: string
+): Promise<void> {
+  const identifier = supervisorTempCredentialIdentifier(userId);
+  await tx.verification.deleteMany({ where: { identifier } });
+  await tx.verification.create({
+    data: {
+      identifier,
+      value: encryptTemporaryPassword(temporaryPassword),
+      expiresAt: new Date(Date.now() + TEMP_CREDENTIAL_TTL_MS),
+    },
+  });
 }
 
 async function ensureUniqueUser(email: string, identifier?: string): Promise<void> {
@@ -356,7 +458,7 @@ export async function provisionSupervisorAccountInTx(
     );
   }
 
-  const temporaryPassword = getDefaultPasswordForRole(ROLES.SUPERVISOR);
+  const temporaryPassword = generateSupervisorTemporaryPassword();
   const passwordHash = await hashPassword(temporaryPassword);
 
   const user = await tx.user.create({
@@ -393,6 +495,8 @@ export async function provisionSupervisorAccountInTx(
       password: passwordHash,
     },
   });
+
+  await storePendingSupervisorTempPasswordInTx(tx, user.id, temporaryPassword);
 
   return {
     user: {
@@ -445,9 +549,15 @@ export async function setSupervisorAccountStatusInTx(
     nextStatus = USER_STATUSES.INACTIVE;
     await tx.session.deleteMany({ where: { userId: user.id } });
   } else {
+    const pendingTempCredential = await tx.verification.findFirst({
+      where: { identifier: supervisorTempCredentialIdentifier(user.id) },
+      select: { id: true },
+    });
     const credential = user.accounts[0];
     const hasCompletedPasswordSetup = Boolean(
-      credential && credential.updatedAt.getTime() > credential.createdAt.getTime()
+      !pendingTempCredential &&
+        credential &&
+        credential.updatedAt.getTime() > credential.createdAt.getTime()
     );
     nextStatus = hasCompletedPasswordSetup
       ? USER_STATUSES.ACTIVE
@@ -525,4 +635,85 @@ export async function syncSupervisorIdentityInTx(
       data,
     });
   }
+}
+
+/**
+ * FR-05: Resets a supervisor's password to a freshly generated random temporary
+ * password, revokes active sessions, sets PENDING_PASSWORD_CHANGE, and persists
+ * the encrypted handoff password until the supervisor activates their account.
+ */
+export async function resetSupervisorPasswordInTx(
+  tx: TxClient,
+  params: {
+    userId: string;
+    companyId: string;
+  }
+): Promise<{ temporaryPassword: string; userStatus: UserStatus }> {
+  const user = await tx.user.findUnique({
+    where: { id: params.userId },
+    select: { id: true, role: true, companyId: true },
+  });
+
+  if (!user || user.role !== ROLES.SUPERVISOR || user.companyId !== params.companyId) {
+    throw new AppError(
+      'Associated supervisor account was not found for this company.',
+      404,
+      'NOT_FOUND'
+    );
+  }
+
+  const temporaryPassword = generateSupervisorTemporaryPassword();
+  const passwordHash = await hashPassword(temporaryPassword);
+
+  const updatedAccounts = await tx.account.updateMany({
+    where: { userId: user.id, providerId: 'credential' },
+    data: { password: passwordHash },
+  });
+
+  if (updatedAccounts.count === 0) {
+    await tx.account.create({
+      data: {
+        accountId: user.id,
+        providerId: 'credential',
+        userId: user.id,
+        password: passwordHash,
+      },
+    });
+  }
+
+  await tx.session.deleteMany({ where: { userId: user.id } });
+  await tx.user.update({
+    where: { id: user.id },
+    data: { status: USER_STATUSES.PENDING_PASSWORD_CHANGE },
+  });
+  await storePendingSupervisorTempPasswordInTx(tx, user.id, temporaryPassword);
+
+  return {
+    temporaryPassword,
+    userStatus: USER_STATUSES.PENDING_PASSWORD_CHANGE,
+  };
+}
+
+export async function getPendingSupervisorTemporaryPassword(
+  userId: string
+): Promise<string | null> {
+  const record = await prisma.verification.findFirst({
+    where: {
+      identifier: supervisorTempCredentialIdentifier(userId),
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { value: true },
+  });
+
+  if (!record) return null;
+  return decryptTemporaryPassword(record.value);
+}
+
+export async function clearPendingSupervisorTemporaryPassword(
+  userId: string
+): Promise<void> {
+  await prisma.verification.deleteMany({
+    where: { identifier: supervisorTempCredentialIdentifier(userId) },
+  });
 }

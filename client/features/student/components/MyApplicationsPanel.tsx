@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { PageLoader } from '@/components/feedback/loading-spinner';
@@ -54,6 +54,8 @@ function formatPriorityLabel(priority: number): string {
   return `${priority}th Choice`;
 }
 
+const APPLICATIONS_PER_PAGE = 9;
+
 export function MyApplicationsPanel({
   applications,
   statusFilter,
@@ -67,6 +69,17 @@ export function MyApplicationsPanel({
 }: MyApplicationsPanelProps) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(applications.length / APPLICATIONS_PER_PAGE)
+  );
+  const currentPage = Math.min(page, totalPages);
+  const paginatedApplications = useMemo(() => {
+    const start = (currentPage - 1) * APPLICATIONS_PER_PAGE;
+    return applications.slice(start, start + APPLICATIONS_PER_PAGE);
+  }, [applications, currentPage]);
 
   const handleConfirmWithdraw = async (applicationId: string) => {
     setActionError(null);
@@ -93,7 +106,10 @@ export function MyApplicationsPanel({
                 key={tab.label}
                 size="sm"
                 variant={isActive ? 'primary' : 'outline'}
-                onClick={() => onStatusFilterChange(tab.value)}
+                onClick={() => {
+                  setPage(1);
+                  onStatusFilterChange(tab.value);
+                }}
               >
                 {tab.label}
               </Button>
@@ -152,8 +168,9 @@ export function MyApplicationsPanel({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {applications.map((application) => {
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {paginatedApplications.map((application) => {
             const isPending = application.status === 'PENDING';
             const isConfirming = confirmingId === application.id;
             const isWithdrawingThis = withdrawingId === application.id;
@@ -185,17 +202,19 @@ export function MyApplicationsPanel({
                   </CardHeader>
 
                   <CardContent className="space-y-3 text-xs">
-                    <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/60 px-3 py-2">
+                    <div className="grid grid-cols-3 gap-2 rounded-md bg-muted/60 px-3 py-2">
                       <div>
-                        <p className="text-muted-foreground">Preferred Position</p>
+                        <p className="text-muted-foreground">Position</p>
                         <p className="font-medium text-foreground">
                           {application.preferredPosition ?? 'Any open role'}
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground">Preferred Location</p>
+                        <p className="text-muted-foreground">Profile CGPA</p>
                         <p className="font-medium text-foreground">
-                          {application.preferredLocation}
+                          {application.cgpaSnapshot !== null
+                            ? application.cgpaSnapshot.toFixed(2)
+                            : 'N/A'}
                         </p>
                       </div>
                       <div>
@@ -204,44 +223,7 @@ export function MyApplicationsPanel({
                           {formatDate(application.createdAt)}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-muted-foreground">Auto-fetched CGPA</p>
-                        <p className="font-medium text-foreground">
-                          {application.cgpaSnapshot !== null
-                            ? application.cgpaSnapshot.toFixed(2)
-                            : 'N/A'}
-                        </p>
-                      </div>
                     </div>
-
-                    {application.skills.length > 0 && (
-                      <div className="space-y-1">
-                        <p className="font-medium uppercase tracking-wide text-muted-foreground">
-                          Submitted Skills
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {application.skills.map((skill) => (
-                            <span
-                              key={skill}
-                              className="rounded-full bg-primary-light px-2.5 py-0.5 text-[11px] font-medium text-primary"
-                            >
-                              {skill}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {application.coverNote && (
-                      <div className="space-y-1">
-                        <p className="font-medium uppercase tracking-wide text-muted-foreground">
-                          Your Cover Note
-                        </p>
-                        <p className="rounded-md border border-border bg-background p-2.5 text-foreground">
-                          {application.coverNote}
-                        </p>
-                      </div>
-                    )}
 
                     {application.reviewNote && (
                       <div className="space-y-1 rounded-md border border-border bg-muted/40 p-2.5">
@@ -302,10 +284,40 @@ export function MyApplicationsPanel({
                       </div>
                     )}
                   </RoleGuard>
-                </CardFooter>
-              </Card>
-            );
-          })}
+                  </CardFooter>
+                </Card>
+              );
+            })}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <p className="text-xs text-muted-foreground">
+                Showing page {currentPage} of {totalPages} ({applications.length}{' '}
+                applications)
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage >= totalPages}
+                  onClick={() =>
+                    setPage((prev) => Math.min(totalPages, prev + 1))
+                  }
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

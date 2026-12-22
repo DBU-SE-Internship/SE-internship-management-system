@@ -37,13 +37,11 @@ export function CompanyFiltersBar({
     onReset();
   };
 
-  const hasActiveFilters = Boolean(
-    filters.search || filters.industrySector || filters.academicYear
-  );
+  const hasActiveFilters = Boolean(filters.search || filters.industrySector);
 
   return (
     <div className="rounded-lg border border-border bg-card p-4">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="md:col-span-2">
           <Input
             label="Search Companies"
@@ -73,30 +71,6 @@ export function CompanyFiltersBar({
             {options.sectors.map((sector) => (
               <option key={sector} value={sector}>
                 {sector}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="yearFilter"
-            className="block text-sm font-medium text-foreground"
-          >
-            Academic Year
-          </label>
-          <select
-            id="yearFilter"
-            value={filters.academicYear ?? ''}
-            onChange={(e) =>
-              onFilterChange({ academicYear: e.target.value || undefined })
-            }
-            className="flex h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <option value="">All Academic Years</option>
-            {options.academicYears.map((year) => (
-              <option key={year} value={year}>
-                {year}
               </option>
             ))}
           </select>

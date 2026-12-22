@@ -1,16 +1,20 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
+import { ROLES, USER_STATUSES } from '../../../shared/constants/roles';
 import type {
   DbuFinalReportAssessmentDTO,
   DepartmentHeadSubmittedReportDTO,
   ListSubmittedReportsQueryInput,
   StoredFinalReportRecord,
 } from '../types/final-reports.types';
+import type { SupervisorPlacementRecord } from '../types/supervisor.records';
+import { finalReportAssessmentStore } from './final-report-assessment.store';
+import { parseStoredDbuAssessment } from '../validations/final-reports.validation';
 import {
-  EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
-  finalReportAssessmentStore,
-} from './final-report-assessment.store';
-import { formatStudentDisplayName } from './placement.mapper';
+  PLACEMENT_WITH_RELATIONS_INCLUDE,
+  formatStudentDisplayName,
+  mapPrismaPlacementRecord,
+} from './placement.mapper';
 
 interface UpsertFinalReportData {
   placementId: string;
@@ -49,18 +53,6 @@ type RawFinalReport = Prisma.SupervisorFinalReportGetPayload<{
   select: typeof REPORT_SELECT;
 }>;
 
-function parseStoredAssessment(
-  raw: Prisma.JsonValue | null | undefined
-): DbuFinalReportAssessmentDTO | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null;
-  }
-  return {
-    ...EMPTY_DBU_FINAL_REPORT_ASSESSMENT,
-    ...(raw as Partial<DbuFinalReportAssessmentDTO>),
-  };
-}
-
 function mapReportRecord(row: RawFinalReport): StoredFinalReportRecord {
   return {
     id: row.id,
@@ -73,7 +65,7 @@ function mapReportRecord(row: RawFinalReport): StoredFinalReportRecord {
     strengths: row.strengths,
     areasForImprovement: row.areasForImprovement,
     recommendation: row.recommendation,
-    dbuAssessment: parseStoredAssessment(row.dbuAssessment),
+    dbuAssessment: parseStoredDbuAssessment(row.dbuAssessment),
     status: row.status,
     submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -90,6 +82,18 @@ export interface ISupervisorFinalReportRepository {
   findSubmittedReports(
     query: ListSubmittedReportsQueryInput
   ): Promise<{ items: DepartmentHeadSubmittedReportDTO[]; totalItems: number }>;
+  findSubmittedByStudentIdForDepartmentHead(studentId: string): Promise<{
+    report: StoredFinalReportRecord;
+    placement: SupervisorPlacementRecord;
+    supervisorName: string;
+  } | null>;
+  notifyDepartmentHeadFinalReport(params: {
+    reportId: string;
+    studentName: string;
+    studentIdentifier: string;
+    supervisorName: string;
+    overallPercentage: number;
+  }): Promise<void>;
 }
 
 class PrismaSupervisorFinalReportRepository
@@ -230,7 +234,7 @@ class PrismaSupervisorFinalReportRepository
 
     const items: DepartmentHeadSubmittedReportDTO[] = await Promise.all(
       rows.map(async (row) => {
-        const dbAssessment = parseStoredAssessment(row.dbuAssessment);
+        const dbAssessment = parseStoredDbuAssessment(row.dbuAssessment);
         const assessment =
           dbAssessment ??
           (await finalReportAssessmentStore.findByPlacementId(row.placementId));
@@ -254,12 +258,80 @@ class PrismaSupervisorFinalReportRepository
           areasForImprovement: row.areasForImprovement,
           recommendation: row.recommendation,
           dbuAssessment: assessment,
+          pdfUrl: `/api/supervisor/department-head/final-reports/${encodeURIComponent(row.studentId)}/pdf`,
           submittedAt: (row.submittedAt ?? row.updatedAt).toISOString(),
         };
       })
     );
 
     return { items, totalItems };
+  }
+
+  async findSubmittedByStudentIdForDepartmentHead(studentId: string): Promise<{
+    report: StoredFinalReportRecord;
+    placement: SupervisorPlacementRecord;
+    supervisorName: string;
+  } | null> {
+    const row = await prisma.supervisorFinalReport.findFirst({
+      where: {
+        studentId,
+        status: 'SUBMITTED',
+      },
+      orderBy: [{ submittedAt: 'desc' }, { updatedAt: 'desc' }],
+      select: {
+        ...REPORT_SELECT,
+        supervisor: { select: { name: true } },
+        placement: {
+          include: PLACEMENT_WITH_RELATIONS_INCLUDE,
+        },
+      },
+    });
+
+    if (!row) {
+      return null;
+    }
+
+    const legacyAssessment = await finalReportAssessmentStore.findByPlacementId(
+      row.placementId
+    );
+    const mapped = mapReportRecord(row);
+
+    return {
+      report: {
+        ...mapped,
+        dbuAssessment: mapped.dbuAssessment ?? legacyAssessment,
+      },
+      placement: mapPrismaPlacementRecord(row.placement),
+      supervisorName: row.supervisor.name,
+    };
+  }
+
+  async notifyDepartmentHeadFinalReport(params: {
+    reportId: string;
+    studentName: string;
+    studentIdentifier: string;
+    supervisorName: string;
+    overallPercentage: number;
+  }): Promise<void> {
+    const heads = await prisma.user.findMany({
+      where: {
+        role: ROLES.DEPARTMENT_HEAD,
+        status: USER_STATUSES.ACTIVE,
+      },
+      select: { id: true },
+    });
+    if (heads.length === 0) return;
+
+    await prisma.notification.createMany({
+      data: heads.map((head) => ({
+        recipientId: head.id,
+        title: 'Supervisor Final Internship Report Submitted',
+        message: `${params.supervisorName} submitted the 2-page Final Internship Report & Evaluation PDF for ${params.studentName} (${params.studentIdentifier}, Overall Score: ${params.overallPercentage.toFixed(2)}%).`,
+        type: 'REPORT',
+        entityType: 'SUPERVISOR_FINAL_REPORT',
+        entityId: params.reportId,
+      })),
+    });
   }
 }
 

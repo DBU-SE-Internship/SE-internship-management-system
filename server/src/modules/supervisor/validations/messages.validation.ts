@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const CHAT_MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const CHAT_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 export const conversationIdParamsSchema = z.object({
   conversationId: z.string().trim().min(1, 'Conversation ID is required'),

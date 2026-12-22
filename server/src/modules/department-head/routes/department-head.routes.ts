@@ -97,6 +97,7 @@ import {
   updateRubricCriterionSchema,
 } from '../validations/defense-management.validation';
 import placementManagementRoutes from './placement-management.routes';
+import visitsRoutes from './visits.routes';
 import {
   attendanceMonthlyRosterQuerySchema,
   attendanceIdParamsSchema,
@@ -115,9 +116,12 @@ import {
   getDepartmentHeadReportHandler,
   getDepartmentHeadReportsOverviewHandler,
 } from '../controllers/reports.controller';
+import { getDepartmentHeadDashboardAnalyticsHandler } from '../controllers/dashboard-analytics.controller';
 import {
   downloadDepartmentHeadMentorReportArchiveHandler,
   downloadDepartmentHeadMentorReportAttachmentHandler,
+  downloadDepartmentHeadSupervisorReportArchiveHandler,
+  downloadDepartmentHeadSupervisorReportAttachmentHandler,
   listDepartmentHeadReportSubmissionsHandler,
 } from '../controllers/report-submissions.controller';
 import {
@@ -129,6 +133,7 @@ import {
   departmentHeadReportsOverviewQuerySchema,
 } from '../validations/reports.validation';
 import { updateInternshipApplicationCycleSchema } from '../validations/application-cycle.validation';
+import { departmentHeadDashboardAnalyticsQuerySchema } from '../validations/dashboard-analytics.validation';
 import {
   reportSubmissionParamsSchema,
   reportSubmissionsArchiveQuerySchema,
@@ -145,6 +150,11 @@ departmentHeadRoutes.use(
 departmentHeadRoutes.get(
   '/application-cycle',
   getInternshipApplicationCycleHandler
+);
+departmentHeadRoutes.get(
+  '/dashboard/analytics',
+  validate({ query: departmentHeadDashboardAnalyticsQuerySchema }),
+  getDepartmentHeadDashboardAnalyticsHandler
 );
 departmentHeadRoutes.put(
   '/application-cycle',
@@ -171,6 +181,16 @@ departmentHeadRoutes.get(
   '/reports/submissions/mentor/:reportId/file',
   validate({ params: reportSubmissionParamsSchema }),
   downloadDepartmentHeadMentorReportAttachmentHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/supervisor/archive',
+  validate({ query: reportSubmissionsArchiveQuerySchema }),
+  downloadDepartmentHeadSupervisorReportArchiveHandler
+);
+departmentHeadRoutes.get(
+  '/reports/submissions/supervisor/:reportId/file',
+  validate({ params: reportSubmissionParamsSchema }),
+  downloadDepartmentHeadSupervisorReportAttachmentHandler
 );
 departmentHeadRoutes.get(
   '/reports',
@@ -416,5 +436,7 @@ departmentHeadRoutes.get(
   validate({ query: attendanceManagementListQuerySchema }),
   listDepartmentHeadAttendanceHandler
 );
+
+departmentHeadRoutes.use(visitsRoutes);
 
 export default departmentHeadRoutes;

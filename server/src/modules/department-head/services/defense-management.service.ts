@@ -386,6 +386,16 @@ export async function assignDefensePanel(
   await prisma.$transaction(async (tx: TxClient) => {
     await tx.defensePanelMember.deleteMany({ where: { roomId } });
     await tx.defensePanelMember.createMany({ data: preparedMembers });
+    await tx.notification.createMany({
+      data: preparedMembers.map((m) => ({
+        recipientId: m.userId,
+        title: 'Defense Committee Assignment',
+        message: `You have been assigned as ${m.panelRole} for defense room ${room.name} (${room.buildingLocation}, ${room.sessionWindow}).`,
+        type: 'DEFENSE',
+        entityType: 'DefenseRoom',
+        entityId: roomId,
+      })),
+    });
   });
 
   return listDefenseRooms().then((rooms) => rooms.find((r) => r.id === roomId));

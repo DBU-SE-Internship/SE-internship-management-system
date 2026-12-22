@@ -1,55 +1,174 @@
 'use client';
 
-import Link from 'next/link';
 import React from 'react';
+import Link from 'next/link';
 import { RoleGuard } from '@/components/auth/role-guard';
+import { Alert } from '@/components/feedback/alert';
 import { PageLoader } from '@/components/feedback/loading-spinner';
-import { Badge, type BadgeVariant } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { BarChart } from '@/components/ui/bar-chart';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import type { ChartDataPoint } from '@/components/ui/chart.types';
+import { DonutChart } from '@/components/ui/donut-chart';
 import { formatDate, formatEnum } from '@/lib/utils';
 import { useStudentDashboard } from '../hooks/useStudentDashboard';
-import type {
-  PlacementStatus,
-  StudentDefenseScheduleStatus,
-} from '../types/student.types';
+import type { StudentDashboardSummary } from '../types/student.types';
 
-const PLACEMENT_STATUS_VARIANTS: Record<PlacementStatus, BadgeVariant> = {
-  ASSIGNED: 'primary',
-  ACTIVE: 'success',
-  COMPLETED: 'secondary',
-  TERMINATED: 'destructive',
-};
+interface MetricCardProps {
+  title: string;
+  value: number | string;
+  detail: string;
+  href: string;
+  actionLabel: string;
+  icon: React.ReactNode;
+}
 
-const SCHEDULE_STATUS_VARIANTS: Record<
-  StudentDefenseScheduleStatus,
-  BadgeVariant
-> = {
-  SCHEDULED: 'primary',
-  IN_PROGRESS: 'warning',
-  EVALUATED: 'success',
-  ABSENT: 'destructive',
-  RESCHEDULED: 'secondary',
-};
+function MetricCard({
+  title,
+  value,
+  detail,
+  href,
+  actionLabel,
+  icon,
+}: MetricCardProps) {
+  return (
+    <Card className="transition-shadow hover:shadow-md">
+      <CardContent className="flex h-full items-start justify-between gap-4 pt-5">
+        <div className="flex h-full min-w-0 flex-col justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium text-muted-foreground">{title}</p>
+            <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
+              {value}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+          </div>
+          <div>
+            <Link
+              href={href}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              {actionLabel} →
+            </Link>
+          </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary"
+        >
+          {icon}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
-function formatTimeRange(startIso: string, endIso: string): string {
-  const start = new Date(startIso);
-  const end = new Date(endIso);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return 'Time TBD';
+interface CompactStatProps {
+  label: string;
+  value: number | string;
+}
+
+function CompactStat({ label, value }: CompactStatProps) {
+  return (
+    <div className="rounded-lg border border-border bg-muted/40 p-3">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold text-foreground">{value}</p>
+    </div>
+  );
+}
+
+function buildProgressDonut(dashboard: StudentDashboardSummary): {
+  title: string;
+  subtitle: string;
+  centerLabel: string;
+  data: ChartDataPoint[];
+} {
+  if (dashboard.tasksSummary.total > 0) {
+    const activeTasks =
+      dashboard.tasksSummary.pending + dashboard.tasksSummary.inProgress;
+    return {
+      title: 'Task progress',
+      subtitle: 'Completion status across your assigned tasks.',
+      centerLabel: 'Tasks',
+      data: [
+        {
+          label: 'Completed',
+          value: dashboard.tasksSummary.completed,
+          color: 'primary',
+        },
+        {
+          label: 'Submitted',
+          value: dashboard.tasksSummary.submitted,
+          color: 'secondary',
+        },
+        {
+          label: 'Pending / In progress',
+          value: activeTasks,
+          color: 'muted',
+        },
+      ],
+    };
   }
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  return `${formatter.format(start)} – ${formatter.format(end)}`;
+
+  return {
+    title: 'Application status',
+    subtitle: 'Status breakdown of your internship applications.',
+    centerLabel: 'Apps',
+    data: [
+      {
+        label: 'Approved',
+        value: dashboard.applicationsSummary.approved,
+        color: 'primary',
+      },
+      {
+        label: 'Pending',
+        value: dashboard.applicationsSummary.pending,
+        color: 'secondary',
+      },
+      {
+        label: 'Rejected',
+        value: dashboard.applicationsSummary.rejected,
+        color: 'danger',
+      },
+      {
+        label: 'Withdrawn',
+        value: dashboard.applicationsSummary.withdrawn,
+        color: 'muted',
+      },
+    ],
+  };
+}
+
+function buildActivityBars(
+  dashboard: StudentDashboardSummary
+): ChartDataPoint[] {
+  return [
+    {
+      label: 'Applications',
+      value: dashboard.applicationsSummary.total,
+      color: 'primary',
+    },
+    {
+      label: 'Tasks',
+      value: dashboard.tasksSummary.total,
+      color: 'secondary',
+    },
+    {
+      label: 'Reports',
+      value: dashboard.reportsSummary.total,
+      color: 'primary',
+    },
+    {
+      label: 'Appeals',
+      value: dashboard.appealsSummary.total,
+      color: 'muted',
+    },
+  ];
 }
 
 export function StudentDashboardView() {
@@ -60,529 +179,450 @@ export function StudentDashboardView() {
     dashboard?.assignedMentor.mentor ?? dashboard?.placement?.mentor ?? null;
   const resolvedSupervisor = dashboard?.placement?.supervisor ?? null;
 
+  const progressDonut = dashboard ? buildProgressDonut(dashboard) : null;
+  const activityBars = dashboard ? buildActivityBars(dashboard) : [];
+
   return (
     <RoleGuard
       allowedRoles={['STUDENT']}
       fallback={
-        <Card>
-          <CardContent className="p-6 text-sm text-destructive">
-            Only authenticated students can access the student dashboard.
-          </CardContent>
-        </Card>
+        <Alert variant="error" title="Access restricted">
+          Only authenticated students can access the student dashboard.
+        </Alert>
       }
     >
       <div className="space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Student Dashboard
+            <p className="text-sm font-medium text-primary">Student Portal</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              Dashboard
             </h1>
+            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+              Overview of your internship applications, assigned tasks, weekly
+              reports, placement team, and defense schedule.
+            </p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={refresh}>
-            Refresh Overview
-          </Button>
-        </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={refresh}>
+              Refresh Overview
+            </Button>
+            <Link
+              href={dashboard?.placement ? '/student/tasks' : '/student/companies'}
+              className={buttonVariants({ variant: 'primary', size: 'sm' })}
+            >
+              {dashboard?.placement ? 'Open Tasks' : 'Browse Companies'}
+            </Link>
+          </div>
+        </header>
 
         {isLoading && <PageLoader message="Loading your student overview..." />}
 
         {!isLoading && errorMessage && (
-          <Card>
-            <CardContent className="flex flex-col items-start justify-between gap-3 p-6 sm:flex-row sm:items-center">
-              <p className="text-sm text-destructive">{errorMessage}</p>
-              <Button variant="outline" size="sm" onClick={refresh}>
-                Retry
-              </Button>
-            </CardContent>
-          </Card>
+          <Alert variant="error" title="Could not load student dashboard">
+            <p>{errorMessage}</p>
+            <Button
+              className="mt-3"
+              size="sm"
+              variant="outline"
+              onClick={refresh}
+            >
+              Retry
+            </Button>
+          </Alert>
         )}
 
-        {!isLoading && !errorMessage && dashboard && (
+        {!isLoading && !errorMessage && dashboard && progressDonut && (
           <>
-            <Card className="flex flex-col justify-between">
-              <div>
-                <CardHeader className="border-b border-border pb-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="text-lg">Profile Status</CardTitle>
-                      <CardDescription>
-                        {dashboard.eligibility.fullName} · {dashboard.eligibility.studentId}
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant={
-                          dashboard.eligibility.enrollmentStatus === 'ACTIVE'
-                            ? 'primary'
-                            : 'warning'
-                        }
-                      >
-                        Enrollment: {formatEnum(dashboard.eligibility.enrollmentStatus)}
-                      </Badge>
-                      <Badge
-                        variant={
-                          dashboard.eligibility.canApply ? 'success' : 'destructive'
-                        }
-                      >
-                        {dashboard.eligibility.canApply
-                          ? 'Eligible to Apply'
-                          : 'Application Restricted'}
-                      </Badge>
-                      {dashboard.eligibility.hasActivePlacement && (
-                        <Badge variant="secondary">Active Placement Assigned</Badge>
-                      )}
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4 pt-4 text-sm">
-                  <div className="grid gap-3 rounded-md border border-border bg-background p-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
-                    <div>
-                      <p className="text-muted-foreground">Department</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.department}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Program</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {formatEnum(dashboard.eligibility.program)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Batch</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.batch}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Gender</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.gender
-                          ? formatEnum(dashboard.eligibility.gender)
-                          : 'Not recorded'}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Verified CGPA</p>
-                      <p className="mt-0.5 font-semibold text-foreground">
-                        {dashboard.eligibility.cgpa !== null
-                          ? dashboard.eligibility.cgpa.toFixed(2)
-                          : 'Not recorded'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {!dashboard.eligibility.canApply &&
-                    !dashboard.eligibility.hasActivePlacement &&
-                    dashboard.eligibility.reasons.length > 0 && (
-                      <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-destructive">
-                        <ul className="list-disc space-y-0.5 pl-4">
-                          {dashboard.eligibility.reasons.map((reason) => (
-                            <li key={reason}>{reason}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                </CardContent>
+            <section
+              aria-label="Key metrics"
+              className="grid gap-4 lg:grid-cols-12"
+            >
+              <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8">
+                <MetricCard
+                  title="Internship Applications"
+                  value={dashboard.applicationsSummary.total}
+                  detail={`Pending: ${dashboard.applicationsSummary.pending} · Approved: ${dashboard.applicationsSummary.approved}`}
+                  href="/student/companies"
+                  actionLabel="Manage applications"
+                  icon={<BriefcaseIcon />}
+                />
+                <MetricCard
+                  title="Assigned Tasks"
+                  value={dashboard.tasksSummary.total}
+                  detail={`Pending: ${dashboard.tasksSummary.pending} · Submitted: ${dashboard.tasksSummary.submitted} · Completed: ${dashboard.tasksSummary.completed}`}
+                  href="/student/tasks"
+                  actionLabel="Open tasks"
+                  icon={<ChecklistIcon />}
+                />
+                <MetricCard
+                  title="Internship Reports"
+                  value={dashboard.reportsSummary.total}
+                  detail={`Submitted: ${dashboard.reportsSummary.submitted} · Revisions: ${dashboard.reportsSummary.revisionRequested} · Approved: ${dashboard.reportsSummary.approved}`}
+                  href="/student/reports"
+                  actionLabel="Open reports"
+                  icon={<DocumentIcon />}
+                />
+                <MetricCard
+                  title="Unread Notifications"
+                  value={dashboard.unreadNotificationsCount}
+                  detail={
+                    dashboard.unreadNotificationsCount === 1
+                      ? '1 unread alert waiting'
+                      : `${dashboard.unreadNotificationsCount} unread alerts waiting`
+                  }
+                  href="/student/notifications"
+                  actionLabel="Open notifications"
+                  icon={<BellIcon />}
+                />
               </div>
 
-              <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                <span className="text-xs text-muted-foreground">
-                  Academic Year {dashboard.eligibility.academicYear}
-                </span>
-                <Link
-                  href={
-                    dashboard.eligibility.hasActivePlacement
-                      ? '/student/placement'
-                      : '/student/companies'
-                  }
-                >
-                  <Button size="sm" variant="outline">
-                    {dashboard.eligibility.hasActivePlacement
-                      ? 'View My Placement'
-                      : 'Browse Companies'}
-                  </Button>
-                </Link>
-              </CardFooter>
-            </Card>
+              <Card className="lg:col-span-4">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">
+                    {progressDonut.title}
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    {progressDonut.subtitle}
+                  </p>
+                </CardHeader>
+                <CardContent className="pt-2">
+                  <DonutChart
+                    ariaLabel={progressDonut.title}
+                    centerLabel={progressDonut.centerLabel}
+                    data={progressDonut.data}
+                  />
+                </CardContent>
+              </Card>
+            </section>
 
-            <div className="grid gap-5 lg:grid-cols-2">
-              <Card className="flex flex-col justify-between">
-                <div>
-                  <CardHeader className="border-b border-border pb-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <CardTitle className="text-lg">
-                          My Placement &amp; Assigned Team
-                        </CardTitle>
-                      </div>
-                      {dashboard.placement ? (
-                        <Badge
-                          variant={
-                            PLACEMENT_STATUS_VARIANTS[dashboard.placement.status]
-                          }
-                        >
-                          {formatEnum(dashboard.placement.status)}
-                        </Badge>
-                      ) : (
-                        <Badge variant="warning">Pending Assignment</Badge>
-                      )}
-                    </div>
-                  </CardHeader>
+            <section
+              aria-label="Activity and evaluation overview"
+              className="grid gap-4 lg:grid-cols-12"
+            >
+              <Card className="lg:col-span-6">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Activity Overview</CardTitle>
+                  <p className="text-sm text-muted-foreground">
+                    Volume across your internship workflows.
+                  </p>
+                </CardHeader>
+                <CardContent className="pt-2">
+                  <BarChart
+                    ariaLabel="Internship workflow activity totals"
+                    data={activityBars}
+                  />
+                </CardContent>
+              </Card>
 
-                  <CardContent className="space-y-4 pt-4 text-sm">
-                    {dashboard.placement ? (
-                      <>
-                        <div className="rounded-md bg-muted/50 p-3.5">
-                          <p className="text-base font-semibold text-foreground">
-                            {dashboard.placement.company.name}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {dashboard.placement.company.industrySector} ·{' '}
-                            {dashboard.placement.company.address}
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Period: {formatDate(dashboard.placement.startDate)} –{' '}
-                            {formatDate(dashboard.placement.endDate)}
-                          </p>
-                        </div>
-
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="rounded-md border border-border bg-background p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                Academic Mentor
-                              </p>
-                              <Badge
-                                variant={resolvedMentor ? 'success' : 'warning'}
-                              >
-                                {resolvedMentor ? 'Assigned' : 'Pending'}
-                              </Badge>
-                            </div>
-                            {resolvedMentor ? (
-                              <div className="mt-2 space-y-0.5">
-                                <p className="text-sm font-medium text-foreground">
-                                  {resolvedMentor.fullName}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {resolvedMentor.staffId}
-                                </p>
-                                <p className="truncate text-xs text-muted-foreground">
-                                  {resolvedMentor.email}
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="mt-2 text-xs text-muted-foreground">
-                                Waiting for Department Head mentor assignment.
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="rounded-md border border-border bg-background p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                Industry Supervisor
-                              </p>
-                              <Badge
-                                variant={resolvedSupervisor ? 'success' : 'warning'}
-                              >
-                                {resolvedSupervisor ? 'Assigned' : 'Pending'}
-                              </Badge>
-                            </div>
-                            {resolvedSupervisor ? (
-                              <div className="mt-2 space-y-0.5">
-                                <p className="text-sm font-medium text-foreground">
-                                  {resolvedSupervisor.fullName}
-                                </p>
-                                <p className="truncate text-xs text-muted-foreground">
-                                  {resolvedSupervisor.email}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {resolvedSupervisor.phoneNumber ||
-                                    'No phone provided'}
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="mt-2 text-xs text-muted-foreground">
-                                Waiting for company representative supervisor assignment.
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="rounded-md border border-border bg-muted/30 p-3.5 text-xs text-muted-foreground">
-                          Pending assignment.
-                        </div>
-                        {resolvedMentor && (
-                          <div className="rounded-md border border-border bg-background p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                Academic Mentor (Assigned)
-                              </p>
-                              <Badge variant="success">Assigned</Badge>
-                            </div>
-                            <p className="mt-1.5 text-sm font-medium text-foreground">
-                              {resolvedMentor.fullName}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {resolvedMentor.staffId} · {resolvedMentor.email}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </CardContent>
-                </div>
-
-                <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                  <span className="text-xs text-muted-foreground">
-                    {dashboard.placement
-                      ? `Academic Year ${dashboard.placement.academicYear}`
-                      : `${dashboard.applicationsSummary.pending} pending application(s)`}
-                  </span>
-                  <Link
-                    href={
-                      dashboard.placement
-                        ? '/student/placement'
-                        : '/student/companies'
+              <Card className="lg:col-span-6">
+                <CardHeader className="flex-row items-start justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-base">
+                      Evaluations & Appeals
+                    </CardTitle>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Published grade summary and appeal tracking.
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      dashboard.gradesSummary.isDepartmentalResultPublished
+                        ? 'success'
+                        : 'outline'
                     }
                   >
-                    <Button size="sm" variant="primary">
+                    {dashboard.gradesSummary.isDepartmentalResultPublished
+                      ? 'Published'
+                      : 'Pending Result'}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <CompactStat
+                      label="Finalized Grades"
+                      value={dashboard.gradesSummary.finalizedEvaluationCount}
+                    />
+                    <CompactStat
+                      label="Letter Grade"
+                      value={
+                        dashboard.gradesSummary.isDepartmentalResultPublished &&
+                        dashboard.gradesSummary.letterGrade
+                          ? dashboard.gradesSummary.letterGrade
+                          : '—'
+                      }
+                    />
+                    <CompactStat
+                      label="Submitted Appeals"
+                      value={dashboard.appealsSummary.total}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
+                    <span>
+                      Appeals — Open: {dashboard.appealsSummary.open} · Under
+                      review: {dashboard.appealsSummary.underReview} · Resolved:{' '}
+                      {dashboard.appealsSummary.resolved}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href="/student/grades"
+                        className={buttonVariants({
+                          variant: 'outline',
+                          size: 'sm',
+                        })}
+                      >
+                        View Grades
+                      </Link>
+                      <Link
+                        href="/student/appeals"
+                        className={buttonVariants({
+                          variant: 'outline',
+                          size: 'sm',
+                        })}
+                      >
+                        Open Appeals
+                      </Link>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </section>
+
+            <section
+              aria-label="Placement and defense details"
+              className="grid gap-5 lg:grid-cols-2"
+            >
+              <Card>
+                <CardHeader className="flex-row items-start justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-base">
+                      My Placement & Assigned Team
+                    </CardTitle>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Host organization, academic mentor, and industry
+                      supervisor.
+                    </p>
+                  </div>
+                  <Badge
+                    variant={dashboard.placement ? 'success' : 'warning'}
+                  >
+                    {dashboard.placement
+                      ? formatEnum(dashboard.placement.status)
+                      : 'Pending Assignment'}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {dashboard.placement ? (
+                    <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4 text-sm">
+                      <div>
+                        <p className="font-semibold text-foreground">
+                          {dashboard.placement.company.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {dashboard.placement.company.industrySector} ·{' '}
+                          {dashboard.placement.company.address}
+                        </p>
+                      </div>
+                      <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
+                        <div>
+                          <p className="text-xs font-medium text-muted-foreground">
+                            University Mentor
+                          </p>
+                          <p className="mt-0.5 font-medium text-foreground">
+                            {resolvedMentor
+                              ? resolvedMentor.fullName
+                              : 'Not assigned yet'}
+                          </p>
+                          {resolvedMentor && (
+                            <p className="text-xs text-muted-foreground">
+                              {resolvedMentor.email}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-muted-foreground">
+                            Industry Supervisor
+                          </p>
+                          <p className="mt-0.5 font-medium text-foreground">
+                            {resolvedSupervisor
+                              ? resolvedSupervisor.fullName
+                              : 'Not assigned yet'}
+                          </p>
+                          {resolvedSupervisor && (
+                            <p className="text-xs text-muted-foreground">
+                              {resolvedSupervisor.email}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+                      Pending assignment.
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                    <span className="text-xs text-muted-foreground">
+                      {dashboard.applicationsSummary.pending} pending
+                      application(s)
+                    </span>
+                    <Link
+                      href={
+                        dashboard.placement
+                          ? '/student/placement'
+                          : '/student/companies'
+                      }
+                      className={buttonVariants({
+                        variant: 'primary',
+                        size: 'sm',
+                      })}
+                    >
                       {dashboard.placement
-                        ? 'View Full Placement'
+                        ? 'View Placement Details'
                         : 'Browse Companies'}
-                    </Button>
-                  </Link>
-                </CardFooter>
+                    </Link>
+                  </div>
+                </CardContent>
               </Card>
 
-              <Card className="flex flex-col justify-between">
-                <div>
-                  <CardHeader className="border-b border-border pb-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <CardTitle className="text-lg">
-                          Defense Schedule
-                        </CardTitle>
-                      </div>
-                      {nextSchedule ? (
-                        <Badge variant={SCHEDULE_STATUS_VARIANTS[nextSchedule.status]}>
-                          {formatEnum(nextSchedule.status)}
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">Not Scheduled</Badge>
+              <Card>
+                <CardHeader className="flex-row items-start justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-base">Defense Schedule</CardTitle>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Assigned room, session window, and evaluation panel.
+                    </p>
+                  </div>
+                  <Badge
+                    variant={nextSchedule ? 'primary' : 'outline'}
+                  >
+                    {nextSchedule ? nextSchedule.statusLabel : 'Not Scheduled'}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {nextSchedule ? (
+                    <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-4 text-sm">
+                      <p className="font-semibold text-foreground">
+                        {nextSchedule.projectTitle}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {nextSchedule.room.name} ({nextSchedule.room.buildingLocation}) ·{' '}
+                        {formatDate(nextSchedule.room.date)} ·{' '}
+                        {nextSchedule.room.sessionWindow}
+                      </p>
+                      {nextSchedule.panelMembers.length > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Panel:{' '}
+                          {nextSchedule.panelMembers
+                            .map((member) => member.fullName)
+                            .join(', ')}
+                        </p>
                       )}
                     </div>
-                  </CardHeader>
+                  ) : (
+                    <div className="rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+                      Not scheduled yet.
+                    </div>
+                  )}
 
-                  <CardContent className="space-y-4 pt-4 text-sm">
-                    {nextSchedule ? (
-                      <>
-                        <div className="rounded-md bg-muted/50 p-3.5">
-                          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Defense Project Title
-                          </p>
-                          <p className="mt-1 text-base font-semibold text-foreground">
-                            {nextSchedule.projectTitle}
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {nextSchedule.room.name} ·{' '}
-                            {nextSchedule.room.buildingLocation}
-                          </p>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-background p-3 text-xs">
-                          <div>
-                            <p className="text-muted-foreground">Date</p>
-                            <p className="mt-0.5 font-semibold text-foreground">
-                              {formatDate(nextSchedule.scheduledStartTime)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Time Window</p>
-                            <p className="mt-0.5 font-semibold text-foreground">
-                              {formatTimeRange(
-                                nextSchedule.scheduledStartTime,
-                                nextSchedule.scheduledEndTime
-                              )}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Panel Members</p>
-                            <p className="mt-0.5 font-semibold text-foreground">
-                              {nextSchedule.panelMembers.length} assigned
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Session</p>
-                            <p className="mt-0.5 font-semibold text-foreground">
-                              {nextSchedule.room.sessionWindow}
-                            </p>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
-                        Not scheduled yet.
-                      </div>
-                    )}
-                  </CardContent>
-                </div>
-
-                <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                  <span className="text-xs text-muted-foreground">
-                    {dashboard.defenseSchedules.length} scheduled session
-                    {dashboard.defenseSchedules.length === 1 ? '' : 's'}
-                  </span>
-                  <Link href="/student/schedule">
-                    <Button size="sm" variant="outline">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                    <span className="text-xs text-muted-foreground">
+                      {dashboard.defenseSchedules.length} scheduled session(s)
+                    </span>
+                    <Link
+                      href="/student/schedule"
+                      className={buttonVariants({
+                        variant: 'outline',
+                        size: 'sm',
+                      })}
+                    >
                       Open Defense Schedule
-                    </Button>
-                  </Link>
-                </CardFooter>
-              </Card>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Internship Applications</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.applicationsSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Pending: {dashboard.applicationsSummary.pending} · Approved:{' '}
-                    {dashboard.applicationsSummary.approved}
-                  </p>
-                  <Link href="/student/companies">
-                    <Button size="sm" variant="outline">
-                      Manage Applications
-                    </Button>
-                  </Link>
+                    </Link>
+                  </div>
                 </CardContent>
               </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Assigned Tasks</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.tasksSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Pending: {dashboard.tasksSummary.pending} · Submitted:{' '}
-                    {dashboard.tasksSummary.submitted} · Completed:{' '}
-                    {dashboard.tasksSummary.completed}
-                  </p>
-                  <Link href="/student/tasks">
-                    <Button size="sm" variant="outline">
-                      Open Tasks
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Internship Reports</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.reportsSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Submitted: {dashboard.reportsSummary.submitted} · Revisions:{' '}
-                    {dashboard.reportsSummary.revisionRequested} · Approved:{' '}
-                    {dashboard.reportsSummary.approved}
-                  </p>
-                  <Link href="/student/reports">
-                    <Button size="sm" variant="outline">
-                      Open Reports
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Submitted Appeals</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.appealsSummary.total}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    Open: {dashboard.appealsSummary.open} · Under Review:{' '}
-                    {dashboard.appealsSummary.underReview} · Resolved:{' '}
-                    {dashboard.appealsSummary.resolved}
-                  </p>
-                  <Link href="/student/appeals">
-                    <Button size="sm" variant="outline">
-                      Open Appeals
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Evaluations &amp; Grades</CardDescription>
-                  <CardTitle className="text-2xl">
-                    {dashboard.gradesSummary.isDepartmentalResultPublished &&
-                    dashboard.gradesSummary.totalScore !== null
-                      ? `${dashboard.gradesSummary.totalScore}/${dashboard.gradesSummary.totalMaxScore ?? 100}${
-                          dashboard.gradesSummary.letterGrade
-                            ? ` (${dashboard.gradesSummary.letterGrade})`
-                            : ''
-                        }`
-                      : `${dashboard.gradesSummary.finalizedEvaluationCount} Finalized`}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    {dashboard.gradesSummary.isDepartmentalResultPublished
-                      ? 'Official departmental marks available.'
-                      : 'Results not available yet.'}
-                  </p>
-                  <Link href="/student/grades">
-                    <Button size="sm" variant="outline">
-                      View Grades
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardDescription>Unread Notifications</CardDescription>
-                  <CardTitle className="text-2xl text-primary">
-                    {dashboard.unreadNotificationsCount}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-muted-foreground">
-                  <p>
-                    {dashboard.unreadNotificationsCount > 0
-                      ? `${dashboard.unreadNotificationsCount} unread alert${
-                          dashboard.unreadNotificationsCount === 1 ? '' : 's'
-                        }`
-                      : 'All notifications read'}
-                  </p>
-                  <Link href="/student/notifications">
-                    <Button size="sm" variant="outline">
-                      Open Notifications
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-            </div>
+            </section>
           </>
         )}
       </div>
     </RoleGuard>
+  );
+}
+
+function BriefcaseIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M9 6V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1m4 0H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChecklistIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function DocumentIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14 2v6h6M8 13h8M8 17h6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function BellIcon() {
+  return (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

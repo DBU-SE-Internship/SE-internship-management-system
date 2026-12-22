@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  ALLOWED_FILE_DESCRIPTION,
+  ALLOWED_FILE_EXTENSIONS,
+  ALLOWED_FILE_MIME_TYPES_SET,
+} from '../../../shared/constants/fileTypes';
 
 const taskTypeEnum = z.enum(['TASK', 'PROJECT']);
 
@@ -26,18 +31,15 @@ const assignmentScopeEnum = z.enum([
 
 const orderEnum = z.enum(['asc', 'desc']);
 
-export const MAX_ATTACHMENT_SIZE_BYTES = 5 * 1024 * 1024;
+export const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_ATTACHMENT_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ...ALLOWED_FILE_MIME_TYPES_SET,
   'application/octet-stream',
 ]);
-const ALLOWED_ATTACHMENT_EXTENSIONS = ['.pdf', '.doc', '.docx'];
 
 export function hasAllowedAttachmentExtension(fileName: string): boolean {
   const lower = fileName.toLowerCase();
-  return ALLOWED_ATTACHMENT_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return ALLOWED_FILE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 function isSafeHttpUrl(url: string): boolean {
@@ -77,7 +79,7 @@ const attachmentMetadataShape = {
     .number()
     .int()
     .min(1)
-    .max(MAX_ATTACHMENT_SIZE_BYTES, 'Attachment must not exceed 5 MB')
+    .max(MAX_ATTACHMENT_SIZE_BYTES, 'Attachment must not exceed 10 MB')
     .nullable()
     .optional(),
 };
@@ -93,17 +95,17 @@ function validateAttachmentFields(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['attachmentName'],
-      message: 'Only .pdf, .doc, and .docx documents are allowed.',
+      message: `Unsupported file type. Allowed formats: ${ALLOWED_FILE_DESCRIPTION}.`,
     });
   }
   if (
     data.attachmentMimeType &&
-    !ALLOWED_ATTACHMENT_MIME_TYPES.has(data.attachmentMimeType)
+    !ALLOWED_ATTACHMENT_MIME_TYPES.has(data.attachmentMimeType.toLowerCase())
   ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['attachmentMimeType'],
-      message: 'Unsupported attachment MIME type. Allowed: PDF, DOC, DOCX.',
+      message: `Unsupported attachment MIME type. Allowed formats: ${ALLOWED_FILE_DESCRIPTION}.`,
     });
   }
 }

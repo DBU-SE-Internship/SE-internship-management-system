@@ -6,6 +6,8 @@ const TWO_LETTERS_REGEX = /\p{L}.*\p{L}/u;
 const PERSON_NAME_ALLOWED_REGEX = /^[\p{L}][\p{L}\s'.-]*$/u;
 const LABEL_TEXT_ALLOWED_REGEX = /^[\p{L}.][\p{L}\s'.&#+/():,-]*$/u;
 const PHONE_ALLOWED_REGEX = /^\+?[0-9\s()-]{7,20}$/;
+const ETHIOPIAN_MOBILE_REGEX = /^(?:\+251[79]\d{8}|0[79]\d{8})$/;
+const ETHIOPIAN_PHONE_CHARS_REGEX = /^[+0-9\s()-]+$/;
 const TIN_ALLOWED_REGEX = /^[A-Za-z0-9-]{3,50}$/;
 const COURSE_CODE_ALLOWED_REGEX = /^[A-Za-z][A-Za-z0-9\s-]{1,23}$/;
 
@@ -35,6 +37,14 @@ export function isValidPhoneNumber(value: string): boolean {
   }
   const digitCount = value.replace(/\D/g, '').length;
   return digitCount >= 7 && digitCount <= 15;
+}
+
+export function isValidEthiopianMobilePhone(value: string): boolean {
+  if (!ETHIOPIAN_PHONE_CHARS_REGEX.test(value)) {
+    return false;
+  }
+  const normalized = value.replace(/[\s()-]/g, '');
+  return ETHIOPIAN_MOBILE_REGEX.test(normalized);
 }
 
 export function isValidHttpUrl(value: string): boolean {
@@ -261,6 +271,22 @@ export function optionalPhoneNullable(label = 'Phone number') {
       .refine(
         isValidPhoneNumber,
         `${label} must be a valid phone number (7–15 digits)`
+      )
+      .nullable()
+      .optional()
+  );
+}
+
+export function optionalEthiopianPhoneNullable(label = 'Phone number') {
+  return z.preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z
+      .string()
+      .trim()
+      .refine(
+        isValidEthiopianMobilePhone,
+        `${label} must be a valid Ethiopian phone number (09..., 07..., +2519..., or +2517...)`
       )
       .nullable()
       .optional()

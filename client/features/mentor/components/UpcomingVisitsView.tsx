@@ -287,15 +287,6 @@ export function UpcomingVisitsView() {
             >
               Filter{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
             </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setCreateError(null);
-                setShowCreateModal(true);
-              }}
-            >
-              + Schedule Visit
-            </Button>
             <Link
               href="/mentor"
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
@@ -451,36 +442,6 @@ export function UpcomingVisitsView() {
                             >
                               Record Observations
                             </Button>
-                          )}
-                          {isActive && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busyVisitId === visit.id}
-                                onClick={() => {
-                                  setRescheduleVisitId(
-                                    rescheduleVisitId === visit.id ? null : visit.id
-                                  );
-                                  setCompleteVisitId(null);
-                                  setRescheduleDate(
-                                    toDatetimeLocalValue(visit.scheduledAt)
-                                  );
-                                  setRescheduleLocation(visit.location);
-                                  setActionError(null);
-                                }}
-                              >
-                                Reschedule
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                isLoading={busyVisitId === visit.id}
-                                onClick={() => void handleCancelVisit(visit.id)}
-                              >
-                                Cancel
-                              </Button>
-                            </>
                           )}
                           {visit.status === 'COMPLETED' &&
                             (visit.observations || visit.recommendations) && (

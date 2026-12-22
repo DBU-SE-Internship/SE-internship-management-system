@@ -77,13 +77,9 @@ const rawChatAttachmentParser = express.raw({
   type: [
     'image/png',
     'image/jpeg',
-    'image/webp',
-    'image/gif',
     'application/pdf',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'text/plain',
-    'application/zip',
   ],
   limit: '5mb',
 });

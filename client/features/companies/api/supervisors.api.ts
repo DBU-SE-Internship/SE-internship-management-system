@@ -103,3 +103,13 @@ export async function reactivateCompanySupervisor(
   );
   return response.data;
 }
+
+export async function resetCompanySupervisorPassword(
+  supervisorId: string
+): Promise<CompanySupervisorDetail> {
+  const response = await apiClient<CompanySupervisorDetail>(
+    `/companies/me/supervisors/${encodeURIComponent(supervisorId)}/reset-password`,
+    { method: 'POST' }
+  );
+  return response.data;
+}

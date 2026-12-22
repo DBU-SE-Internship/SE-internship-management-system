@@ -77,3 +77,26 @@ export const resetPasswordSchema = z
 
 export type ForgotPasswordDTO = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordDTO = z.infer<typeof resetPasswordSchema>;
+
+const ETHIOPIAN_PHONE_REGEX = /^(?:\+251|0)[79]\d{8}$/;
+
+export const updateProfileSchema = z.object({
+  phoneNumber: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .regex(
+          ETHIOPIAN_PHONE_REGEX,
+          'Phone number must start with +2519, +2517, 09, or 07 followed by 8 digits'
+        ),
+    ])
+    .nullable()
+    .optional()
+    .transform((value) =>
+      value && value.trim().length > 0 ? value.trim() : null
+    ),
+});
+
+export type UpdateProfileDTO = z.infer<typeof updateProfileSchema>;

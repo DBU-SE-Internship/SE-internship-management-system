@@ -2,9 +2,6 @@ import { prisma } from '../../../config/prisma';
 import type { AuthenticatedUser } from '../../../shared/types/express';
 import { AppError } from '../../../shared/utils/AppError';
 import type {
-  ReportStatus,
-  StudentAcademicMilestoneItemDTO,
-  StudentAcademicMilestonesDTO,
   StudentDashboardSummaryDTO,
   StudentDefenseScheduleDTO,
   StudentDefenseScheduleStatus,
@@ -135,31 +132,6 @@ function mapDefenseScheduleToDTO(schedule: {
   };
 }
 
-function computeInterimDeadline(startDate: Date, endDate: Date): Date {
-  const startMs = startDate.getTime();
-  const endMs = endDate.getTime();
-  if (endMs <= startMs) {
-    return new Date(startMs);
-  }
-  const midpoint = new Date(startMs + Math.floor((endMs - startMs) / 2));
-  midpoint.setUTCHours(23, 59, 59, 999);
-  return midpoint;
-}
-
-function resolveDeadlineMilestoneStatus(
-  deadline: Date,
-  reportStatus: ReportStatus | null,
-  nowMs: number
-): StudentAcademicMilestoneItemDTO['status'] {
-  if (reportStatus === 'APPROVED' || reportStatus === 'SUBMITTED') {
-    return 'COMPLETED';
-  }
-  if (reportStatus === 'REVISION_REQUESTED') {
-    return 'IN_PROGRESS';
-  }
-  return deadline.getTime() < nowMs ? 'OVERDUE' : 'UPCOMING';
-}
-
 export async function getStudentDefenseSchedules(
   studentUserId: string
 ): Promise<StudentDefenseScheduleDTO[]> {
@@ -194,130 +166,6 @@ export async function getStudentDefenseScheduleById(
   }
 
   return mapDefenseScheduleToDTO(schedule);
-}
-
-export async function getStudentAcademicMilestones(
-  user: AuthenticatedUser
-): Promise<StudentAcademicMilestonesDTO> {
-  const [placement, reports, schedules] = await Promise.all([
-    getMyPlacement(user),
-    prisma.report.findMany({
-      where: {
-        studentId: user.id,
-        reportType: 'FINAL',
-      },
-      orderBy: { updatedAt: 'desc' },
-      select: {
-        reportType: true,
-        status: true,
-      },
-    }),
-    getStudentDefenseSchedules(user.id),
-  ]);
-
-  const latestFinal =
-    reports.find((item) => item.reportType === 'FINAL') ?? null;
-
-  if (!placement) {
-    return {
-      hasPlacement: false,
-      placementId: null,
-      companyName: null,
-      academicYear: null,
-      internshipStartDate: null,
-      internshipEndDate: null,
-      interimReportDeadline: null,
-      finalReportDeadline: null,
-      interimReportStatus: null,
-      finalReportStatus: latestFinal?.status ?? null,
-      milestones: [],
-    };
-  }
-
-  const startDate = new Date(placement.startDate);
-  const endDate = new Date(placement.endDate);
-  const interimDeadline = computeInterimDeadline(startDate, endDate);
-  const finalDeadline = new Date(endDate);
-  finalDeadline.setUTCHours(23, 59, 59, 999);
-
-  const nowMs = Date.now();
-  const milestones: StudentAcademicMilestoneItemDTO[] = [
-    {
-      key: 'INTERNSHIP_START',
-      title: 'Internship Start Date',
-      description: `Begin internship placement at ${placement.company.name}.`,
-      date: startDate.toISOString(),
-      status: startDate.getTime() <= nowMs ? 'COMPLETED' : 'UPCOMING',
-    },
-    {
-      key: 'INTERIM_REPORT_DEADLINE',
-      title: 'Interim Report Deadline',
-      description:
-        'Mid-internship progress report due for Academic Mentor review.',
-      date: interimDeadline.toISOString(),
-      status: resolveDeadlineMilestoneStatus(
-        interimDeadline,
-        null,
-        nowMs
-      ),
-    },
-    {
-      key: 'FINAL_REPORT_DEADLINE',
-      title: 'Final Report Deadline',
-      description:
-        'Comprehensive final internship report due before defense.',
-      date: finalDeadline.toISOString(),
-      status: resolveDeadlineMilestoneStatus(
-        finalDeadline,
-        latestFinal?.status ?? null,
-        nowMs
-      ),
-    },
-    {
-      key: 'INTERNSHIP_END',
-      title: 'Internship End Date',
-      description: `Completion of scheduled placement period at ${placement.company.name}.`,
-      date: endDate.toISOString(),
-      status:
-        placement.status === 'COMPLETED' || endDate.getTime() < nowMs
-          ? 'COMPLETED'
-          : startDate.getTime() <= nowMs
-            ? 'IN_PROGRESS'
-            : 'UPCOMING',
-    },
-  ];
-
-  const primaryDefense = schedules[0];
-  if (primaryDefense) {
-    milestones.push({
-      key: 'DEFENSE_SESSION',
-      title: 'Internship Defense Session',
-      description: `${primaryDefense.projectTitle} — ${primaryDefense.room.name}`,
-      date: primaryDefense.scheduledStartTime,
-      status:
-        primaryDefense.status === 'EVALUATED'
-          ? 'COMPLETED'
-          : primaryDefense.status === 'RESCHEDULED'
-            ? 'RESCHEDULED'
-            : primaryDefense.status === 'IN_PROGRESS'
-              ? 'IN_PROGRESS'
-              : 'UPCOMING',
-    });
-  }
-
-  return {
-    hasPlacement: true,
-    placementId: placement.id,
-    companyName: placement.company.name,
-    academicYear: placement.academicYear,
-    internshipStartDate: startDate.toISOString(),
-    internshipEndDate: endDate.toISOString(),
-    interimReportDeadline: interimDeadline.toISOString(),
-    finalReportDeadline: finalDeadline.toISOString(),
-    interimReportStatus: null,
-    finalReportStatus: latestFinal?.status ?? null,
-    milestones,
-  };
 }
 
 export async function getStudentDashboardSummary(
