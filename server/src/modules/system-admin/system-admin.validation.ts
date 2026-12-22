@@ -105,8 +105,53 @@ export const updateUserStatusSchema = z.object({
   status: z.enum([USER_STATUSES.ACTIVE, USER_STATUSES.INACTIVE]),
 });
 
+const BATCH_YEAR_REGEX = /^\d{4}$/;
+
+export const rolloverPreviewQuerySchema = z.object({
+  closingBatch: z
+    .string()
+    .trim()
+    .regex(BATCH_YEAR_REGEX, 'Closing batch must be a 4-digit year (e.g., 2022)'),
+  academicYear: z
+    .string()
+    .trim()
+    .min(4, 'Academic year is required')
+    .max(20, 'Academic year cannot exceed 20 characters'),
+});
+
+export const executeRolloverSchema = z
+  .object({
+    closingBatch: z
+      .string()
+      .trim()
+      .regex(BATCH_YEAR_REGEX, 'Closing batch must be a 4-digit year (e.g., 2022)'),
+    academicYear: z
+      .string()
+      .trim()
+      .min(4, 'Academic year is required')
+      .max(20, 'Academic year cannot exceed 20 characters'),
+    nextBatch: z
+      .string()
+      .trim()
+      .regex(BATCH_YEAR_REGEX, 'Next batch must be a 4-digit year (e.g., 2023)'),
+    confirmText: z.string().trim().min(1, 'Confirmation text is required'),
+    deactivateGraduatedStudents: z.boolean().default(false),
+  })
+  .refine(
+    (data) =>
+      data.confirmText === data.closingBatch ||
+      data.confirmText === data.academicYear,
+    {
+      message:
+        'Confirmation text must match the closing batch or academic year',
+      path: ['confirmText'],
+    }
+  );
+
 export type AuditLogsQueryDTO = z.infer<typeof auditLogsQuerySchema>;
 export type UsersQueryDTO = z.infer<typeof usersQuerySchema>;
 export type SessionsQueryDTO = z.infer<typeof sessionsQuerySchema>;
 export type CreateDepartmentHeadDTO = z.infer<typeof createDepartmentHeadSchema>;
 export type UpdateUserStatusDTO = z.infer<typeof updateUserStatusSchema>;
+export type RolloverPreviewQueryDTO = z.infer<typeof rolloverPreviewQuerySchema>;
+export type ExecuteRolloverDTO = z.infer<typeof executeRolloverSchema>;

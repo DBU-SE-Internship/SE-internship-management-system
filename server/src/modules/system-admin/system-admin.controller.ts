@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { ApiResponse } from '../../shared/utils/apiResponse';
 import {
   createDepartmentHeadAccount,
+  executeCycleRollover,
+  getCycleRolloverPreview,
   getPlatformAnalytics,
   getSystemHealth,
   listActiveAdminSessions,
@@ -12,9 +14,11 @@ import {
 } from './system-admin.service';
 import {
   auditLogsQuerySchema,
+  rolloverPreviewQuerySchema,
   sessionsQuerySchema,
   usersQuerySchema,
   type CreateDepartmentHeadDTO,
+  type ExecuteRolloverDTO,
   type UpdateUserStatusDTO,
 } from './system-admin.validation';
 
@@ -148,6 +152,46 @@ export async function revokeAdminSessionHandler(
       req.ip || req.socket.remoteAddress || null
     );
     ApiResponse.success(res, null, 'Session revoked successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getCycleRolloverPreviewHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const query = rolloverPreviewQuerySchema.parse(req.query);
+    const preview = await getCycleRolloverPreview(query);
+    ApiResponse.success(
+      res,
+      preview,
+      'Academic cycle rollover preview generated successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function executeCycleRolloverHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await executeCycleRollover(
+      req.user!.id,
+      req.body as ExecuteRolloverDTO,
+      req.headers,
+      req.ip || req.socket.remoteAddress || null
+    );
+    ApiResponse.success(
+      res,
+      result,
+      'Academic cycle rollover completed successfully'
+    );
   } catch (error) {
     next(error);
   }

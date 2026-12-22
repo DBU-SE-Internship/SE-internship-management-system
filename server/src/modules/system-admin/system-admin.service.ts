@@ -22,6 +22,8 @@ import type {
   AdminUserListItem,
   AuditLogItem,
   CreateDepartmentHeadResult,
+  CycleRolloverExecuteResult,
+  CycleRolloverPreviewData,
   DailyAuthMetric,
   PlatformAnalyticsData,
   SecurityAlertItem,
@@ -30,6 +32,8 @@ import type {
 import type {
   AuditLogsQueryDTO,
   CreateDepartmentHeadDTO,
+  ExecuteRolloverDTO,
+  RolloverPreviewQueryDTO,
   SessionsQueryDTO,
   UsersQueryDTO,
 } from './system-admin.validation';
@@ -762,4 +766,288 @@ export async function revokeAdminSession(
     ipAddress,
     metadata: { revokedSessionId: sessionId },
   });
+}
+
+export async function getCycleRolloverPreview(
+  query: RolloverPreviewQueryDTO
+): Promise<CycleRolloverPreviewData> {
+  const batchStudents = await prisma.studentProfile.findMany({
+    where: {
+      batch: query.closingBatch,
+      enrollmentStatus: 'ACTIVE',
+    },
+    select: { userId: true },
+  });
+  const batchStudentUserIds = batchStudents.map((s) => s.userId);
+
+  const activePlacementsWhere: Prisma.PlacementWhereInput = {
+    status: { in: ['ASSIGNED', 'ACTIVE'] },
+    OR: [
+      { academicYear: query.academicYear },
+      ...(batchStudentUserIds.length > 0
+        ? [{ studentId: { in: batchStudentUserIds } }]
+        : []),
+    ],
+  };
+
+  const activePlacementsList = await prisma.placement.findMany({
+    where: activePlacementsWhere,
+    select: { id: true, studentId: true },
+  });
+  const placementIds = activePlacementsList.map((p) => p.id);
+  const affectedStudentIds = Array.from(
+    new Set([
+      ...batchStudentUserIds,
+      ...activePlacementsList.map((p) => p.studentId),
+    ])
+  );
+
+  const [
+    activeMentorAssignments,
+    activeSupervisorAssignments,
+    openCapacities,
+    activeDefenseCommitteeAccounts,
+    unpublishedGradesCount,
+    openAppealsCount,
+  ] = await Promise.all([
+    affectedStudentIds.length > 0
+      ? prisma.studentMentorAssignment.count({
+          where: {
+            studentId: { in: affectedStudentIds },
+            status: 'ACTIVE',
+          },
+        })
+      : Promise.resolve(0),
+    placementIds.length > 0
+      ? prisma.studentSupervisorAssignment.count({
+          where: {
+            placementId: { in: placementIds },
+            status: 'ACTIVE',
+          },
+        })
+      : Promise.resolve(0),
+    prisma.companyCapacity.count({
+      where: {
+        academicYear: query.academicYear,
+        status: { not: 'CLOSED' },
+      },
+    }),
+    prisma.user.count({
+      where: {
+        role: ROLES.DEFENSE_COMMITTEE,
+        status: { not: USER_STATUSES.INACTIVE },
+      },
+    }),
+    placementIds.length > 0
+      ? prisma.placement.count({
+          where: {
+            id: { in: placementIds },
+            OR: [
+              { departmentalGrade: { is: null } },
+              { departmentalGrade: { is: { isPublished: false } } },
+            ],
+          },
+        })
+      : Promise.resolve(0),
+    affectedStudentIds.length > 0
+      ? prisma.appeal.count({
+          where: {
+            studentId: { in: affectedStudentIds },
+            status: 'OPEN',
+          },
+        })
+      : Promise.resolve(0),
+  ]);
+
+  return {
+    closingBatch: query.closingBatch,
+    academicYear: query.academicYear,
+    counts: {
+      activePlacements: placementIds.length,
+      activeMentorAssignments,
+      activeSupervisorAssignments,
+      activeBatchStudents: batchStudentUserIds.length,
+      openCapacities,
+      activeDefenseCommitteeAccounts,
+    },
+    warnings: {
+      unpublishedGradesCount,
+      openAppealsCount,
+    },
+  };
+}
+
+export async function executeCycleRollover(
+  adminId: string,
+  dto: ExecuteRolloverDTO,
+  headers: IncomingHttpHeaders,
+  ipAddress?: string | null
+): Promise<CycleRolloverExecuteResult> {
+  const now = new Date();
+
+  const archivedCounts = await prisma.$transaction(async (tx) => {
+    const batchStudents = await tx.studentProfile.findMany({
+      where: {
+        batch: dto.closingBatch,
+        enrollmentStatus: 'ACTIVE',
+      },
+      select: { userId: true },
+    });
+    const batchStudentUserIds = batchStudents.map((s) => s.userId);
+
+    const activePlacementsList = await tx.placement.findMany({
+      where: {
+        status: { in: ['ASSIGNED', 'ACTIVE'] },
+        OR: [
+          { academicYear: dto.academicYear },
+          ...(batchStudentUserIds.length > 0
+            ? [{ studentId: { in: batchStudentUserIds } }]
+            : []),
+        ],
+      },
+      select: { id: true, studentId: true },
+    });
+    const placementIds = activePlacementsList.map((p) => p.id);
+    const affectedStudentIds = Array.from(
+      new Set([
+        ...batchStudentUserIds,
+        ...activePlacementsList.map((p) => p.studentId),
+      ])
+    );
+
+    const placementsResult =
+      placementIds.length > 0
+        ? await tx.placement.updateMany({
+            where: { id: { in: placementIds } },
+            data: { status: 'COMPLETED', endDate: now },
+          })
+        : { count: 0 };
+
+    const mentorAssignmentsResult =
+      affectedStudentIds.length > 0
+        ? await tx.studentMentorAssignment.updateMany({
+            where: {
+              studentId: { in: affectedStudentIds },
+              status: 'ACTIVE',
+            },
+            data: { status: 'ENDED', endedAt: now },
+          })
+        : { count: 0 };
+
+    const supervisorAssignmentsResult =
+      placementIds.length > 0
+        ? await tx.studentSupervisorAssignment.updateMany({
+            where: {
+              placementId: { in: placementIds },
+              status: 'ACTIVE',
+            },
+            data: { status: 'ENDED', endedAt: now },
+          })
+        : { count: 0 };
+
+    const studentsResult =
+      batchStudentUserIds.length > 0
+        ? await tx.studentProfile.updateMany({
+            where: {
+              userId: { in: batchStudentUserIds },
+              enrollmentStatus: 'ACTIVE',
+            },
+            data: { enrollmentStatus: 'GRADUATED' },
+          })
+        : { count: 0 };
+
+    let studentAccountsDeactivated = 0;
+    if (dto.deactivateGraduatedStudents && batchStudentUserIds.length > 0) {
+      const deactivated = await tx.user.updateMany({
+        where: {
+          id: { in: batchStudentUserIds },
+          status: { not: USER_STATUSES.INACTIVE },
+        },
+        data: { status: USER_STATUSES.INACTIVE },
+      });
+      await tx.session.deleteMany({
+        where: { userId: { in: batchStudentUserIds } },
+      });
+      studentAccountsDeactivated = deactivated.count;
+    }
+
+    const capacitiesResult = await tx.companyCapacity.updateMany({
+      where: {
+        academicYear: dto.academicYear,
+        status: { not: 'CLOSED' },
+      },
+      data: {
+        status: 'CLOSED',
+        remainingSlots: 0,
+      },
+    });
+
+    const defenseUsers = await tx.user.findMany({
+      where: {
+        role: ROLES.DEFENSE_COMMITTEE,
+        status: { not: USER_STATUSES.INACTIVE },
+      },
+      select: { id: true },
+    });
+    const defenseUserIds = defenseUsers.map((u) => u.id);
+    const defenseResult =
+      defenseUserIds.length > 0
+        ? await tx.user.updateMany({
+            where: { id: { in: defenseUserIds } },
+            data: { status: USER_STATUSES.INACTIVE },
+          })
+        : { count: 0 };
+
+    if (defenseUserIds.length > 0) {
+      await tx.session.deleteMany({
+        where: { userId: { in: defenseUserIds } },
+      });
+    }
+
+    await tx.internshipApplicationCycleSetting.upsert({
+      where: { id: 'global' },
+      create: {
+        id: 'global',
+        isOpen: false,
+        eligibleBatches: [dto.nextBatch],
+      },
+      update: {
+        isOpen: false,
+        eligibleBatches: [dto.nextBatch],
+      },
+    });
+
+    return {
+      placementsCompleted: placementsResult.count,
+      mentorAssignmentsEnded: mentorAssignmentsResult.count,
+      supervisorAssignmentsEnded: supervisorAssignmentsResult.count,
+      studentsGraduated: studentsResult.count,
+      studentAccountsDeactivated,
+      capacitiesClosed: capacitiesResult.count,
+      defenseCommitteeDeactivated: defenseResult.count,
+    };
+  });
+
+  await recordSystemAuditLog({
+    action: 'ACADEMIC_CYCLE_ROLLED_OVER',
+    outcome: 'SUCCESS',
+    actorId: adminId,
+    headers,
+    ipAddress,
+    metadata: {
+      closingBatch: dto.closingBatch,
+      academicYear: dto.academicYear,
+      nextBatch: dto.nextBatch,
+      deactivateGraduatedStudents: dto.deactivateGraduatedStudents,
+      archivedCounts,
+    },
+  });
+
+  return {
+    closingBatch: dto.closingBatch,
+    academicYear: dto.academicYear,
+    nextBatch: dto.nextBatch,
+    rolledOverAt: now.toISOString(),
+    archivedCounts,
+  };
 }
