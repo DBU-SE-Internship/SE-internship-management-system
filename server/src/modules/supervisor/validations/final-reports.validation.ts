@@ -1,4 +1,17 @@
 import { z } from 'zod';
+import type { DbuFinalReportAssessmentDTO } from '../types/final-reports.types';
+
+const EMPTY_DBU_ASSESSMENT_DEFAULTS: DbuFinalReportAssessmentDTO = {
+  organizationBenefit: '',
+  functionalArea: '',
+  functionalAreaStrengths: '',
+  overallExperienceRating: null,
+  observedDevelopment: '',
+  completedProjectsSummary: '',
+  projectRating: null,
+  wouldEmployAgain: null,
+  employAgainReason: '',
+};
 
 const overallExperienceRatingSchema = z.enum([
   'EXCELLENT',
@@ -17,7 +30,7 @@ const projectRatingSchema = z.enum([
 
 const employAgainSchema = z.enum(['YES', 'NO', 'MAYBE']);
 
-const dbuAssessmentDraftSchema = z
+export const dbuAssessmentDraftSchema = z
   .object({
     organizationBenefit: z.string().trim().max(3000).default(''),
     functionalArea: z.string().trim().max(250).default(''),
@@ -113,3 +126,21 @@ export const listSubmittedReportsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   search: z.string().trim().max(120).optional(),
 });
+
+export function parseStoredDbuAssessment(
+  raw: unknown
+): DbuFinalReportAssessmentDTO | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+
+  const parsed = dbuAssessmentDraftSchema.safeParse(raw);
+  if (!parsed.success) {
+    return null;
+  }
+
+  return {
+    ...EMPTY_DBU_ASSESSMENT_DEFAULTS,
+    ...parsed.data,
+  };
+}

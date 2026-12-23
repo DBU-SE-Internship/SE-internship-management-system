@@ -33,6 +33,7 @@ import type {
   UpdateTaskInput,
   UploadedAttachmentDTO,
 } from '../types/tasks.types';
+import { ALLOWED_FILE_DESCRIPTION } from '../../../shared/constants/fileTypes';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   hasAllowedAttachmentExtension,
@@ -586,16 +587,18 @@ class SupervisorTasksService {
     const safeName = path.basename(rawFileName.trim());
     if (!safeName || !hasAllowedAttachmentExtension(safeName)) {
       throw new AppError(
-        'Only .pdf, .doc, and .docx documents are allowed.',
+        `Unsupported document format. Allowed formats: ${ALLOWED_FILE_DESCRIPTION}.`,
         422,
         'VALIDATION_ERROR'
       );
     }
 
-    const mimeType = rawMimeType.split(';')[0].trim() || 'application/octet-stream';
+    const mimeType =
+      rawMimeType.split(';')[0].trim().toLowerCase() ||
+      'application/octet-stream';
     if (!ALLOWED_ATTACHMENT_MIME_TYPES.has(mimeType)) {
       throw new AppError(
-        'Unsupported document MIME type. Allowed: PDF, DOC, DOCX.',
+        `Unsupported document MIME type. Allowed formats: ${ALLOWED_FILE_DESCRIPTION}.`,
         422,
         'VALIDATION_ERROR'
       );
@@ -611,7 +614,7 @@ class SupervisorTasksService {
 
     if (content.length > MAX_ATTACHMENT_SIZE_BYTES) {
       throw new AppError(
-        'Uploaded document must not exceed 5 MB.',
+        'Uploaded document must not exceed 10 MB.',
         422,
         'VALIDATION_ERROR'
       );

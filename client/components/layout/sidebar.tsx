@@ -214,6 +214,13 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Evaluations',   href: '/defense-committee/evaluations',   icon: Icons.star },
     { label: 'Notifications', href: '/defense-committee/notifications', icon: Icons.bell },
   ],
+  SYSTEM_ADMIN: [
+    { label: 'System Overview', href: '/admin',                icon: Icons.home },
+    { label: 'Audit Logs',      href: '/admin/audit-logs',     icon: Icons.file },
+    { label: 'Users & Access',  href: '/admin/users',          icon: Icons.users },
+    { label: 'Active Sessions', href: '/admin/sessions',       icon: Icons.settings },
+    { label: 'Cycle Rollover',  href: '/admin/cycle-rollover', icon: Icons.calendar },
+  ],
 };
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -223,6 +230,7 @@ const ROLE_LABELS: Record<Role, string> = {
   COMPANY_REP:       'Company Rep',
   SUPERVISOR:        'Supervisor',
   DEFENSE_COMMITTEE: 'Defense Committee',
+  SYSTEM_ADMIN:      'System Admin',
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -299,7 +307,10 @@ export function Sidebar({
     role === 'STUDENT' && !canBrowseInternshipOpportunities
       ? roleItems.filter((item) => item.href !== '/student/companies')
       : roleItems;
-  const roleBase = `/${role.toLowerCase().replace(/_/g, '-')}`;
+  const roleBase =
+    role === 'SYSTEM_ADMIN'
+      ? '/admin'
+      : `/${role.toLowerCase().replace(/_/g, '-')}`;
 
   async function handleLogout() {
     await signOut();

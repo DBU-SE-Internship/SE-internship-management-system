@@ -37,6 +37,9 @@ export interface SupervisorPlacementRecord {
   advisorIdentifier: string | null;
   advisorEmail: string | null;
   advisorPhoneNumber: string | null;
+  supervisorIdentifier?: string | null;
+  supervisorEmail?: string | null;
+  supervisorPhoneNumber?: string | null;
   startDate: string;
   endDate: string;
   status: PlacementStatus;

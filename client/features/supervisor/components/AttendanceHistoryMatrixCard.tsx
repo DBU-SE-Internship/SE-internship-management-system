@@ -15,6 +15,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import {
+  SUPERVISOR_INPUT_LIMITS,
+  validateIsoDateField,
+  validateTextLength,
+} from '../constants/supervisor-input-limits';
 import type {
   AttendanceStatus,
   MonthlyAttendanceMatrix,
@@ -91,7 +96,17 @@ export function AttendanceHistoryMatrixCard({
   const selectedColumnRef = useRef<HTMLTableCellElement | null>(null);
   const [selectedCell, setSelectedCell] =
     useState<SelectedCellEditState | null>(null);
+  const [dateInput, setDateInput] = useState(historyDate);
+  const [syncedHistoryDate, setSyncedHistoryDate] = useState(historyDate);
+  const [historyDateError, setHistoryDateError] = useState<string | null>(null);
+  const [remarkError, setRemarkError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
+
+  if (historyDate !== syncedHistoryDate) {
+    setSyncedHistoryDate(historyDate);
+    setDateInput(historyDate);
+    setHistoryDateError(null);
+  }
 
   const days = matrix?.days ?? [];
   const rows = matrix?.rows ?? [];
@@ -133,6 +148,7 @@ export function AttendanceHistoryMatrixCard({
 
     if (!cell.isEditable) return;
 
+    setRemarkError(null);
     setSelectedCell({
       attendanceId: cell.attendanceId,
       studentName: row.studentName,
@@ -144,6 +160,15 @@ export function AttendanceHistoryMatrixCard({
 
   async function handleSaveSelectedCell() {
     if (!selectedCell) return;
+    const nextRemarkErr = validateTextLength(selectedCell.remark, {
+      label: 'Remark',
+      max: SUPERVISOR_INPUT_LIMITS.attendanceRemarkMax,
+    });
+    if (nextRemarkErr) {
+      setRemarkError(nextRemarkErr);
+      return;
+    }
+    setRemarkError(null);
     setIsUpdating(true);
     try {
       await onUpdateRecord(selectedCell.attendanceId, {
@@ -192,10 +217,21 @@ export function AttendanceHistoryMatrixCard({
             label="Attendance Date"
             type="date"
             max={todayIso}
-            value={historyDate}
+            value={dateInput}
+            error={historyDateError ?? undefined}
             onChange={(e) => {
-              setSelectedCell(null);
-              onHistoryDateChange(e.target.value);
+              const next = e.target.value;
+              setDateInput(next);
+              const err = validateIsoDateField(next, {
+                required: true,
+                maxDateIso: todayIso,
+                label: 'Attendance date',
+              });
+              setHistoryDateError(err);
+              if (!err) {
+                setSelectedCell(null);
+                onHistoryDateChange(next);
+              }
             }}
           />
           <Select
@@ -372,15 +408,23 @@ export function AttendanceHistoryMatrixCard({
             />
             <Input
               label="Remark"
-              maxLength={500}
+              maxLength={SUPERVISOR_INPUT_LIMITS.attendanceRemarkMax}
               placeholder="Optional remark..."
               disabled={isUpdating}
+              error={remarkError ?? undefined}
               value={selectedCell.remark}
-              onChange={(e) =>
+              onChange={(e) => {
+                const next = e.target.value;
                 setSelectedCell((prev) =>
-                  prev ? { ...prev, remark: e.target.value } : null
-                )
-              }
+                  prev ? { ...prev, remark: next } : null
+                );
+                setRemarkError(
+                  validateTextLength(next, {
+                    label: 'Remark',
+                    max: SUPERVISOR_INPUT_LIMITS.attendanceRemarkMax,
+                  })
+                );
+              }}
             />
           </div>
           <div className="flex shrink-0 gap-2">

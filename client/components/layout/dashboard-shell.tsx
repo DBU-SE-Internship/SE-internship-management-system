@@ -72,6 +72,12 @@ const PAGE_TITLES: Record<string, string> = {
   '/defense-committee/candidates':   'Candidates',
   '/defense-committee/evaluations':  'Evaluations',
   '/defense-committee/notifications':'Notifications',
+  // System Admin
+  '/admin':                          'System Overview',
+  '/admin/audit-logs':               'Audit & Security Logs',
+  '/admin/users':                    'Users & Access',
+  '/admin/sessions':                 'Active Sessions',
+  '/admin/cycle-rollover':           'Academic Cycle Rollover',
   // Shared
   '/settings':                       'Account Settings',
 };

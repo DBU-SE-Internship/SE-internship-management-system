@@ -132,3 +132,58 @@ export async function listSubmittedFinalReportsForDepartmentHeadHandler(
     next(error);
   }
 }
+
+function sendFinalReportPdfResponse(
+  res: Response,
+  fileName: string,
+  buffer: Buffer,
+  asAttachment: boolean
+): void {
+  const safeName = fileName.replace(/["\r\n]/g, '_');
+  const disposition = asAttachment ? 'attachment' : 'inline';
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
+  res.setHeader('Content-Length', buffer.byteLength);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.status(200).send(buffer);
+}
+
+export async function downloadSupervisorFinalReportPdfHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const supervisorId = getAuthenticatedUserId(req);
+    const { studentId } = studentIdParamsSchema.parse(req.params);
+    const pdf = await supervisorFinalReportsService.getSupervisorFinalReportPdf(
+      supervisorId,
+      studentId,
+      getAuthenticatedSupervisorName(req)
+    );
+    const asAttachment = req.query.download === 'true';
+    sendFinalReportPdfResponse(res, pdf.fileName, pdf.buffer, asAttachment);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function downloadDepartmentHeadFinalReportPdfHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    getAuthenticatedUserId(req);
+    const { studentId } = studentIdParamsSchema.parse(req.params);
+    const pdf =
+      await supervisorFinalReportsService.getDepartmentHeadFinalReportPdf(
+        studentId
+      );
+    const asAttachment = req.query.download === 'true';
+    sendFinalReportPdfResponse(res, pdf.fileName, pdf.buffer, asAttachment);
+  } catch (error) {
+    next(error);
+  }
+}

@@ -1248,11 +1248,6 @@ async function approveAndAllocatePlacementRun(
     }
     throw error;
   }
-
-  // Trigger post-commit company placement history & assignment notifications (FR-04.4)
-  await recordFinalizedCompanyPlacements(createdPlacementIds, finalizedById);
-
-  return finalizedRunResult;
 }
 
 export async function reviewPlacementRun(

@@ -12,6 +12,7 @@ export const ROLE_DASHBOARD_HOME: Record<Role, string> = {
   COMPANY_REP: '/company-rep',
   SUPERVISOR: '/supervisor',
   DEFENSE_COMMITTEE: '/defense-committee',
+  SYSTEM_ADMIN: '/admin',
 };
 
 export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
@@ -68,5 +69,12 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: 'Assigned Rooms', href: '/defense-committee/rooms' },
     { label: 'Schedules & Deliverables', href: '/defense-committee/schedules' },
     { label: 'Evaluations', href: '/defense-committee/evaluations' },
+  ],
+  SYSTEM_ADMIN: [
+    { label: 'Overview', href: '/admin' },
+    { label: 'Audit Logs', href: '/admin/audit-logs' },
+    { label: 'Users & Access', href: '/admin/users' },
+    { label: 'Active Sessions', href: '/admin/sessions' },
+    { label: 'Cycle Rollover', href: '/admin/cycle-rollover' },
   ],
 };

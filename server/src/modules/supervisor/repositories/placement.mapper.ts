@@ -60,6 +60,14 @@ export const PLACEMENT_WITH_RELATIONS_INCLUDE = {
       },
     },
   },
+  supervisor: {
+    select: {
+      name: true,
+      identifier: true,
+      email: true,
+      phoneNumber: true,
+    },
+  },
 } satisfies Prisma.PlacementInclude;
 
 type PlacementWithRelations = Prisma.PlacementGetPayload<{
@@ -125,6 +133,9 @@ export function mapPrismaPlacementRecord(
     advisorIdentifier: mentor?.identifier ?? null,
     advisorEmail: mentor?.email ?? null,
     advisorPhoneNumber: mentor?.phoneNumber ?? null,
+    supervisorIdentifier: placement.supervisor?.identifier ?? null,
+    supervisorEmail: placement.supervisor?.email ?? null,
+    supervisorPhoneNumber: placement.supervisor?.phoneNumber ?? null,
     startDate: placement.startDate.toISOString(),
     endDate: placement.endDate.toISOString(),
     status: placement.status,

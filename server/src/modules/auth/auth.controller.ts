@@ -25,13 +25,21 @@ function applyCookies(res: Response, cookies: string[]): void {
   }
 }
 
+function getRequestIp(req: Request): string | null {
+  return req.ip || req.socket.remoteAddress || null;
+}
+
 export async function loginHandler(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const result = await login(req.body as PortalLoginDTO, req.headers);
+    const result = await login(
+      req.body as PortalLoginDTO,
+      req.headers,
+      getRequestIp(req)
+    );
     applyCookies(res, result.cookies);
     ApiResponse.success(
       res,
@@ -49,7 +57,11 @@ export async function logoutHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const cookies = await logoutSession(req.headers);
+    const cookies = await logoutSession(
+      req.headers,
+      req.user?.id,
+      getRequestIp(req)
+    );
     applyCookies(res, cookies);
     ApiResponse.success(res, null, 'Signed out successfully');
   } catch (error) {
@@ -71,7 +83,8 @@ export async function changePasswordHandler(
       req.user!.id,
       req.user!.role,
       req.body as ChangePasswordDTO,
-      req.headers
+      req.headers,
+      getRequestIp(req)
     );
     applyCookies(res, result.cookies);
     ApiResponse.success(
@@ -90,7 +103,11 @@ export async function forgotPasswordHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    await requestPasswordReset(req.body as ForgotPasswordDTO, req.headers);
+    await requestPasswordReset(
+      req.body as ForgotPasswordDTO,
+      req.headers,
+      getRequestIp(req)
+    );
     ApiResponse.success(
       res,
       null,
@@ -107,7 +124,11 @@ export async function resetPasswordHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    await resetUserPassword(req.body as ResetPasswordDTO, req.headers);
+    await resetUserPassword(
+      req.body as ResetPasswordDTO,
+      req.headers,
+      getRequestIp(req)
+    );
     ApiResponse.success(
       res,
       null,
@@ -166,7 +187,7 @@ export async function revokeOtherSessionsHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    await revokeOtherUserSessions(req.headers);
+    await revokeOtherUserSessions(req.headers, req.user?.id, getRequestIp(req));
     ApiResponse.success(
       res,
       null,

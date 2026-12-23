@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { formatDate, formatEnum } from '@/lib/utils';
+import { SUPERVISOR_INPUT_LIMITS } from '../constants/supervisor-input-limits';
 import { useAssignedStudents } from '../hooks/useAssignedStudents';
 import { useSupervisorTasks } from '../hooks/useSupervisorTasks';
 import type { SupervisorTaskStatus } from '../types/supervisor.types';
@@ -122,6 +123,7 @@ export function SupervisorSubmissionsClient() {
               <Input
                 placeholder="Search submitted task, project, or student..."
                 aria-label="Search submissions"
+                maxLength={SUPERVISOR_INPUT_LIMITS.taskSearchMax}
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
               />

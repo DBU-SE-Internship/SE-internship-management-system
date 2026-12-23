@@ -32,6 +32,7 @@ export const ROLE_DASHBOARD_PATHS: Record<Role, string> = {
   [ROLES.COMPANY_REP]: '/company-rep',
   [ROLES.SUPERVISOR]: '/supervisor',
   [ROLES.DEFENSE_COMMITTEE]: '/defense-committee',
+  [ROLES.SYSTEM_ADMIN]: '/admin',
 };
 
 export interface StudentProfileSummary {
