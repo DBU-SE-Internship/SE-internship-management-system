@@ -168,6 +168,8 @@ class PrismaMonthlyEvaluationStore implements IMonthlyEvaluationStore {
       }
       const scores = parseStoredDbuScores(row.scores);
       const totals = computeDbuRubricTotals(scores);
+      const useStoredSubtotals =
+        totals.totalPercentage === 0 && row.totalPercentage > 0;
       return {
         monthNumber: fallback.monthNumber,
         monthLabel: row.monthLabel.trim() || fallback.monthLabel,
@@ -178,10 +180,18 @@ class PrismaMonthlyEvaluationStore implements IMonthlyEvaluationStore {
               ? 'DRAFT'
               : 'NOT_STARTED',
         scores,
-        generalSubtotal: totals.generalSubtotal,
-        personalSubtotal: totals.personalSubtotal,
-        professionalSubtotal: totals.professionalSubtotal,
-        totalPercentage: totals.totalPercentage,
+        generalSubtotal: useStoredSubtotals
+          ? row.generalSubtotal
+          : totals.generalSubtotal,
+        personalSubtotal: useStoredSubtotals
+          ? row.personalSubtotal
+          : totals.personalSubtotal,
+        professionalSubtotal: useStoredSubtotals
+          ? row.professionalSubtotal
+          : totals.professionalSubtotal,
+        totalPercentage: useStoredSubtotals
+          ? row.totalPercentage
+          : totals.totalPercentage,
         remark: row.remark,
         updatedAt: row.updatedAt.toISOString(),
         submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
