@@ -97,6 +97,39 @@ function decorateMonthlyWithPdfUrls(
   });
 }
 
+function resolveSubmittedCategoryOverrides(
+  useDbuMode: boolean,
+  dbuSummary: ReturnType<typeof aggregateDbuMonthlyEvaluations>,
+  config: ReturnType<typeof WEIGHTED_EVALUATION_POLICY.resolveConfiguration>,
+  recordStatus: string
+) {
+  const hasStoredCategoryScores =
+    recordStatus === 'SUBMITTED' &&
+    (config.finalProjectScore !== null ||
+      config.dailyContributionsScore !== null ||
+      config.attendanceScore !== null);
+
+  if (useDbuMode && (dbuSummary.overallPercentage > 0 || !hasStoredCategoryScores)) {
+    return {
+      finalProjectWeight: 50,
+      dailyContributionsWeight: 25,
+      attendanceWeight: 25,
+      directFinalProjectScore: dbuSummary.professionalSkillsAvg,
+      directDailyContributionsScore: dbuSummary.personalSkillsAvg,
+      directAttendanceScore: dbuSummary.generalPerformanceAvg,
+    };
+  }
+
+  return {
+    finalProjectWeight: config.finalProjectWeight,
+    dailyContributionsWeight: config.dailyContributionsWeight,
+    attendanceWeight: config.attendanceWeight,
+    directFinalProjectScore: config.finalProjectScore,
+    directDailyContributionsScore: config.dailyContributionsScore,
+    directAttendanceScore: config.attendanceScore,
+  };
+}
+
 function buildEvaluationDetailDTO(
   placement: SupervisorPlacementRecord,
   supervisorName: string,
@@ -113,22 +146,19 @@ function buildEvaluationDetailDTO(
   const useDbuMode = overallDbuSummary.monthsStartedCount > 0;
 
   const config = WEIGHTED_EVALUATION_POLICY.resolveConfiguration({}, record);
-  const computed = WEIGHTED_EVALUATION_POLICY.calculate(tasks, attendances, {
-    finalProjectWeight: useDbuMode ? 50 : config.finalProjectWeight,
-    dailyContributionsWeight: useDbuMode ? 25 : config.dailyContributionsWeight,
-    attendanceWeight: useDbuMode ? 25 : config.attendanceWeight,
-    directFinalProjectScore: useDbuMode
-      ? overallDbuSummary.professionalSkillsAvg
-      : config.finalProjectScore,
-    directDailyContributionsScore: useDbuMode
-      ? overallDbuSummary.personalSkillsAvg
-      : config.dailyContributionsScore,
-    directAttendanceScore: useDbuMode
-      ? overallDbuSummary.generalPerformanceAvg
-      : config.attendanceScore,
-  });
-
   const status = record?.status ?? 'DRAFT';
+  const categoryOverrides = resolveSubmittedCategoryOverrides(
+    useDbuMode,
+    overallDbuSummary,
+    config,
+    status
+  );
+  const computed = WEIGHTED_EVALUATION_POLICY.calculate(
+    tasks,
+    attendances,
+    categoryOverrides
+  );
+
   const submitBlockedReason = useDbuMode
     ? status === 'SUBMITTED'
       ? 'This evaluation has already been submitted and locked.'
@@ -256,28 +286,19 @@ class SupervisorEvaluationsService {
       const useDbuMode = dbuSummary.monthsStartedCount > 0;
 
       const config = WEIGHTED_EVALUATION_POLICY.resolveConfiguration({}, record);
+      const status = record?.status ?? 'DRAFT';
+      const categoryOverrides = resolveSubmittedCategoryOverrides(
+        useDbuMode,
+        dbuSummary,
+        config,
+        status
+      );
       const computed = WEIGHTED_EVALUATION_POLICY.calculate(
         placementTasks,
         placementAttendances,
-        {
-          finalProjectWeight: useDbuMode ? 50 : config.finalProjectWeight,
-          dailyContributionsWeight: useDbuMode
-            ? 25
-            : config.dailyContributionsWeight,
-          attendanceWeight: useDbuMode ? 25 : config.attendanceWeight,
-          directFinalProjectScore: useDbuMode
-            ? dbuSummary.professionalSkillsAvg
-            : config.finalProjectScore,
-          directDailyContributionsScore: useDbuMode
-            ? dbuSummary.personalSkillsAvg
-            : config.dailyContributionsScore,
-          directAttendanceScore: useDbuMode
-            ? dbuSummary.generalPerformanceAvg
-            : config.attendanceScore,
-        }
+        categoryOverrides
       );
 
-      const status = record?.status ?? 'DRAFT';
       const totalPercentage = useDbuMode
         ? status === 'SUBMITTED' &&
           record?.percentage !== null &&
@@ -296,11 +317,9 @@ class SupervisorEvaluationsService {
         studentIdentifier: placement.studentIdentifier,
         placementId: placement.id,
         placementStatus: placement.status,
-        finalProjectWeight: useDbuMode ? 50 : config.finalProjectWeight,
-        dailyContributionsWeight: useDbuMode
-          ? 25
-          : config.dailyContributionsWeight,
-        attendanceWeight: useDbuMode ? 25 : config.attendanceWeight,
+        finalProjectWeight: categoryOverrides.finalProjectWeight,
+        dailyContributionsWeight: categoryOverrides.dailyContributionsWeight,
+        attendanceWeight: categoryOverrides.attendanceWeight,
         finalProjectScore: computed.finalProject.weightedScore,
         dailyContributionsScore: computed.dailyContributions.weightedScore,
         attendanceScore: computed.attendance.weightedScore,
