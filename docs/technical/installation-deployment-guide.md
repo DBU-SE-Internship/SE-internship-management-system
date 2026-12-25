@@ -175,7 +175,7 @@ npm run dev
    }
    ```
 2. **Frontend Availability:** Open `http://localhost:3000` in your browser and confirm the login/portal page renders without console or CORS errors.
-3. **Database Connectivity:** Verify tables exist in `seims_db` via pgAdmin or `npx prisma studio` (55 application tables + `_prisma_migrations`).
+3. **Database Connectivity:** Verify tables exist in `seims_db` via pgAdmin or `npx prisma studio` (58 application tables + `_prisma_migrations`).
 4. **Code Quality & Type Checks (matching `.github/workflows/ci.yml`):**
    ```bash
    # Backend

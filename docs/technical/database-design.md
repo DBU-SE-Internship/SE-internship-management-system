@@ -12,7 +12,7 @@
 
 This document describes the **currently implemented** PostgreSQL database design for SEIMS, verified against [`server/prisma/schema.prisma`](../../server/prisma/schema.prisma) and the live `seims_db` PostgreSQL catalog.
 
-At the current state of implementation, the database consists of **55 application tables** organized into **10 domain groups**, **45 PostgreSQL enum types**, and **125 foreign key relationships** (plus Prisma's internal `_prisma_migrations` table).
+At the current state of implementation, the database consists of **58 application tables** organized into **11 domain groups**, **45 PostgreSQL enum types**, and **131 foreign key relationships** (plus Prisma's internal `_prisma_migrations` table).
 
 | # | Domain Group | Table Count | Tables |
 | :---: | :--- | :---: | :--- |
@@ -26,7 +26,8 @@ At the current state of implementation, the database consists of **55 applicatio
 | 8 | **Reports & Student Tasks** | 5 | `reports`, `report_versions`, `report_comments`, `report_files`, `tasks` |
 | 9 | **Appeals & Grading** | 5 | `appeals`, `appeal_evidence_files`, `departmental_grades`, `grading_weight_configs`, `mentor_evaluations` |
 | 10 | **Notifications** | 2 | `notifications`, `student_dismissed_notifications` |
-| | **Total Application Tables** | **55** | |
+| 11 | **Recommendations & System Audit** | 3 | `company_recommendation_templates`, `issued_recommendation_letters`, `system_audit_logs` |
+| | **Total Application Tables** | **58** | |
 
 ---
 
@@ -35,13 +36,13 @@ At the current state of implementation, the database consists of **55 applicatio
 - **Connection Configuration:** Configured via `DATABASE_URL` in `server/.env` (templated in `server/.env.example`), using the `postgresql` provider in [`server/prisma/schema.prisma`](../../server/prisma/schema.prisma).
 - **Prisma Client Singleton:** Instantiated in [`server/src/config/prisma.ts`](../../server/src/config/prisma.ts) using a global singleton pattern to prevent connection pool exhaustion during development hot-reloads.
 - **Better Auth Integration:** [`server/src/lib/auth.ts`](../../server/src/lib/auth.ts) configures `betterAuth` with `prismaAdapter(prisma, { provider: 'postgresql' })` and registers custom SEIMS user fields (`identifier`, `role`, `portalType`, `status`, `phoneNumber`, `companyId`, `accessExpiresAt`, `createdById`) as `additionalFields`.
-- **Seeding:** [`server/prisma/seed.ts`](../../server/prisma/seed.ts) seeds demo accounts across all 6 roles (`DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`) and sample domain data via Better Auth and Prisma.
+- **Seeding:** [`server/prisma/seed.ts`](../../server/prisma/seed.ts) seeds demo accounts across all 7 roles (`DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`, `SYSTEM_ADMIN`) and sample domain data via Better Auth and Prisma.
 
 ---
 
 ## 3. Entity Relationship Diagram (ERD)
 
-The complete system ERD covering all 55 tables and all 125 foreign key relationships is maintained at [`docs/technical/diagrams/ERD.md`](./diagrams/ERD.md).
+The complete system ERD covering all 58 tables and all 131 foreign key relationships is maintained at [`docs/technical/diagrams/ERD.md`](./diagrams/ERD.md).
 
 ### High-Level Domain Relationships
 
@@ -81,7 +82,7 @@ erDiagram
 To keep [`server/prisma/schema.prisma`](../../server/prisma/schema.prisma) as the single source of truth for exact column definitions, types, defaults, and indexes without duplicating 1,700+ lines of schema syntax:
 
 - **Full Model, Field, Type & Index Definitions:** See [`server/prisma/schema.prisma`](../../server/prisma/schema.prisma).
-- **Complete Entity-Attribute Diagram & All 125 Foreign Key Constraints:** See [`docs/technical/diagrams/ERD.md`](./diagrams/ERD.md).
+- **Complete Entity-Attribute Diagram & All 131 Foreign Key Constraints:** See [`docs/technical/diagrams/ERD.md`](./diagrams/ERD.md).
 - **Prisma Internal Table:** `_prisma_migrations` is automatically managed by Prisma Migrate to track applied migrations and is not modeled in `schema.prisma`.
 
 ---
@@ -90,7 +91,7 @@ To keep [`server/prisma/schema.prisma`](../../server/prisma/schema.prisma) as th
 
 | Enum Name | Values |
 | :--- | :--- |
-| `Role` | `DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE` |
+| `Role` | `DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`, `SYSTEM_ADMIN` |
 | `PortalType` | `INSIDER`, `OUTSIDER` |
 | `UserStatus` | `ACTIVE`, `INACTIVE`, `PENDING_PASSWORD_CHANGE` |
 | `PartnershipStatus` | `PENDING`, `ACTIVE`, `SUSPENDED`, `EXPIRED` |
@@ -140,7 +141,7 @@ To keep [`server/prisma/schema.prisma`](../../server/prisma/schema.prisma) as th
 
 ## 6. Key Database Design Decisions
 
-1. **String Primary Keys with `cuid()`:** All 55 application tables use `TEXT` primary keys generated via Prisma's `@default(cuid())`, avoiding sequential ID enumeration while remaining URL-safe and compatible with Better Auth.
+1. **String Primary Keys with `cuid()`:** All 58 application tables use `TEXT` primary keys generated via Prisma's `@default(cuid())`, avoiding sequential ID enumeration while remaining URL-safe and compatible with Better Auth.
 2. **Consistent Table & Column Naming:** Physical PostgreSQL tables use `snake_case` plural names via `@@map(...)` (`users`, `student_profiles`, `company_capacities`, etc.), while columns use `camelCase` matching Prisma models and Better Auth's Prisma adapter.
 3. **Database-Level Domain Integrity via Enums:** 45 native PostgreSQL `ENUM` types enforce valid domain states (roles, statuses, workflow transitions, evaluation categories) at the storage layer.
 4. **Closed Onboarding & Provisioning Audit Trail:** `users.createdById` references `users.id` (`ON DELETE SET NULL`), preserving accountability for who provisioned each insider/outsider account without cascading deletions.

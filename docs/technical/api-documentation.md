@@ -5,7 +5,7 @@
 > **Base URL:** `http://localhost:5000` (API prefix `/api`)  
 > **Authentication:** Better Auth (HTTP-only session cookies)  
 > **Validation:** Zod (`server/src/shared/middleware/validate.ts`)  
-> **Verified Against:** Implemented routes, controllers, middleware, and Zod schemas (326 module endpoints + Better Auth & Health endpoints)
+> **Verified Against:** Implemented routes, controllers, middleware, and Zod schemas (355 module endpoints + Better Auth & Health endpoints)
 
 ---
 
@@ -46,7 +46,7 @@
 | :--- | :--- | :--- |
 | `authenticateSession` | `shared/middleware/auth.middleware.ts` | Resolves Better Auth session from request cookies/headers (`auth.api.getSession`). Attaches `req.user` and `req.session`. Returns `401 UNAUTHENTICATED` if missing/invalid, or `403 FORBIDDEN` if `status === "INACTIVE"` or `accessExpiresAt <= now`. |
 | `requireActiveAccount` | `shared/middleware/auth.middleware.ts` | Blocks `INACTIVE` and `PENDING_PASSWORD_CHANGE` users (`403 FORBIDDEN`) until initial password setup is completed. |
-| `requireRole(roles)` | `shared/middleware/rbac.middleware.ts` | Restricts access to one of the 6 roles: `DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`. Returns `403 FORBIDDEN` otherwise. |
+| `requireRole(roles)` | `shared/middleware/rbac.middleware.ts` | Restricts access to one of the 7 roles: `DEPARTMENT_HEAD`, `STUDENT`, `MENTOR`, `COMPANY_REP`, `SUPERVISOR`, `DEFENSE_COMMITTEE`, `SYSTEM_ADMIN`. Returns `403 FORBIDDEN` otherwise. |
 | `requirePortal(portal)` | `shared/middleware/rbac.middleware.ts` | Enforces portal segregation: `INSIDER` (University) vs `OUTSIDER` (Industry Partners). Returns `403 FORBIDDEN` on mismatch. |
 | `requireCompanyAccess` | `shared/middleware/company-access.middleware.ts` | Allows `DEPARTMENT_HEAD` for any company, or `ACTIVE` `COMPANY_REP` only for their own `companyId`. |
 | `requireVerifiedCompanyAccess` | `modules/companies/companies.middleware.ts` | Blocks `COMPANY_REP` / `SUPERVISOR` unless user is `ACTIVE`, company profile is completed & verified, and partnership is `ACTIVE` and not MoU-expired (`403 FORBIDDEN`). |
@@ -116,15 +116,16 @@
 
 | # | Module | Base Path | Endpoints |
 | :---: | :--- | :--- | :---: |
-| 1 | Portal Authentication | `/api/portal-auth` | 6 |
+| 1 | Portal Authentication | `/api/portal-auth` | 10 |
 | 2 | User & Stakeholder Provisioning | `/api/users` | 3 |
-| 3 | Companies & Company Representative Portal | `/api/companies` | 68 |
-| 4 | Department Head Management | `/api/department-head` | 71 |
+| 3 | Companies & Company Representative Portal | `/api/companies` | 78 |
+| 4 | Department Head Management | `/api/department-head` | 79 |
 | 5 | Academic Mentor Portal | `/api/mentor` | 37 |
-| 6 | Student Portal | `/api/student` | 59 |
-| 7 | Industry Supervisor & Cross-Role Supervision | `/api/supervisor` | 67 |
+| 6 | Student Portal | `/api/student` | 54 |
+| 7 | Industry Supervisor & Cross-Role Supervision | `/api/supervisor` | 69 |
 | 8 | Defense Committee | `/api/defense-committee` | 7 |
 | 9 | Grading & Consolidation | `/api/grading` | 8 |
+| 10 | System Administration | `/api/admin` | 10 |
 
 ### 4.1 Portal Authentication (`/api/portal-auth`)
 
@@ -135,6 +136,10 @@ Portal login, logout, session inspection, password change, and password reset en
 | `POST` | `/api/portal-auth/login` | Login | Rate Limit: 20 req / 15 min | 200 OK | `loginHandler` |
 | `POST` | `/api/portal-auth/logout` | Logout | authenticateSession | 200 OK | `logoutHandler` |
 | `GET` | `/api/portal-auth/me` | Get me | authenticateSession | 200 OK | `getMeHandler` |
+| `GET` | `/api/portal-auth/profile` | Get profile | authenticateSession | 200 OK | `getProfileHandler` |
+| `PATCH` | `/api/portal-auth/profile` | Update profile | authenticateSession | 200 OK | `updateProfileHandler` |
+| `GET` | `/api/portal-auth/sessions` | List sessions | authenticateSession | 200 OK | `listSessionsHandler` |
+| `POST` | `/api/portal-auth/sessions/revoke-others` | Revoke other sessions | authenticateSession | 200 OK | `revokeOtherSessionsHandler` |
 | `POST` | `/api/portal-auth/change-password` | Change password | authenticateSession | 200 OK | `changePasswordHandler` |
 | `POST` | `/api/portal-auth/forgot-password` | Forgot password | Rate Limit: 10 req / 15 min | 200 OK | `forgotPasswordHandler` |
 | `POST` | `/api/portal-auth/reset-password` | Reset password | Public | 200 OK | `resetPasswordHandler` |
@@ -156,6 +161,28 @@ export const portalLoginSchema = z.object({
     .string()
     .min(1, 'Password is required')
     .max(128, 'Password cannot exceed 128 characters'),
+});
+```
+##### `PATCH /api/portal-auth/profile`
+- **BODY** (`updateProfileSchema`):
+```ts
+export const updateProfileSchema = z.object({
+  phoneNumber: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .regex(
+          ETHIOPIAN_PHONE_REGEX,
+          'Phone number must start with +2519, +2517, 09, or 07 followed by 8 digits'
+        ),
+    ])
+    .nullable()
+    .optional()
+    .transform((value) =>
+      value && value.trim().length > 0 ? value.trim() : null
+    ),
 });
 ```
 ##### `POST /api/portal-auth/change-password`
@@ -429,8 +456,6 @@ Company onboarding, profile completion, partnership verification, capacity annou
 | `GET` | `/api/companies/me/verification-status` | Get my company verification status | authenticateSession; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyVerificationStatusHandler` |
 | `GET` | `/api/companies/me/internship-access` | Check internship access | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `checkInternshipAccessHandler` |
 | `GET` | `/api/companies/me/reports` | Get my company reports | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyReportsHandler` |
-| `GET` | `/api/companies/me/settings` | Get my company rep settings | authenticateSession; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyRepSettingsHandler` |
-| `PATCH` | `/api/companies/me/settings` | Update my company rep settings | authenticateSession; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `updateMyCompanyRepSettingsHandler` |
 | `POST` | `/api/companies/me/capacities` | Create capacity | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 201 Created | `createCapacityHandler` |
 | `GET` | `/api/companies/me/capacities` | List my capacities | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `listMyCapacitiesHandler` |
 | `GET` | `/api/companies/me/capacities/:capacityId` | Get my capacity by id | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCapacityByIdHandler` |
@@ -453,6 +478,17 @@ Company onboarding, profile completion, partnership verification, capacity annou
 | `PUT` | `/api/companies/me/capacities/:capacityId/criteria/work-modality` | Update work modality | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `updateWorkModalityHandler` |
 | `PUT` | `/api/companies/me/capacities/:capacityId/criteria/allocation-preference` | Update allocation preference | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `updateAllocationPreferenceHandler` |
 | `GET` | `/api/companies/me/placements` | List my company placements | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `listMyCompanyPlacementsHandler` |
+| `GET` | `/api/companies/me/placements/filter-options` | Get my company placement filter options | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyPlacementFilterOptionsHandler` |
+| `GET` | `/api/companies/me/recommendations/template` | Get my company recommendation template | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyRecommendationTemplateHandler` |
+| `PATCH` | `/api/companies/me/recommendations/template` | Update my company recommendation template | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `updateMyCompanyRecommendationTemplateHandler` |
+| `POST` | `/api/companies/me/recommendations/assets/:assetKind` | Upload my company recommendation asset | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP; Raw Binary Body | 200 OK | `uploadMyCompanyRecommendationAssetHandler` |
+| `DELETE` | `/api/companies/me/recommendations/assets/:assetKind` | Remove my company recommendation asset | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `removeMyCompanyRecommendationAssetHandler` |
+| `GET` | `/api/companies/me/recommendations/assets/:assetKind` | Get my company recommendation template asset file | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK (Binary/File Stream), 200 OK | `getMyCompanyRecommendationTemplateAssetFileHandler` |
+| `GET` | `/api/companies/me/recommendations/eligible-students` | List eligible completed placements | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `listEligibleCompletedPlacementsHandler` |
+| `GET` | `/api/companies/me/recommendations/:placementId` | Get my company recommendation workspace | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyRecommendationWorkspaceHandler` |
+| `POST` | `/api/companies/me/recommendations/:placementId/issue` | Issue my company recommendation letter | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 201 Created | `issueMyCompanyRecommendationLetterHandler` |
+| `GET` | `/api/companies/me/recommendations/:placementId/download` | Download my company issued recommendation pdf | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK (Binary/File Stream), 200 OK | `downloadMyCompanyIssuedRecommendationPdfHandler` |
+| `GET` | `/api/companies/me/recommendations/:placementId/assets/:assetKind` | Get issued recommendation asset | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK (Binary/File Stream), 200 OK | `getIssuedRecommendationAssetHandler` |
 | `GET` | `/api/companies/me/placements/:placementId` | Get my company placement by id | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyPlacementByIdHandler` |
 | `GET` | `/api/companies/me/placements/:placementId/history` | Get my company placement history | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyPlacementHistoryHandler` |
 | `GET` | `/api/companies/me/placements/:placementId/letter` | Get my company placement letter meta | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `getMyCompanyPlacementLetterMetaHandler` |
@@ -466,6 +502,7 @@ Company onboarding, profile completion, partnership verification, capacity annou
 | `PATCH` | `/api/companies/me/supervisors/:supervisorId` | Update my company supervisor | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `updateMyCompanySupervisorHandler` |
 | `PATCH` | `/api/companies/me/supervisors/:supervisorId/deactivate` | Deactivate my company supervisor | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `deactivateMyCompanySupervisorHandler` |
 | `PATCH` | `/api/companies/me/supervisors/:supervisorId/reactivate` | Reactivate my company supervisor | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `reactivateMyCompanySupervisorHandler` |
+| `POST` | `/api/companies/me/supervisors/:supervisorId/reset-password` | Reset my company supervisor password | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `resetMyCompanySupervisorPasswordHandler` |
 | `POST` | `/api/companies/me/assignments` | Assign student to supervisor | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 201 Created | `assignStudentToSupervisorHandler` |
 | `POST` | `/api/companies/me/assignments/group` | Assign students group | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 201 Created | `assignStudentsGroupHandler` |
 | `GET` | `/api/companies/me/assignments` | List company assignments | authenticateSession; requireVerifiedCompanyAccess; Portal: OUTSIDER; Roles: COMPANY_REP | 200 OK | `listCompanyAssignmentsHandler` |
@@ -570,20 +607,6 @@ export const getCompanyReportsQuerySchema = z.object({
     .transform((val) => (val && val.length > 0 ? val : undefined)),
 });
 ```
-##### `PATCH /api/companies/me/settings`
-- **BODY** (`updateCompanyRepSettingsSchema`):
-```ts
-export const updateCompanyRepSettingsSchema = z
-  .object({
-    phoneNumber: optionalPhoneUndefined('Phone number'),
-    jobTitle: optionalNoDigitTextUndefined('Job title', 100),
-    department: optionalNoDigitTextUndefined('Department', 100),
-  })
-  .strict()
-  .refine((data) => Object.values(data).some((val) => val !== undefined), {
-    message: 'At least one representative setting must be provided for update.',
-  });
-```
 ##### `POST /api/companies/me/capacities`
 - **BODY** (`createCapacitySchema`):
 ```ts
@@ -592,7 +615,7 @@ export const createCapacitySchema = z
     academicYear: academicYearSchema,
     semester: semesterSchema,
     totalCapacity: totalCapacitySchema,
-    status: z.enum(['DRAFT', 'SUBMITTED']).default('DRAFT'),
+    status: z.enum(['DRAFT', 'APPROVED']).default('DRAFT'),
   })
   .strict();
 ```
@@ -961,7 +984,106 @@ export const listCompanyPlacementsQuerySchema = z.object({
   status: z
     .enum(['ASSIGNED', 'ACTIVE', 'COMPLETED', 'TERMINATED'])
     .optional(),
+  supervisorAssignment: z.enum(['ASSIGNED', 'UNASSIGNED']).optional(),
   search: z.string().trim().max(120).optional(),
+});
+```
+##### `PATCH /api/companies/me/recommendations/template`
+- **BODY** (`updateRecommendationTemplateSchema`):
+```ts
+export const updateRecommendationTemplateSchema = z
+  .object({
+    signerName: optionalPersonNameSchema('Signer name', 2, 120).nullable().optional(),
+    signerTitle: optionalNoDigitTextNullable('Signer title', 120, 2),
+    defaultRecommendation: z
+      .string()
+      .trim()
+      .max(3000, 'Default recommendation statement cannot exceed 3000 characters')
+      .optional(),
+    fieldLayout: recommendationFieldLayoutSchema.optional(),
+  })
+  .strict();
+```
+##### `POST /api/companies/me/recommendations/assets/:assetKind`
+- **PARAMS** (`assetKindParamsSchema`):
+```ts
+export const assetKindParamsSchema = z.object({
+  assetKind: z.enum(['template', 'logo', 'signature']),
+});
+```
+##### `DELETE /api/companies/me/recommendations/assets/:assetKind`
+- **PARAMS** (`assetKindParamsSchema`):
+```ts
+export const assetKindParamsSchema = z.object({
+  assetKind: z.enum(['template', 'logo', 'signature']),
+});
+```
+##### `GET /api/companies/me/recommendations/assets/:assetKind`
+- **PARAMS** (`assetKindParamsSchema`):
+```ts
+export const assetKindParamsSchema = z.object({
+  assetKind: z.enum(['template', 'logo', 'signature']),
+});
+```
+##### `GET /api/companies/me/recommendations/:placementId`
+- **PARAMS** (`placementIdParamsSchema`):
+```ts
+export const placementIdParamsSchema = z.object({
+  placementId: z.string().trim().min(1, 'Placement ID is required'),
+});
+```
+##### `POST /api/companies/me/recommendations/:placementId/issue`
+- **PARAMS** (`placementIdParamsSchema`):
+```ts
+export const placementIdParamsSchema = z.object({
+  placementId: z.string().trim().min(1, 'Placement ID is required'),
+});
+```
+- **BODY** (`issueRecommendationLetterSchema`):
+```ts
+export const issueRecommendationLetterSchema = z
+  .object({
+    recommendationStatement: z
+      .string({ required_error: 'Recommendation statement is required' })
+      .trim()
+      .min(10, 'Recommendation statement must be at least 10 characters')
+      .max(3500, 'Recommendation statement cannot exceed 3500 characters'),
+    performanceSummary: z
+      .string()
+      .trim()
+      .min(2, 'Performance summary must be at least 2 characters')
+      .max(1500, 'Performance summary cannot exceed 1500 characters')
+      .optional(),
+    internshipDetails: z
+      .string()
+      .trim()
+      .min(2, 'Internship details must be at least 2 characters')
+      .max(1000, 'Internship details cannot exceed 1000 characters')
+      .optional(),
+    issueDateText: z
+      .string()
+      .trim()
+      .min(2, 'Issue date must be at least 2 characters')
+      .max(60, 'Issue date cannot exceed 60 characters')
+      .optional(),
+    signerName: optionalPersonNameSchema('Signer name', 2, 120).nullable().optional(),
+    signerTitle: optionalNoDigitTextNullable('Signer title', 120, 2),
+    fieldLayout: recommendationFieldLayoutSchema.optional(),
+  })
+  .strict();
+```
+##### `GET /api/companies/me/recommendations/:placementId/download`
+- **PARAMS** (`placementIdParamsSchema`):
+```ts
+export const placementIdParamsSchema = z.object({
+  placementId: z.string().trim().min(1, 'Placement ID is required'),
+});
+```
+##### `GET /api/companies/me/recommendations/:placementId/assets/:assetKind`
+- **PARAMS** (`placementIdParamsSchema`):
+```ts
+export const placementIdParamsSchema = z.object({
+  placementId: z.string().trim().min(1, 'Placement ID is required'),
 });
 ```
 ##### `GET /api/companies/me/placements/:placementId`
@@ -1025,7 +1147,7 @@ export const registerSupervisorSchema = z
       .transform((val) => val.toLowerCase()),
     technicalPosition: requiredNoDigitTextSchema('Technical position', 2, 100),
     department: requiredNoDigitTextSchema('Department or team', 2, 100),
-    phoneNumber: optionalPhoneNullable('Phone number'),
+    phoneNumber: optionalEthiopianPhoneNullable('Phone number'),
   })
   .strict();
 ```
@@ -1070,7 +1192,7 @@ export const updateSupervisorSchema = z
       .optional(),
     technicalPosition: requiredNoDigitTextSchema('Technical position', 2, 100).optional(),
     department: requiredNoDigitTextSchema('Department or team', 2, 100).optional(),
-    phoneNumber: optionalPhoneNullable('Phone number'),
+    phoneNumber: optionalEthiopianPhoneNullable('Phone number'),
   })
   .strict()
   .refine((data) => Object.values(data).some((val) => val !== undefined), {
@@ -1085,6 +1207,13 @@ export const supervisorIdParamsSchema = z.object({
 });
 ```
 ##### `PATCH /api/companies/me/supervisors/:supervisorId/reactivate`
+- **PARAMS** (`supervisorIdParamsSchema`):
+```ts
+export const supervisorIdParamsSchema = z.object({
+  supervisorId: z.string().trim().min(1, 'Supervisor ID is required'),
+});
+```
+##### `POST /api/companies/me/supervisors/:supervisorId/reset-password`
 - **PARAMS** (`supervisorIdParamsSchema`):
 ```ts
 export const supervisorIdParamsSchema = z.object({
@@ -1557,16 +1686,19 @@ export const updateCapacityStatusSchema = z.object({
 
 ### 4.4 Department Head Management (`/api/department-head`)
 
-Administrative endpoints for application cycles, student/mentor management, manual placement adjustments, automated placement runs, attendance oversight, appeals review, defense committee/room/rubric management, reports, and notifications.
+Administrative endpoints for application cycles, student/mentor management, manual placement adjustments, automated placement runs, attendance oversight, supervision visits, appeals review, defense committee/room/rubric management, reports, and notifications.
 
 | Method | Endpoint | Purpose & Expected Behavior | Auth / Roles / Middleware | Success | Handler |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/department-head/application-cycle` | Get internship application cycle | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `getInternshipApplicationCycleHandler` |
+| `GET` | `/api/department-head/dashboard/analytics` | Get department head dashboard analytics | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `getDepartmentHeadDashboardAnalyticsHandler` |
 | `PUT` | `/api/department-head/application-cycle` | Update internship application cycle | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `updateInternshipApplicationCycleHandler` |
 | `GET` | `/api/department-head/reports/overview` | Get department head reports overview | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `getDepartmentHeadReportsOverviewHandler` |
 | `GET` | `/api/department-head/reports/submissions` | List department head report submissions | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `listDepartmentHeadReportSubmissionsHandler` |
-| `GET` | `/api/department-head/reports/submissions/mentor/archive` | Download department head mentor report archive | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK (Binary/File Stream), 200 OK | `downloadDepartmentHeadMentorReportArchiveHandler` |
-| `GET` | `/api/department-head/reports/submissions/mentor/:reportId/file` | Download department head mentor report attachment | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK (Binary/File Stream), 200 OK | `downloadDepartmentHeadMentorReportAttachmentHandler` |
+| `GET` | `/api/department-head/reports/submissions/mentor/archive` | Download department head mentor report archive | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `downloadDepartmentHeadMentorReportArchiveHandler` |
+| `GET` | `/api/department-head/reports/submissions/mentor/:reportId/file` | Download department head mentor report attachment | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `downloadDepartmentHeadMentorReportAttachmentHandler` |
+| `GET` | `/api/department-head/reports/submissions/supervisor/archive` | Download department head supervisor report archive | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `downloadDepartmentHeadSupervisorReportArchiveHandler` |
+| `GET` | `/api/department-head/reports/submissions/supervisor/:reportId/file` | Download department head supervisor report attachment | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `downloadDepartmentHeadSupervisorReportAttachmentHandler` |
 | `GET` | `/api/department-head/reports` | Get department head report | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `getDepartmentHeadReportHandler` |
 | `GET` | `/api/department-head/notifications` | List department head notifications | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `listDepartmentHeadNotificationsHandler` |
 | `PATCH` | `/api/department-head/notifications/read-all` | Mark all department head notifications as read | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `markAllDepartmentHeadNotificationsAsReadHandler` |
@@ -1632,9 +1764,21 @@ Administrative endpoints for application cycles, student/mentor management, manu
 | `POST` | `/api/department-head/placements/runs/:runId/match` | Generate placement run | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `generatePlacementRunHandler` |
 | `PATCH` | `/api/department-head/placements/runs/:runId/status` | Update placement run status | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `updatePlacementRunStatusHandler` |
 | `PATCH` | `/api/department-head/placements/runs/:runId/review` | Review placement run | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `reviewPlacementRunHandler` |
+| `GET` | `/api/department-head/visits/visits/options` | ] | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `]` |
+| `GET` | `/api/department-head/visits/visits` | } | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `}` |
+| `POST` | `/api/department-head/visits/visits` | 'validation_error' | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `'VALIDATION_ERROR'` |
+| `PATCH` | `/api/department-head/visits/visits/:visitId/reschedule` | 'validation_error' | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `'VALIDATION_ERROR'` |
+| `PATCH` | `/api/department-head/visits/visits/:visitId/cancel` | } | authenticateSession; Roles: DEPARTMENT_HEAD | 200 OK | `}` |
 
 #### Request Validation Schemas — Department Head Management (`/api/department-head`)
 
+##### `GET /api/department-head/dashboard/analytics`
+- **QUERY** (`departmentHeadDashboardAnalyticsQuerySchema`):
+```ts
+export const departmentHeadDashboardAnalyticsQuerySchema = z.object({
+  batch: z.string().trim().min(1).max(32).optional(),
+});
+```
 ##### `PUT /api/department-head/application-cycle`
 - **BODY** (`updateInternshipApplicationCycleSchema`):
 ```ts
@@ -1688,6 +1832,21 @@ export const reportSubmissionsArchiveQuerySchema =
   });
 ```
 ##### `GET /api/department-head/reports/submissions/mentor/:reportId/file`
+- **PARAMS** (`reportSubmissionParamsSchema`):
+```ts
+export const reportSubmissionParamsSchema = z.object({
+  reportId: z.string().trim().min(1).max(128),
+});
+```
+##### `GET /api/department-head/reports/submissions/supervisor/archive`
+- **QUERY** (`reportSubmissionsArchiveQuerySchema`):
+```ts
+export const reportSubmissionsArchiveQuerySchema =
+  reportSubmissionFiltersSchema.extend({
+    academicYear: z.string().trim().min(1).max(32),
+  });
+```
+##### `GET /api/department-head/reports/submissions/supervisor/:reportId/file`
 - **PARAMS** (`reportSubmissionParamsSchema`):
 ```ts
 export const reportSubmissionParamsSchema = z.object({
@@ -2792,17 +2951,12 @@ Student self-service endpoints for dashboard, defense schedules, company discove
 | Method | Endpoint | Purpose & Expected Behavior | Auth / Roles / Middleware | Success | Handler |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/student/dashboard` | Get student dashboard | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getStudentDashboardHandler` |
-| `GET` | `/api/student/schedule/milestones` | Get student milestones | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getStudentMilestonesHandler` |
 | `GET` | `/api/student/schedule` | Get student schedule | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getStudentScheduleHandler` |
 | `GET` | `/api/student/schedule/:scheduleId` | Get student schedule by id | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getStudentScheduleByIdHandler` |
 | `GET` | `/api/student/companies/filters` | Get company filters | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getCompanyFiltersHandler` |
 | `GET` | `/api/student/companies` | List available companies | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `listAvailableCompaniesHandler` |
 | `GET` | `/api/student/companies/:capacityId` | Get available company by id | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getAvailableCompanyByIdHandler` |
 | `GET` | `/api/student/companies/:capacityId/criteria` | Get available company criteria | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getAvailableCompanyCriteriaHandler` |
-| `POST` | `/api/student/resumes` | Upload student resume | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Raw Binary Body | 200 OK | `uploadStudentResumeHandler` |
-| `GET` | `/api/student/resumes/:resumeId` | Download student resume | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK (Binary/File Stream), 200 OK | `downloadStudentResumeHandler` |
-| `POST` | `/api/student/documents` | Upload student document | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Raw Binary Body | 201 Created | `uploadStudentDocumentHandler` |
-| `GET` | `/api/student/documents/:documentId` | Download student resume | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK (Binary/File Stream), 200 OK | `downloadStudentResumeHandler` |
 | `GET` | `/api/student/eligibility` | Get student eligibility | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getStudentEligibilityHandler` |
 | `GET` | `/api/student/applications` | List student applications | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `listStudentApplicationsHandler` |
 | `GET` | `/api/student/applications/:applicationId` | Get student application by id | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `getStudentApplicationByIdHandler` |
@@ -2894,20 +3048,6 @@ export const capacityIdParamSchema = z.object({
   capacityId: z.string().trim().min(1, 'Capacity ID is required.'),
 });
 ```
-##### `GET /api/student/resumes/:resumeId`
-- **PARAMS** (`resumeIdParamSchema`):
-```ts
-export const resumeIdParamSchema = z.object({
-  resumeId: z.string().trim().min(1, 'Resume ID is required.'),
-});
-```
-##### `GET /api/student/documents/:documentId`
-- **PARAMS** (`documentIdParamSchema`):
-```ts
-export const documentIdParamSchema = z.object({
-  documentId: z.string().trim().min(1, 'Document ID is required.'),
-});
-```
 ##### `GET /api/student/applications`
 - **QUERY** (`applicationFilterQuerySchema`):
 ```ts
@@ -2939,59 +3079,6 @@ export const submitApplicationSchema = z.object({
     .string()
     .trim()
     .max(120, 'Preferred position must not exceed 120 characters.')
-    .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
-  preferredLocation: z
-    .string()
-    .trim()
-    .min(2, 'Preferred location is required (at least 2 characters).')
-    .max(120, 'Preferred location must not exceed 120 characters.')
-    .default('Addis Ababa'),
-  skills: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1, 'Skill cannot be empty.')
-        .max(40, 'Each skill must not exceed 40 characters.')
-    )
-    .min(1, 'Please include at least one skill.')
-    .max(15, 'You can list up to 15 skills.')
-    .default(['TypeScript']),
-  resumeUrl: z
-    .string()
-    .trim()
-    .max(300, 'Resume URL is too long.')
-    .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
-  resumeFileName: z
-    .string()
-    .trim()
-    .max(180, 'Resume filename is too long.')
-    .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
-  previousExperience: z
-    .string()
-    .trim()
-    .max(500, 'Previous experience summary must not exceed 500 characters.')
-    .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
-  certificateUrl: z
-    .string()
-    .trim()
-    .max(300, 'Certificate URL is too long.')
-    .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
-  certificateFileName: z
-    .string()
-    .trim()
-    .max(180, 'Certificate filename is too long.')
-    .optional()
-    .transform((value) => (value && value.length > 0 ? value : undefined)),
-  coverNote: z
-    .string()
-    .trim()
-    .max(1000, 'Cover note must not exceed 1000 characters.')
     .optional()
     .transform((value) => (value && value.length > 0 ? value : undefined)),
 });
@@ -3348,7 +3435,8 @@ Workplace Supervisor portal endpoints (dashboard, assigned students, tasks, eval
 | `GET` | `/api/supervisor/department-head/monthly-reports` | List department head monthly reports | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Portal: OUTSIDER; Roles: SUPERVISOR; Roles: DEPARTMENT_HEAD | 200 OK | `listDepartmentHeadMonthlyReportsHandler` |
 | `GET` | `/api/supervisor/department-head/monthly-reports/:studentId/:monthNumber` | Get department head monthly report detail | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Portal: OUTSIDER; Roles: SUPERVISOR; Roles: DEPARTMENT_HEAD | 200 OK, 200 OK (Binary/File Stream) | `getDepartmentHeadMonthlyReportDetailHandler` |
 | `GET` | `/api/supervisor/department-head/monthly-reports/:studentId/:monthNumber/pdf` | Download department head monthly report pdf | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Portal: OUTSIDER; Roles: SUPERVISOR; Roles: DEPARTMENT_HEAD | 200 OK | `downloadDepartmentHeadMonthlyReportPdfHandler` |
-| `GET` | `/api/supervisor/final-reports/submitted` | List submitted final reports for department head | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Portal: OUTSIDER; Roles: SUPERVISOR; Roles: DEPARTMENT_HEAD | 200 OK | `listSubmittedFinalReportsForDepartmentHeadHandler` |
+| `GET` | `/api/supervisor/final-reports/submitted` | List submitted final reports for department head | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Portal: OUTSIDER; Roles: SUPERVISOR; Roles: DEPARTMENT_HEAD | 200 OK, 200 OK (Binary/File Stream) | `listSubmittedFinalReportsForDepartmentHeadHandler` |
+| `GET` | `/api/supervisor/department-head/final-reports/:studentId/pdf` | Download department head final report pdf | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Portal: OUTSIDER; Roles: SUPERVISOR; Roles: DEPARTMENT_HEAD | 200 OK | `downloadDepartmentHeadFinalReportPdfHandler` |
 | `POST` | `/api/supervisor/student/tasks/attachments` | Upload task attachment | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT; Raw Binary Body | 201 | `uploadTaskAttachmentHandler` |
 | `GET` | `/api/supervisor/student/tasks` | List student assigned tasks | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 200 OK | `listStudentAssignedTasksHandler` |
 | `POST` | `/api/supervisor/student/tasks/:taskId/submissions` | Submit student task | authenticateSession; requireActiveAccount; Portal: INSIDER; Roles: STUDENT | 201 | `submitStudentTaskHandler` |
@@ -3401,6 +3489,7 @@ Workplace Supervisor portal endpoints (dashboard, assigned students, tasks, eval
 | `POST` | `/api/supervisor/messages/upload` | Upload supervisor chat attachment | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR; Raw Binary Body | 201 | `uploadSupervisorChatAttachmentHandler` |
 | `GET` | `/api/supervisor/final-reports` | List supervisor final reports | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR | 200 OK | `listSupervisorFinalReportsHandler` |
 | `GET` | `/api/supervisor/final-reports/:studentId` | Get supervisor final report detail | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR | 200 OK | `getSupervisorFinalReportDetailHandler` |
+| `GET` | `/api/supervisor/final-reports/:studentId/pdf` | Download supervisor final report pdf | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR | 200 OK | `downloadSupervisorFinalReportPdfHandler` |
 | `PATCH` | `/api/supervisor/final-reports/:studentId/draft` | Save supervisor final report draft | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR | 200 OK | `saveSupervisorFinalReportDraftHandler` |
 | `POST` | `/api/supervisor/final-reports/:studentId/submit` | Submit supervisor final report | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR | 200 OK | `submitSupervisorFinalReportHandler` |
 | `GET` | `/api/supervisor/notifications/stream` | Stream supervisor notifications | authenticateSession; requireActiveAccount; Portal: OUTSIDER; Roles: SUPERVISOR | 200 OK (SSE Stream) | `streamSupervisorNotificationsHandler` |
@@ -3496,6 +3585,15 @@ export const listSubmittedReportsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   search: z.string().trim().max(120).optional(),
 });
+```
+##### `GET /api/supervisor/department-head/final-reports/:studentId/pdf`
+- **PARAMS** (`studentIdParamsSchema`):
+```ts
+export const studentIdParamsSchema = z
+  .object({
+    studentId: z.string().trim().min(1, 'Student ID is required'),
+  })
+  .strict();
 ```
 ##### `GET /api/supervisor/student/tasks`
 - **QUERY** (`listStudentTasksQuerySchema`):
@@ -4115,6 +4213,15 @@ export const studentIdParamsSchema = z
   })
   .strict();
 ```
+##### `GET /api/supervisor/final-reports/:studentId/pdf`
+- **PARAMS** (`studentIdParamsSchema`):
+```ts
+export const studentIdParamsSchema = z
+  .object({
+    studentId: z.string().trim().min(1, 'Student ID is required'),
+  })
+  .strict();
+```
 ##### `PATCH /api/supervisor/final-reports/:studentId/draft`
 - **PARAMS** (`studentIdParamsSchema`):
 ```ts
@@ -4194,9 +4301,12 @@ export const listNotificationsQuerySchema = z.object({
     ])
     .optional(),
   unreadOnly: z
-    .enum(['true', 'false'])
+    .union([
+      z.boolean(),
+      z.enum(['true', 'false']).transform((value) => value === 'true'),
+    ])
     .optional()
-    .transform((value) => value === 'true'),
+    .transform((value) => value === true),
 });
 ```
 ##### `PATCH /api/supervisor/notifications/:notificationId/read`
@@ -4402,6 +4512,194 @@ export const gradeParamsSchema = z.object({
 export const gradeParamsSchema = z.object({
   gradeId: z.string().trim().min(1, 'Grade ID is required'),
 });
+```
+
+### 4.10 System Administration (`/api/admin`)
+
+System Administrator endpoints for platform analytics, system health, user management, session revocation, audit logs, and academic cycle rollover.
+
+| Method | Endpoint | Purpose & Expected Behavior | Auth / Roles / Middleware | Success | Handler |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/admin/health` | Get system health | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `getSystemHealthHandler` |
+| `GET` | `/api/admin/analytics` | Get platform analytics | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `getPlatformAnalyticsHandler` |
+| `GET` | `/api/admin/audit-logs` | List audit logs | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `listAuditLogsHandler` |
+| `GET` | `/api/admin/users` | List admin users | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `listAdminUsersHandler` |
+| `POST` | `/api/admin/department-heads` | Create department head | authenticateSession; Roles: SYSTEM_ADMIN | 201 Created | `createDepartmentHeadHandler` |
+| `PATCH` | `/api/admin/users/:userId/status` | Update admin user status | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `updateAdminUserStatusHandler` |
+| `GET` | `/api/admin/sessions` | List active sessions | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `listActiveSessionsHandler` |
+| `POST` | `/api/admin/sessions/:sessionId/revoke` | Revoke admin session | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `revokeAdminSessionHandler` |
+| `GET` | `/api/admin/cycle-rollover/preview` | Get cycle rollover preview | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `getCycleRolloverPreviewHandler` |
+| `POST` | `/api/admin/cycle-rollover/execute` | Execute cycle rollover | authenticateSession; Roles: SYSTEM_ADMIN | 200 OK | `executeCycleRolloverHandler` |
+
+#### Request Validation Schemas — System Administration (`/api/admin`)
+
+##### `GET /api/admin/audit-logs`
+- **QUERY** (`auditLogsQuerySchema`):
+```ts
+export const auditLogsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  action: z.string().trim().max(64).optional(),
+  outcome: z.enum(['SUCCESS', 'FAILURE']).optional(),
+  search: z.string().trim().max(120).optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+});
+```
+##### `GET /api/admin/users`
+- **QUERY** (`usersQuerySchema`):
+```ts
+export const usersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  role: z
+    .enum([
+      ROLES.DEPARTMENT_HEAD,
+      ROLES.STUDENT,
+      ROLES.MENTOR,
+      ROLES.COMPANY_REP,
+      ROLES.SUPERVISOR,
+      ROLES.DEFENSE_COMMITTEE,
+      ROLES.SYSTEM_ADMIN,
+    ])
+    .optional(),
+  portalType: z.enum([PORTAL_TYPES.INSIDER, PORTAL_TYPES.OUTSIDER]).optional(),
+  status: z
+    .enum([
+      USER_STATUSES.ACTIVE,
+      USER_STATUSES.INACTIVE,
+      USER_STATUSES.PENDING_PASSWORD_CHANGE,
+    ])
+    .optional(),
+  search: z.string().trim().max(120).optional(),
+});
+```
+##### `POST /api/admin/department-heads`
+- **BODY** (`createDepartmentHeadSchema`):
+```ts
+export const createDepartmentHeadSchema = z.object({
+  firstName: z
+    .string()
+    .trim()
+    .min(2, 'First name must be at least 2 characters')
+    .max(60, 'First name cannot exceed 60 characters')
+    .regex(NAME_REGEX, 'First name contains invalid characters'),
+  middleName: z
+    .string()
+    .trim()
+    .min(2, 'Middle name must be at least 2 characters')
+    .max(60, 'Middle name cannot exceed 60 characters')
+    .regex(NAME_REGEX, 'Middle name contains invalid characters'),
+  lastName: z
+    .string()
+    .trim()
+    .min(2, 'Last name must be at least 2 characters')
+    .max(60, 'Last name cannot exceed 60 characters')
+    .regex(NAME_REGEX, 'Last name contains invalid characters'),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Email is required')
+    .max(254, 'Email address is too long')
+    .email('Please provide a valid email address')
+    .transform((v) => v.toLowerCase()),
+  identifier: z
+    .string()
+    .trim()
+    .min(3, 'Staff identifier must be at least 3 characters')
+    .max(40, 'Staff identifier cannot exceed 40 characters')
+    .regex(/^[A-Za-z0-9/_-]+$/, 'Identifier may only contain letters, numbers, /, _, or -'),
+  phoneNumber: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .regex(
+          ETHIOPIAN_PHONE_REGEX,
+          'Phone number must start with +2519, +2517, 09, or 07 followed by 8 digits'
+        ),
+    ])
+    .nullable()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+});
+```
+##### `PATCH /api/admin/users/:userId/status`
+- **PARAMS** (`userIdParamSchema`):
+```ts
+export const userIdParamSchema = z.object({
+  userId: z.string().trim().min(1, 'User ID is required'),
+});
+```
+- **BODY** (`updateUserStatusSchema`):
+```ts
+export const updateUserStatusSchema = z.object({
+  status: z.enum([USER_STATUSES.ACTIVE, USER_STATUSES.INACTIVE]),
+});
+```
+##### `GET /api/admin/sessions`
+- **QUERY** (`sessionsQuerySchema`):
+```ts
+export const sessionsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(120).optional(),
+});
+```
+##### `POST /api/admin/sessions/:sessionId/revoke`
+- **PARAMS** (`sessionIdParamSchema`):
+```ts
+export const sessionIdParamSchema = z.object({
+  sessionId: z.string().trim().min(1, 'Session ID is required'),
+});
+```
+##### `GET /api/admin/cycle-rollover/preview`
+- **QUERY** (`rolloverPreviewQuerySchema`):
+```ts
+export const rolloverPreviewQuerySchema = z.object({
+  closingBatch: z
+    .string()
+    .trim()
+    .regex(BATCH_YEAR_REGEX, 'Closing batch must be a 4-digit year (e.g., 2022)'),
+  academicYear: z
+    .string()
+    .trim()
+    .min(4, 'Academic year is required')
+    .max(20, 'Academic year cannot exceed 20 characters'),
+});
+```
+##### `POST /api/admin/cycle-rollover/execute`
+- **BODY** (`executeRolloverSchema`):
+```ts
+export const executeRolloverSchema = z
+  .object({
+    closingBatch: z
+      .string()
+      .trim()
+      .regex(BATCH_YEAR_REGEX, 'Closing batch must be a 4-digit year (e.g., 2022)'),
+    academicYear: z
+      .string()
+      .trim()
+      .min(4, 'Academic year is required')
+      .max(20, 'Academic year cannot exceed 20 characters'),
+    nextBatch: z
+      .string()
+      .trim()
+      .regex(BATCH_YEAR_REGEX, 'Next batch must be a 4-digit year (e.g., 2023)'),
+    confirmText: z.string().trim().min(1, 'Confirmation text is required'),
+    deactivateClosingBatchStudents: z.boolean().default(false),
+  })
+  .refine(
+    (data) =>
+      data.confirmText === data.closingBatch ||
+      data.confirmText === data.academicYear,
+    {
+      message:
+        'Confirmation text must match the closing batch or academic year',
+      path: ['confirmText'],
+    }
+  );
 ```
 
 ---
